@@ -2376,7 +2376,7 @@ public sealed class GraphMemoryEngine(
                 if (assigned[i] == 0) continue;
                 var id = eligible[i].Id;
                 if (!ranks.TryGetValue(id, out var list)) ranks[id] = list = [];
-                list.Add(new MemorySeedRank(source.Name, assigned[i]));
+                list.Add(new MemorySeedRank(source.Name, assigned[i]) { Relevance = eligible[i].Relevance });
             }
         }
 

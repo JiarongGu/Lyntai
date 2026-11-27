@@ -4815,6 +4815,7 @@ struct Lyntai.Memory.Seeding.MemorySeedRank
     Equals(Object obj) : Boolean
     GetHashCode() : Int32
     Rank : Int32 { get; init; }
+    Relevance : Nullable<Double> { get; init; }
     Source : String { get; init; }
     ToString() : String
 struct Lyntai.Memory.Seeding.MemorySeedRanks

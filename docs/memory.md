@@ -910,8 +910,9 @@ engine fills it.
 **`Score` is not `Relevance`.** `Relevance` is a rank position, 1 for the top hit of every recall. `Score` is 1 for an entry holding every
 distinctive word of the query and 0 for one holding none, and a word counts by how rare it is among the entries the recall
 considered, so `what` and `did` do not make a weak hit strong. An identifier counts only whole and in the same case. It is
-lexical: a paraphrase found by an embedding reads low, and a high score is coverage, not an answer. **The library fixes no threshold** —
-look at your own recalls to choose one; `MemoryRecall.Answered` is the judged signal.
+lexical: a paraphrase found by an embedding reads low, and a high score is coverage, not an answer; its cosine is on the explained
+candidate's rank (*Know when the memory has nothing useful*). **The library fixes no threshold** — look at your own recalls to choose
+one; `MemoryRecall.Answered` is the judged signal.
 
 ### Keep entries short
 
@@ -1281,6 +1282,26 @@ var recall = await engine.RecallAsync(new MemoryQuery("project", "backend", "dep
 if (recall.Answered == false)
     Console.WriteLine("memory has nothing that answers this — don't put it in the prompt");
 ```
+
+**Without a judge, the vector channel's own similarity is a model-free hint** (**D382**). An explaining recall carries, on each
+channel's rank, the value that channel ranked by; the vector channel's is the cosine to the query:
+
+<!-- compile-given: double threshold = 0.5; -->
+```csharp
+var explained = await engine.RecallAsync(new MemoryQuery("project", "backend", "deploy") { Explain = true });
+
+double nearest = 0;
+foreach (var candidate in explained.Candidates ?? [])
+    foreach (var rank in candidate.Ranks.Span)
+        if (rank.Source == "semantic" && rank.Relevance is { } cosine) nearest = Math.Max(nearest, cosine);
+
+if (nearest < threshold)
+    Console.WriteLine("nothing stored is close in meaning");
+```
+
+**The library fixes no threshold**: a cosine is the embedder's scale, so choose it from your own recalls, against questions
+your store cannot answer. The text channels report a normalized rank position there, which says order and not strength;
+`MemoryItem.Score` is the lexical strength.
 
 ### See why an entry was not returned
 

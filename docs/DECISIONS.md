@@ -451,8 +451,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D379](#d379--the-matching-passage-is-memoryitemspan-under-memorydetailmatching-and-content-stays-whole-where-it-is-shown-2026-11-12) | 2026-11-12 | the matching passage is `MemoryItem.Span` under `MemoryDetail.Matching`, and content stays whole… |
 | [D380](#d380--a-long-write-is-refused-by-a-bound-and-split-by-a-helper-not-split-by-the-engine-2026-11-12) | 2026-11-12 | a long write is refused by a bound and split by a helper, not split by the engine |
 | [D381](#d381--an-engine-chooses-its-seed-channels-from-the-container-and-a-per-channel-fusion-weight-stays-refused-2026-11-28) | 2026-11-28 | an engine chooses its seed channels from the container, and a per-channel fusion weight stays ref… |
+| [D382](#d382--a-seed-rank-carries-the-value-its-channel-ranked-by-so-a-hit-found-by-meaning-reads-on-its-own-scale-2026-11-28) | 2026-11-28 | a seed rank carries the value its channel ranked by, so a hit found by meaning reads on its own s… |
 
-**376 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**377 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9084,3 +9085,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** A per-channel weight (as **D377**: every ranking policy would learn it, and here it measured as a switch). A selection by name or kind on `GraphMemoryOptions` (a factory covers both, and a channel the container does not register for every engine). A fusion whose within-source order counts over a small pool (a ranking change the shipped benches decide, **D103**, not seven lessons).
 
 **Re-opens** when a measurement shows a weight between 0 and 1 beating both ends.
+
+## D382 — a seed rank carries the value its channel ranked by, so a hit found by meaning reads on its own scale (2026-11-28)
+
+**Standing.** As D381, `TASKS.md` Part 537, R3; the working agent's reading, which the owner may reverse — not the owner's words. It answers **D378**'s re-open on the explained candidate rather than the item.
+
+**Decided.** `MemorySeedRank.Relevance` (nullable, init) is the source's own `GraphNode.Relevance` for that candidate, set by the graph engine on every rank, so `MemoryRecall.Candidates` under `Explain` and `MemoryCandidate.Ranks` in a ranking policy both carry it. The vector channel's is the cosine to the query; the SQL text channels' is a normalized rank position. `MemoryItem.Score` stays lexical coverage, and the library fixes no threshold.
+
+**Why.** A caller could not read a hit found by meaning as strong or weak: `Relevance` on the item is a rank position, `Score` is lexical, and the explained score is the policy's own scale, so abstaining needed a judge. The adopter found one cosine cut that kept every first-place hit of 21 and admitted none of 6 unrelated cues, on a thin margin and one embedder, which is a deployment's threshold to choose and the library's value to report.
+
+**Rejected.** The cosine on `MemoryItem.Score` (one field holding two scales, coverage and similarity). A new item field every engine must fill (the per-channel evidence lives on the explained candidate). A fused or normalized score (**D378**: meaningless across recalls). A threshold the library ships (the scale is the embedder's).
+
+**Re-opens** when a caller needs the value on the page without asking a recall to explain itself.

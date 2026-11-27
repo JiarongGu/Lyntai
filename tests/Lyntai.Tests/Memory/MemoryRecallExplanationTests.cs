@@ -3,6 +3,7 @@ using Lyntai.Memory.Engines;
 using Lyntai.Memory.Forgetting;
 using Lyntai.Memory.Interference;
 using Lyntai.Memory.Ranking;
+using Lyntai.Memory.Seeding;
 using Lyntai.Memory.Verification;
 using Lyntai.Storage.Sqlite;
 using Lyntai.Tests.Storage;
@@ -123,6 +124,44 @@ public sealed class MemoryRecallExplanationTests : IDisposable
             Assert.NotNull(c.Score);
             Assert.Null(c.Verified);   // no verifier registered
         });
+    }
+
+    /// <summary>Each channel's rank carries the value that channel ranked by, so a caller can read a hit found by
+    /// meaning on the vector channel's own scale: its cosine. Each channel's ranks follow its values, best first.</summary>
+    [Fact]
+    public async Task Each_channel_rank_carries_the_value_its_channel_ranked_by()
+    {
+        var embedder = new Lyntai.Tests.Fakes.FakeVectorProvider();
+        var vectors = new InMemoryVectorStore();
+        var engine = new GraphMemoryEngine("explain", new SqliteMemoryGraphStore(_db.Factory), seams: new GraphMemorySeams
+        {
+            AgePolicies = [new PerWriteAgePolicy()],
+            Providers = [embedder],
+            Vectors = vectors,
+            SeedSources = [new LexicalSeedSource(), new SemanticSeedSource([embedder], vectors)],
+        });
+        foreach (var fact in Facts) await engine.RememberAsync(new MemoryWrite("t", "s", fact));
+
+        var recall = await engine.RecallAsync(new MemoryQuery("t", "s", Query) { Explain = true, Detail = MemoryDetail.Full });
+
+        var query = (await embedder.EmbedAsync([Query]))[0];
+        var embedded = await embedder.EmbedAsync(Facts);
+        var vectorOf = recall.Items.ToDictionary(i => i.Reference, i => embedded[Array.IndexOf(Facts, i.Content)]);
+        var bySource = new Dictionary<string, List<MemorySeedRank>>(StringComparer.Ordinal);
+        foreach (var candidate in recall.Candidates!)
+            foreach (var rank in candidate.Ranks.Span)
+            {
+                Assert.NotNull(rank.Relevance);
+                if (rank.Source == "semantic")
+                    Assert.Equal(Math.Clamp(VectorMath.Cosine(query, vectorOf[candidate.Reference]), 0, 1),
+                        rank.Relevance!.Value, precision: 6);
+                (bySource.TryGetValue(rank.Source, out var list) ? list : bySource[rank.Source] = []).Add(rank);
+            }
+
+        Assert.Equal(["lexical", "semantic"], bySource.Keys.Order(StringComparer.Ordinal));
+        foreach (var ranks in bySource.Values)
+            Assert.Equal(ranks.OrderBy(r => r.Rank).Select(r => r.Relevance),
+                ranks.OrderByDescending(r => r.Relevance).Select(r => r.Relevance));
     }
 
     [Fact]

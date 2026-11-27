@@ -336,6 +336,10 @@ every addition.
   channel alone (`sp => sp.GetServices<IMemorySeedSource>().Where(s => s.Kind == MemorySeedKind.Semantic)`) while another keeps every
   registered channel; the instance overload could not name the vector channel, which the container builds. A choice that finds no
   channel throws when the engine is built. No existing registration changes.
+- **A channel's rank carries the value the channel ranked by** (**D382**). `MemorySeedRank.Relevance` (nullable) is set by the graph
+  engine on every rank, so an explaining recall's `Candidates` and a ranking policy's `MemoryCandidate.Ranks` read the vector channel's
+  cosine to the query, a model-free hint that nothing stored is close in meaning; the text channels report a normalized rank position.
+  The library fixes no threshold.
 - **A run kept across turns on the `claude` CLI door** (**D375**). `AddClaudeCliAgentSession`'s provider is also an `IAgentRunProvider`:
   one `claude -p --input-format stream-json` process with stdin held open, a user line per turn, each turn ended by its own `result`, and
   `SessionId` known from the first turn. `StopAsync` sends the CLI's interrupt; the turn ends failed with the new

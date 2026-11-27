@@ -7,7 +7,14 @@ namespace Lyntai.Memory.Seeding;
 /// competition-ranked, so a tied group shares a number and the next distinct value skips its width. 1 is
 /// best. Never 0 — a reciprocal-rank term is <c>w / (K + rank)</c> and rank 0 would make one source's best
 /// hit score as though the fusion constant alone governed it.</param>
-public readonly record struct MemorySeedRank(string Source, int Rank);
+public readonly record struct MemorySeedRank(string Source, int Rank)
+{
+    /// <summary>The value this source ranked the candidate by — its own <see cref="GraphNode.Relevance"/>, on that
+    /// source's scale and comparable only within it (<c>docs/DECISIONS.md</c> D382). The vector channel's is the
+    /// cosine similarity to the query; the SQL text channels' is a normalized rank position, an order rather than a
+    /// strength. Null when whoever built the rank stated none. The library fixes no threshold on it.</summary>
+    public double? Relevance { get; init; }
+}
 
 /// <summary>
 /// Which sources matched one candidate, and at what rank within each — the per-source ordering that
