@@ -7,6 +7,31 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-11-28 — disposing the container left the SQLite file open, so it could not be moved or deleted
+
+**Symptom.** Reported by an adopter's recall exam, built from source: after disposing the service provider, deleting the database file
+`UseSqliteStorage` had opened failed until the process called `SqliteConnection.ClearAllPools()`. Anyone backing up, moving or deleting a
+store right after use meets it.
+
+**Root cause.** `Microsoft.Data.Sqlite` pools connections by default, and nothing in Lyntai ever released the pool. `StoreWiring` registered
+the factory as an INSTANCE, which a container never disposes, and the factory was not disposable anyway; and `MigrationRunnerService` ran at
+registration and returned its connections to the same pool (the driver keys it by connection string, which the factory and the migration
+share), so the file was held before the provider was even built.
+
+**Fix.** `UseSqliteStorage(dbPath, …)` passes the shared wiring a release, `SqliteConnectionFactory.ReleasePool`, which clears that one file's
+pool (never `ClearAllPools`, `.agents/knowledge/pitfalls.md` §DI / config). `StoreWiring` registers it as a `WiringRelease` BY DELEGATE, and
+every store, the factory and `StoreWiring.Factory` resolve every wiring's release, so the container disposes it whenever anything was built.
+`MigrateUp` and `MigrateUpAsync` release the pool in a `finally`. A factory the app supplies is still registered as an instance and left to
+the app; Postgres passes no release.
+
+**Verify.** `SqliteFileReleaseTests`: the file a store used, the file after a migration alone, two wirings' files, and the file a vector
+store used (it reaches the factory through `StoreWiring.Factory`) — each asserts no `-wal` file and a successful delete. All four failed
+before the change with the connection still open; the storage suite (1,344, Postgres included) passes after.
+
+**Introduced by.** Not a regression: present since `UseSqliteStorage` first opened a pooled connection.
+
+---
+
 ## 2026-11-15 — a killed live-stdin run closed the child's stdin before the kill, so a server that ends on its EOF left its children running off Windows
 
 **Symptom.** `AgentUsageProcessTests.Cancellation_rethrows_and_leaves_no_process_behind` and `A_server_that_never_answers_is_ended_with_its_children_when_the_time_runs_out` failed on Linux (`mcr.microsoft.com/dotnet/sdk:10.0`, with and without an init) with "process N, started by this test, is still running": the stand-in's grandchild in state `S` with parent 1 after the read ended (`docs/task-archive.md` Part 534 closes the row). On Windows the stand-in saw stdin's end before the kill on every cancelled exchange, and one exchange ended by its ceiling returned as a clean exit.

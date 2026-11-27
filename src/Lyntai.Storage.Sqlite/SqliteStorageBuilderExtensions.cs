@@ -43,7 +43,10 @@ public static class SqliteStorageBuilderExtensions
     /// direct <c>GetRequiredService</c> throws — the startup signal that a disabled feature is being used).
     /// Default (<see cref="StorageFeature.All"/>) is the historical behavior.
     /// <para>Two wirings in one container — say memory in one file and the rest in another, or beside
-    /// <c>UsePostgresStorage</c> — each keep their stores over their own database.</para></summary>
+    /// <c>UsePostgresStorage</c> — each keep their stores over their own database.</para>
+    /// <para><b>Disposing the container releases the file</b>: the connections it pooled for
+    /// <paramref name="dbPath"/> close, and the migration keeps none open, so the file can be moved, copied or
+    /// deleted at once.</para></summary>
     public static LyntaiBuilder UseSqliteStorage(this LyntaiBuilder builder, string dbPath, StorageFeature features,
         SchemaMigration migration = SchemaMigration.OnStartup)
     {
@@ -54,7 +57,8 @@ public static class SqliteStorageBuilderExtensions
             MigrationRunnerService.MigrateUp(dbPath, features);
         // SchemaMigration.None means the APP owns the schema, so no feature toggle decides what exists —
         // which is why that has to travel with the selection the Governance guard reads.
-        return StoreWiring.Wire(builder, Sqlite, factory, features, lyntaiMigrates: migration != SchemaMigration.None);
+        return StoreWiring.Wire(builder, Sqlite, factory, features, lyntaiMigrates: migration != SchemaMigration.None,
+            release: () => SqliteConnectionFactory.ReleasePool(dbPath));
     }
 
     /// <summary>Wire every storage domain to SQLite using an APP-SUPPLIED <see cref="IDbConnectionFactory"/> —

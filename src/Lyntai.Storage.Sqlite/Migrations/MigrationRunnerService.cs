@@ -1,6 +1,5 @@
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Initialization;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Lyntai.Storage.Sqlite.Migrations;
@@ -22,11 +21,18 @@ public static class MigrationRunnerService
     public static void MigrateUp(string dbPath, StorageFeature features)
     {
         CreateDirectory(dbPath);
-        // FluentMigrator opens its own connection, so the persistent WAL header and a busy-wait are seeded
-        // first, through the factory that applies them to every connection
-        using (new SqliteConnectionFactory(dbPath).Open()) { }
+        try
+        {
+            // FluentMigrator opens its own connection, so the persistent WAL header and a busy-wait are seeded
+            // first, through the factory that applies them to every connection
+            using (new SqliteConnectionFactory(dbPath).Open()) { }
 
-        RunPasses(dbPath, features, CancellationToken.None);
+            RunPasses(dbPath, features, CancellationToken.None);
+        }
+        finally
+        {
+            SqliteConnectionFactory.ReleasePool(dbPath); // a migration leaves the file as it found it: closed
+        }
     }
 
     /// <summary>Migrate every domain's schema, awaitable — for an app owning its schema
@@ -55,9 +61,16 @@ public static class MigrationRunnerService
     {
         ct.ThrowIfCancellationRequested(); // before ANY work — not even the db file is created
         CreateDirectory(dbPath);
-        await using (await new SqliteConnectionFactory(dbPath).OpenAsync(ct).ConfigureAwait(false)) { }
+        try
+        {
+            await using (await new SqliteConnectionFactory(dbPath).OpenAsync(ct).ConfigureAwait(false)) { }
 
-        RunPasses(dbPath, features, ct);
+            RunPasses(dbPath, features, ct);
+        }
+        finally
+        {
+            SqliteConnectionFactory.ReleasePool(dbPath);
+        }
     }
 
     // The passes run under a lock on the database file, so a second migrator waits for the first rather than
@@ -73,13 +86,9 @@ public static class MigrationRunnerService
         foreach (var tags in passes)
         {
             ct.ThrowIfCancellationRequested(); // a pass boundary is the last honest cancellation point
-            RunPass(ConnectionString(dbPath), tags);
+            RunPass(SqliteConnectionFactory.ConnectionStringFor(dbPath), tags);
         }
     }
-
-    // a raw $"Data Source={dbPath}" corrupts on a path with ';' or '=' — the factory builds it the same way
-    private static string ConnectionString(string dbPath) =>
-        new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString();
 
     private static void CreateDirectory(string dbPath)
     {

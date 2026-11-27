@@ -20,7 +20,20 @@ public sealed class SqliteConnectionFactory : IDbConnectionFactory
     {
         SqliteDatabasePath.RequireFile(dbPath, nameof(dbPath));
         DbPath = dbPath;
-        _connectionString = new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString();
+        _connectionString = ConnectionStringFor(dbPath);
+    }
+
+    // a raw $"Data Source={dbPath}" corrupts on a path with ';' or '='; the driver keys its pool by this string
+    internal static string ConnectionStringFor(string dbPath) =>
+        new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString();
+
+    /// <summary>Closes the idle connections the driver pooled for <paramref name="dbPath"/>, so the file is free
+    /// to move or delete; a connection in use closes when it is returned. Never <c>ClearAllPools</c>, which
+    /// reaches every database in the process.</summary>
+    internal static void ReleasePool(string dbPath)
+    {
+        using var probe = new SqliteConnection(ConnectionStringFor(dbPath));
+        SqliteConnection.ClearPool(probe);
     }
 
     /// <summary>The database path this factory was constructed with — for diagnostics, or locating the file a

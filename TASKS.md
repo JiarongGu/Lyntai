@@ -15,21 +15,25 @@ LLM-ops layer (prompt registry, scoring, traces, memory). `AddLyntai(...)` and g
 
 <!-- open-items:begin — GENERATED. Edit the per-item `item:` markers, never this table. -->
 
-## Open items — 8 across 7 Parts: 1 startable, 6 blocked, 1 watch
+## Open items — 12 across 8 Parts: 5 startable, 6 blocked, 1 watch
 
 _Generated from the per-item `<!-- item: … -->` markers by `node devtools/dev.mjs check-backlog --write`._
 _Edit a marker, never this table — `verify` fails the moment the two disagree._
 
 | line | Part | item | state | waiting on |
 | ---: | ---: | --- | --- | --- |
-| 109 | 33 | GEN-VERIFY-FAL, the last line — the Hugging Face route | blocked · env | an hf_ token for the router route; re-checked 2026-11-15, none on this mach… |
-| 150 | 75 | Decide what an aggregator's in-band `code` means | blocked · env+data | two or three real aggregators to measure an in-band code against; re-checke… |
-| 177 | 99 | `verify`'s test step intermittently fails EXACTLY 9 tests, and once aborted… | watch · data | the same nine tests to recur — the fix is unconfirmed as the cure, and a gr… |
-| 251 | 417 | MC8 — run the wrong-end instrument on an adjudicated corpus, with a bar wri… | blocked · decision+data | two reviewers' independent labels on a sample of the pairs, and a bar a per… |
-| 274 | 481 | A rejected limit is never cleared inside a turn | blocked · data | a capture of the CLI sending a rejected rate_limit_event and then an allowe… |
-| 285 | 485 | How long a quiet Codex step runs is unmeasured | blocked · env | a `codex exec --json` allowed to run a command: re-checked 2026-11-15, the … |
-| 296 | 518 | AG50 — a kept run on `codex-acp` and dsh (A-LQ19) | blocked · data | dsh: Daoris recording the frames of a dsh sitting it launches with its own … |
-| 298 | 518 | AG53 — the replay echo that would tell a word folded into a running CLI tur… | startable |  |
+| 113 | 33 | GEN-VERIFY-FAL, the last line — the Hugging Face route | blocked · env | an hf_ token for the router route; re-checked 2026-11-15, none on this mach… |
+| 154 | 75 | Decide what an aggregator's in-band `code` means | blocked · env+data | two or three real aggregators to measure an in-band code against; re-checke… |
+| 181 | 99 | `verify`'s test step intermittently fails EXACTLY 9 tests, and once aborted… | watch · data | the same nine tests to recur — the fix is unconfirmed as the cure, and a gr… |
+| 259 | 417 | MC8 — run the wrong-end instrument on an adjudicated corpus, with a bar wri… | blocked · decision+data | two reviewers' independent labels on a sample of the pairs, and a bar a per… |
+| 282 | 481 | A rejected limit is never cleared inside a turn | blocked · data | a capture of the CLI sending a rejected rate_limit_event and then an allowe… |
+| 293 | 485 | How long a quiet Codex step runs is unmeasured | blocked · env | a `codex exec --json` allowed to run a command: re-checked 2026-11-15, the … |
+| 304 | 518 | AG50 — a kept run on `codex-acp` and dsh (A-LQ19) | blocked · data | dsh: Daoris recording the frames of a dsh sitting it launches with its own … |
+| 306 | 518 | AG53 — the replay echo that would tell a word folded into a running CLI tur… | startable |  |
+| 317 | 537 | R2 — an engine chooses its seed channels from the container | startable |  |
+| 321 | 537 | R1 — rank fusion's coupling stated where `K` is set, and the per-source wei… | startable |  |
+| 326 | 537 | R3 — a seed rank carries the value its source ranked by | startable |  |
+| 329 | 537 | R4 — the lexical channel reads a whole CJK cue | startable |  |
 
 <!-- open-items:end -->
 
@@ -238,6 +242,10 @@ there is nothing here to code: what remains is evidence only recurrence can supp
   (twice as many busy node processes as cores), and the 106-test set around them under the same load, all green. The two
   timing flakes beside it WERE reproduced the same way and had causes in their own tests (`docs/FIXES.md`), so the load
   was real enough to fail something; it did not fail these. The item stays a watch, still waiting on the nine to recur.
+  <br>**2026-11-28: a one-test flake CAPTURED by name**, not one of the nine:
+  `AcpPermissionApproverTests.A_request_nobody_answers_is_refused_inside_the_window_and_a_late_answer_is_dropped` ended `Timeout`
+  where `Ok` was expected, under a `verify` whose change touched only SQLite storage; its class passed 3/3 standalone right after.
+  Its turn has a 4 s inactivity window and the agent half of it to act on the refusal, so its own timing is the first suspect.
 
 ## Part 417 — keeping an agent's memory current, after Daoris's requests LQ16 to LQ20 (2026-10-30)
 
@@ -299,6 +307,28 @@ _Opened by `docs/task-archive.md` **Part 518**, which built A-LQ20, A-LQ22, A-LQ
   The CLI run (**D375**) refuses a word on a busy run because a no-priority line folds into a tool step but becomes the next turn after a streaming step (STEER3, claude
   2.1.322). **The echo tells the two apart** (2.1.325, `docs/agent-provider-daoris-study.md` §11.4): by where the `isReplay` echo falls relative to the running turn's `result`, and only after the fact.
   So the run can take the word, pass `--replay-user-messages` and report where it landed on the echo; that is the build, and `queued-words` is stated from it (§11.1).
+
+## Part 537 — an adopter's CJK recall exam: channels per engine, a source's own value, a whole CJK cue (2026-11-28)
+
+_An adopter measured graph recall of seven Chinese lessons, alone and among 228 distractors, with BGE-M3 over llama.cpp, and sent
+five requests, R1 to R5, each read against the code on 2026-11-28. R5, the SQLite file held after disposal, is fixed (`docs/FIXES.md`,
+2026-11-28). The numbers are the adopter's and were not re-run here. Lane `memory`._
+
+- [ ] **R2 — an engine chooses its seed channels from the container.** `UseGraph(seedSources:)` takes instances, and <!-- item: state=startable -->
+  `SemanticSeedSource` needs the embedders and the vector store the container has not built when `UseGraph` runs, so no engine can
+  name the vector channel alone (`MemoryEngineBuilder.cs`, the `seedSources` doc promises it can). Contract: an overload taking
+  `Func<IServiceProvider, IEnumerable<IMemorySeedSource>>`; proof: two engines in one container, one seeded only by the vector channel.
+- [ ] **R1 — rank fusion's coupling stated where `K` is set, and the per-source weight left refused.** At `K = 60` a source's whole <!-- item: state=startable -->
+  order over n candidates is worth `1/(K+1) − 1/(K+n)`, less than the one term a second source's match adds, so over a small pool
+  fusion counts matching channels; the adopter's weight helped only at 0, which is R2's choice of channels. A decision with the
+  rejection (D377 refused the weight already), the doc on `ReciprocalRankFusionOptions`, and `docs/memory.md` §7's claim that no
+  configuration spends a slot on a paraphrase, which was measured with the age vote on.
+- [ ] **R3 — a seed rank carries the value its source ranked by.** `MemorySeedRank` holds a source and a rank, so the semantic <!-- item: state=startable -->
+  channel's cosine never reaches a caller (D378 names this as its re-open). Contract: each rank on `Explain` candidates and
+  `MemoryCandidate.Ranks` carries its source's own `GraphNode.Relevance`; the library still fixes no threshold.
+- [ ] **R4 — the lexical channel reads a whole CJK cue.** A spaceless sentence is one token and `SearchTerms` keeps at most <!-- item: state=startable -->
+  `MaxTermsPerToken` (32) grams of a run, so only about its first 34 characters reach the index, where a spaced query keeps 256
+  words. Proof: an entry matching only a long cue's tail is found. A lexical admission floor is an option for the records, not a task.
 
 ## Retired — five Parts that outlived their open work (2026-09-16)
 

@@ -943,6 +943,10 @@ every addition.
 
 ### Fixed
 
+- **Disposing the container releases the SQLite file `UseSqliteStorage` opened.** Through 3.5.3 the driver's connection pool kept the
+  database (and its `-wal` and `-shm` files) open after the service provider was disposed, and a migration left its connections pooled
+  too, so the file could not be deleted or moved until the process cleared every pool. The pool for that one file is now cleared when
+  the container is disposed and after every `MigrationRunnerService.MigrateUp`; a factory the app supplies is left to the app.
 - **A ComfyUI render lost to a server restart no longer polls for ever** (**D369**). An empty history is read against `/queue`
   (`ComfyUiOptions.QueuePath`), and a run in neither is `Failed`, naming the operation; an unanswered queue read still polls.
 - **ComfyUI's cancel no longer interrupts another caller's run** (**D370**). It deletes its own pending id from the queue, interrupts
