@@ -72,6 +72,9 @@ every addition.
 
 ### Changed
 
+- **A long CJK query reaches the text index to its end** (**D383**). Through 3.5.3 `SearchTerms` kept at most 32 grams of a spaceless
+  run, and a Chinese or Japanese sentence is one run, so a query past about 34 characters matched by its opening words alone.
+  `SearchTerms.MaxTermsPerToken` is now the query's own cap of 256; a query whose runs stayed under the old cap yields the same terms.
 - **`generate_fetch` delivers under a job id derived from the backend and the operation** (**D371**), where it used a fresh `Guid`,
   so a sink keyed on the job id replaces a redelivery instead of accumulating it.
 - **A NUL in stored text is U+FFFD on every backend, and Postgres now stores a lone surrogate** (**D359**). Through 3.5.3 SQLite kept

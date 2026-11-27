@@ -7,6 +7,27 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-11-28 — a long Chinese query matched by its first 34 characters, so an entry sharing only its last words was never found
+
+**Symptom.** Found reading an adopter's recall exam against the code (`TASKS.md` Part 537, R4): the text channel's matches on
+cross-domain Chinese cues were weak, and nobody had looked at which of a cue's words reached the index. A 60-character cue whose only
+word in common with an entry came last recalled nothing.
+
+**Root cause.** `SearchTerms` splits on whitespace and caps each token at `MaxTermsPerToken` (32) grams. For a spaced script a token is a
+word, and the query's own cap (`MaxTerms`, 256) is what bounds a long query; a spaceless sentence is ONE token, so the per-token cap read
+the grams of its first 34 characters and dropped the rest, on the index path and the substring fallback alike.
+
+**Fix.** `MaxTermsPerToken` is the query's cap, so a spaceless run is read to its end or until the query's terms reach 256 (**D383**); a
+query whose runs stayed under 32 grams yields the same terms. The trap is in `.agents/knowledge/pitfalls.md` §Storage.
+
+**Verify.** `SearchTermsTests.A_long_spaceless_run_is_read_to_its_end` and
+`MemoryCjkRecallTests.A_long_chinese_cue_reaches_an_entry_through_its_last_words` failed before the change (the tail gram missing; the
+recall empty) and pass after; `A_long_spaceless_run_is_capped` now runs past the new cap. The memory and storage suites pass (3,746).
+
+**Introduced by.** Not a regression: the cap shipped with the spaceless expansion (**D55**), when a query's tokens were assumed to be words.
+
+---
+
 ## 2026-11-28 — disposing the container left the SQLite file open, so it could not be moved or deleted
 
 **Symptom.** Reported by an adopter's recall exam, built from source: after disposing the service provider, deleting the database file

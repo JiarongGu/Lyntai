@@ -214,6 +214,22 @@ public class MemoryCjkRecallTests
             .Where(t => t is not null)
             .Select(t => t!)];
 
+    /// <summary>A long Chinese cue reaches an entry through the words at its END: the sentence is one token, and the
+    /// text channel once kept only the grams of its first 34 characters.</summary>
+    [Fact]
+    public async Task A_long_chinese_cue_reaches_an_entry_through_its_last_words()
+    {
+        using var db = new TempDb();
+        var engine = NewEngine(db, "long-cue");
+        await engine.RememberAsync(new MemoryWrite("t", "s", "咖啡机的除垢要用柠檬酸，每月一次"));
+        await engine.RememberAsync(new MemoryWrite("t", "s", "周末去超市买了牛奶和面包"));
+
+        var texts = await RecallTextsAsync(engine,
+            "上个星期我和几个老朋友一起去郊外爬山，路上聊了很多关于工作和生活的事情，最后有人问起那台旧咖啡机怎么修", 10);
+
+        Assert.Contains("咖啡机的除垢要用柠檬酸，每月一次", texts);
+    }
+
     /// <summary><b>The headline fact: a subject-only cue reaches the ANSWER it never contained.</b> In
     /// Chinese this fails outright without trigram expansion — mutation-checked by disabling
     /// <c>SearchTerms</c>'s spaceless-script detection, which fails this case and leaves English

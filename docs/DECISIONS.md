@@ -452,8 +452,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D380](#d380--a-long-write-is-refused-by-a-bound-and-split-by-a-helper-not-split-by-the-engine-2026-11-12) | 2026-11-12 | a long write is refused by a bound and split by a helper, not split by the engine |
 | [D381](#d381--an-engine-chooses-its-seed-channels-from-the-container-and-a-per-channel-fusion-weight-stays-refused-2026-11-28) | 2026-11-28 | an engine chooses its seed channels from the container, and a per-channel fusion weight stays ref… |
 | [D382](#d382--a-seed-rank-carries-the-value-its-channel-ranked-by-so-a-hit-found-by-meaning-reads-on-its-own-scale-2026-11-28) | 2026-11-28 | a seed rank carries the value its channel ranked by, so a hit found by meaning reads on its own s… |
+| [D383](#d383--a-spaceless-run-is-read-to-the-querys-own-cap-so-a-long-cjk-cues-last-words-reach-the-text-index-2026-11-28) | 2026-11-28 | a spaceless run is read to the query's own cap, so a long CJK cue's last words reach the text index |
 
-**377 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**378 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9097,3 +9098,17 @@ recall and its write-back is already a silent skip).
 **Rejected.** The cosine on `MemoryItem.Score` (one field holding two scales, coverage and similarity). A new item field every engine must fill (the per-channel evidence lives on the explained candidate). A fused or normalized score (**D378**: meaningless across recalls). A threshold the library ships (the scale is the embedder's).
 
 **Re-opens** when a caller needs the value on the page without asking a recall to explain itself.
+
+## D383 — a spaceless run is read to the query's own cap, so a long CJK cue's last words reach the text index (2026-11-28)
+
+**Standing.** As D381, `TASKS.md` Part 537, R4; the working agent's reading, which the owner may reverse — not the owner's words.
+
+**Decided.** `SearchTerms.MaxTermsPerToken` is the query's own cap (256), where it was 32, so a spaceless run gives grams to its end or until the query's terms reach the cap. A query whose runs stayed under the old cap yields the same terms.
+
+**Why.** A spaced query is split into words and each counts until the query's cap; a spaceless sentence is one token, so 32 grams read a Chinese cue's first 34 characters and dropped the rest, where an ordinary question often names its subject last. A 60-character cue sharing only its last word with an entry found nothing (`MemoryCjkRecallTests`). The cost bound is the one a 256-word spaced query already reached, sized for SQLite's expression depth.
+
+**Rejected.** Spreading 32 grams along the run (past a stride of three, a two- or three-character word can fall between the samples). A cap per script (a number nothing measured, and the same asymmetry at another length).
+
+**Not measured.** Whether reading the whole cue helps the adopter's cross-domain cues: more grams also admit more entries by common trigrams such as 的时候, the membership D381 describes. `memory-language`'s cues are too short for the old cap to have bound, so it cannot see this.
+
+**Re-opens** when expanding past 32 grams is shown to cost recall or latency on a real store. **An option it leaves:** a floor below which a text-channel match earns no rank (for instance on D378's rarity-weighted coverage), so a match on common grams stops buying a fusion term; its trigger is a CJK measurement showing that membership costing first place, with what a YES changes written before the run.

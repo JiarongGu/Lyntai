@@ -261,13 +261,25 @@ public class SearchTermsTests
     [Fact]
     public void A_long_spaceless_run_is_capped()
     {
-        // 200 consecutive CJK ideographs — every sliding window is a distinct trigram
-        var run = string.Concat(Enumerable.Range(0, 200).Select(i => (char)('一' + i)));
+        // 400 consecutive CJK ideographs — every sliding window is a distinct trigram, past any cap
+        var run = string.Concat(Enumerable.Range(0, 400).Select(i => (char)('一' + i)));
 
         var terms = SearchTerms.Extract(run);
 
         Assert.Equal(SearchTerms.MaxTermsPerToken, terms.Count);
         Assert.Equal(terms.Count, terms.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    /// <summary>A spaceless sentence is ONE whitespace token, so a cap per token is a cap on the sentence: a run of
+    /// 60 ideographs, about the length of an ordinary Chinese question, is read to its last gram, as a spaced query
+    /// of 60 words keeps its last word.</summary>
+    [Fact]
+    public void A_long_spaceless_run_is_read_to_its_end()
+    {
+        var run = string.Concat(Enumerable.Range(0, 60).Select(i => (char)('一' + i)));
+
+        Assert.Contains(run[^3..], SearchTerms.Extract(run));
+        Assert.Contains(run[^2..], SearchTerms.SubstringTerms(run));
     }
 
     /// <summary>Repeats collapse — a doubled word or a repeated character sequence must not inflate the

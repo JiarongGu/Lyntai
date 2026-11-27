@@ -34,10 +34,10 @@ public static class SearchTerms
     /// none may ask for less.</summary>
     public const int MinimumTermLength = 3;
 
-    /// <summary>The most terms one expanded token contributes. A cap rather than an unbounded expansion:
-    /// the input is raw user text and the output sizes a SQL expression. Comfortably above any real query,
-    /// and a truncated tail still leaves every earlier n-gram matching.</summary>
-    public const int MaxTermsPerToken = 32;
+    /// <summary>The most terms one expanded token contributes: the query's own cap, so a spaceless sentence, which is
+    /// ONE whitespace token, is read as far as a spaced query of as many words (<c>docs/DECISIONS.md</c> D383). A
+    /// truncated tail still leaves every earlier n-gram matching.</summary>
+    public const int MaxTermsPerToken = MaxTerms;
 
     /// <summary>The most terms one query contributes, in all. SQLite refuses an expression nested past a fixed
     /// depth and a substring clause is a chain with one link per term, so a raw query of a thousand words made
