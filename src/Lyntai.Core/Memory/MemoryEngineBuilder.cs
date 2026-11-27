@@ -131,37 +131,90 @@ public sealed class MemoryEngineBuilder
     /// back to the container registration, which <c>AddMemoryEngine</c> seeds with the lexical and subject
     /// channels and <c>AddMemorySemanticSeeds</c> adds the vector one to. A COLLECTION, so naming it
     /// replaces the container's whole set for this engine: an engine that must not pay for a channel lists
-    /// the ones it wants.</param>
+    /// the ones it wants. A channel built from the container, such as the vector one, is chosen through the
+    /// overload taking a factory.</param>
     public MemoryEngineBuilder UseGraph(GraphMemoryOptions? options = null, string label = "graph",
         IMemoryRankingPolicy? ranking = null,
         IReadOnlyDictionary<string, IMemoryRankingPolicy>? namedRankingPolicies = null,
         IMemoryRetrievabilityPolicy? retrievability = null,
         Lyntai.Memory.Annotation.IMemoryAnnotationPolicy? annotation = null,
         Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification = null,
-        IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>? seedSources = null)
+        IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>? seedSources = null) =>
+        AddGraph(options, label, Seams(ranking, namedRankingPolicies, retrievability, annotation, verification) with
+        {
+            SeedSources = seedSources,
+        }, seedsFrom: null);
+
+    /// <summary>Draw on the graph store, with THIS engine's retrieval channels built from the container when the
+    /// engine is — so an engine can choose a channel the container builds, such as the vector one, whose embedders
+    /// and store do not exist yet when this runs:
+    /// <c>UseGraph(seedSources: sp =&gt; sp.GetServices&lt;IMemorySeedSource&gt;().Where(s =&gt; s.Kind == MemorySeedKind.Semantic))</c>.
+    /// Every other parameter is the other overload's.</summary>
+    /// <param name="seedSources">Builds this engine's channels from the container. <b>A choice that finds none
+    /// throws</b> where the engine is built, because an empty set would take the default lexical and subject
+    /// channels instead.</param>
+    /// <param name="options">Retrieval knobs and decay constants; null takes the defaults.</param>
+    /// <param name="label">Distinguishes several members of the same kind.</param>
+    /// <param name="ranking">This engine's own ranking policy; null keeps the container registration.</param>
+    /// <param name="namedRankingPolicies">Alternates for a per-call <see cref="MemoryQuery.RankingPolicyName"/>.</param>
+    /// <param name="retrievability">This engine's own forgetting curve; null keeps the container registration.</param>
+    /// <param name="annotation">This engine's own annotator; null keeps the container registration.</param>
+    /// <param name="verification">This engine's own verifier; null keeps the container registration.</param>
+    /// <exception cref="InvalidOperationException">Raised when the engine is built: <paramref name="seedSources"/>
+    /// returned null or no channel.</exception>
+    public MemoryEngineBuilder UseGraph(
+        Func<IServiceProvider, IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>> seedSources,
+        GraphMemoryOptions? options = null, string label = "graph",
+        IMemoryRankingPolicy? ranking = null,
+        IReadOnlyDictionary<string, IMemoryRankingPolicy>? namedRankingPolicies = null,
+        IMemoryRetrievabilityPolicy? retrievability = null,
+        Lyntai.Memory.Annotation.IMemoryAnnotationPolicy? annotation = null,
+        Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification = null)
+    {
+        ArgumentNullException.ThrowIfNull(seedSources);
+        return AddGraph(options, label, Seams(ranking, namedRankingPolicies, retrievability, annotation, verification),
+            seedSources);
+    }
+
+    private static GraphMemorySeams Seams(IMemoryRankingPolicy? ranking,
+        IReadOnlyDictionary<string, IMemoryRankingPolicy>? namedRankingPolicies,
+        IMemoryRetrievabilityPolicy? retrievability, Lyntai.Memory.Annotation.IMemoryAnnotationPolicy? annotation,
+        Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification) => new()
+    {
+        Ranking = ranking,
+        NamedRankingPolicies = namedRankingPolicies,
+        Retrievability = retrievability,
+        Annotation = annotation,
+        Verification = verification,
+    };
+
+    private MemoryEngineBuilder AddGraph(GraphMemoryOptions? options, string label, GraphMemorySeams chosen,
+        Func<IServiceProvider, IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>>? seedsFrom)
     {
         var resolved = options ?? new GraphMemoryOptions();
-        var chosen = new GraphMemorySeams
-        {
-            Ranking = ranking,
-            NamedRankingPolicies = namedRankingPolicies,
-            Retrievability = retrievability,
-            Annotation = annotation,
-            Verification = verification,
-            SeedSources = seedSources,
-        };
         _members.Add(new MemberSpec(label, (sp, full) =>
-            BuildGraph(sp, full, Required<IMemoryGraphStore>(sp), resolved, chosen)));
+            BuildGraph(sp, full, Required<IMemoryGraphStore>(sp), resolved,
+                seedsFrom is null ? chosen : chosen with { SeedSources = Chosen(seedsFrom(sp), full) })));
         return this;
+    }
+
+    private static List<Lyntai.Memory.Seeding.IMemorySeedSource> Chosen(
+        IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>? sources, string engine)
+    {
+        var list = sources?.ToList() ?? [];
+        return list.Count > 0 ? list : throw new InvalidOperationException(
+            $"The seed-source choice of memory engine '{engine}' found no channel, and an engine given none would seed " +
+            "by the default lexical and subject channels instead. Register the channel it selects (the vector one is " +
+            "AddMemorySemanticSeeds), or return the channels it should use.");
     }
 
     /// <summary>
     /// The ONE place a <see cref="GraphMemoryEngine"/> is constructed from a container, so a parameter added
-    /// to the engine reaches <see cref="UseGraph"/> and <see cref="UseBestAvailable"/> alike — two copies of
+    /// to the engine reaches both <c>UseGraph</c> overloads and <see cref="UseBestAvailable"/> alike — two copies of
     /// this list drifted once (<c>.agents/knowledge/pitfalls.md</c>, "TWO construction sites"; pinned by
     /// <c>GraphMemoryWiringTests.The_one_line_AddMemory_path_honours_a_registered_annotation_and_verification_policy</c>).
     /// <para>Every seam is filled from the container unless <paramref name="chosen"/> — the per-engine
-    /// selections <see cref="UseGraph"/> exposes — names it.</para>
+    /// selections <c>UseGraph</c> exposes — names it.</para>
     /// </summary>
     private static GraphMemoryEngine BuildGraph(IServiceProvider sp, string full, IMemoryGraphStore store,
         GraphMemoryOptions? options = null, GraphMemorySeams? chosen = null) =>

@@ -29,6 +29,10 @@ public sealed record ReciprocalRankFusionOptions
     /// As <c>K</c> grows the curve flattens toward <c>(1/K)(1 − rank/K)</c>, so the order tends to the SUM of
     /// ranks — Borda count — which rewards the opposite. Tune it for which of those a workload wants; a
     /// larger value is not "more of" a smaller one.</para>
+    /// <para><b>Over a small pool, which sources MATCHED outweighs any source's order.</b> One source's whole order
+    /// over <c>n</c> candidates is worth at most <c>w/(K+1) − w/(K+n)</c>, and one more source matching a candidate
+    /// adds about <c>w/K</c>: at 60 over seven candidates, about 0.0015 against 0.016. A channel that hurts one
+    /// kind of question is left out of that engine rather than weighted down (<c>docs/DECISIONS.md</c> D381).</para>
     /// <para><b>Must be FINITE and <c>&gt; 0</c>.</b> At <c>K = 0</c> the curve stops being Cormack et al.'s
     /// measured one at all — rank 1 scores exactly <c>1</c> per signal while rank 2 already halves to
     /// <c>0.5</c>, the deliberate flattening gone. A NEGATIVE <c>K</c> is worse than merely a different curve:

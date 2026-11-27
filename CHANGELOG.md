@@ -331,6 +331,11 @@ every addition.
 
 ### Added
 
+- **A graph memory engine can choose its seed channels from the container** (**D381**). A new `UseGraph` overload takes
+  `Func<IServiceProvider, IEnumerable<IMemorySeedSource>>`, called when the engine is built, so one engine can seed from the vector
+  channel alone (`sp => sp.GetServices<IMemorySeedSource>().Where(s => s.Kind == MemorySeedKind.Semantic)`) while another keeps every
+  registered channel; the instance overload could not name the vector channel, which the container builds. A choice that finds no
+  channel throws when the engine is built. No existing registration changes.
 - **A run kept across turns on the `claude` CLI door** (**D375**). `AddClaudeCliAgentSession`'s provider is also an `IAgentRunProvider`:
   one `claude -p --input-format stream-json` process with stdin held open, a user line per turn, each turn ended by its own `result`, and
   `SessionId` known from the first turn. `StopAsync` sends the CLI's interrupt; the turn ends failed with the new

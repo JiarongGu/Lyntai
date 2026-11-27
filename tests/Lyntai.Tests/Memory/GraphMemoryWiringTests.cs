@@ -6,6 +6,7 @@ using Lyntai.Memory.Interference;
 using Lyntai.Memory.Modulation;
 using Lyntai.Memory.Ranking;
 using Lyntai.Memory.Salience;
+using Lyntai.Memory.Seeding;
 using Lyntai.Storage;
 using Lyntai.Storage.InMemory;
 using Lyntai.Storage.Sqlite;
@@ -94,6 +95,50 @@ public class GraphMemoryWiringTests
 
         Assert.Equal(1, learns.After, precision: 9);                        // reinforced: age reset
         Assert.Equal(frozen.Before, frozen.After, precision: 9);            // untouched by its own recall
+    }
+
+    /// <summary><b>An engine can name its channels from the container</b>: the vector channel needs the
+    /// embedders and the vector store, which do not exist when <c>UseGraph</c> runs, so only a factory over the
+    /// built container can pick it alone. One entry the query matches by word and by vector: the engine seeded
+    /// by the vector channel alone ranks it there only, and its neighbour with every channel ranks it in both.</summary>
+    [Fact]
+    public async Task An_engine_chooses_its_seed_channels_from_the_container()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IMemoryGraphStore>(new InMemoryMemoryGraphStore());
+        services.AddSingleton<IVectorStore>(new InMemoryVectorStore());
+        services.AddLyntai(b => b
+            .AddProvider(_ => new FakeTextProvider("p"))
+            .AddProvider(_ => new FakeVectorProvider(), FakeVectorProvider.Declared)
+            .AddMemorySemanticSeeds()
+            .AddMemoryEngine("lessons", e => e.UseGraph(
+                seedSources: sp => sp.GetServices<IMemorySeedSource>().Where(s => s.Kind == MemorySeedKind.Semantic)))
+            .AddMemoryEngine("diary", e => e.UseGraph()));
+        using var sp = services.BuildServiceProvider();
+        var factory = sp.GetRequiredService<IMemoryEngineFactory>();
+
+        async Task<string[]> ChannelsAsync(string engine)
+        {
+            var memory = factory.Get(engine);
+            await memory.RememberAsync(new MemoryWrite("t", "s", "the deploy key rotates monthly"));
+            var recall = await memory.RecallAsync(new MemoryQuery("t", "s", "deploy key") { Explain = true });
+            return [.. Assert.Single(recall.Candidates!).Ranks.Span.ToArray().Select(r => r.Source).Order(StringComparer.Ordinal)];
+        }
+
+        Assert.Equal(["semantic"], await ChannelsAsync("lessons/graph"));
+        Assert.Equal(["lexical", "semantic"], await ChannelsAsync("diary/graph"));
+    }
+
+    /// <summary>A choice that finds no channel fails where the engine is built: an empty set would otherwise take the
+    /// default lexical and subject channels, the very ones a filter for the vector channel meant to leave out.</summary>
+    [Fact]
+    public void A_channel_choice_that_finds_none_fails_rather_than_seeding_by_the_default()
+    {
+        using var sp = Build(cfg => cfg.AddMemoryEngine("lessons", e => e.UseGraph(   // no AddMemorySemanticSeeds
+            seedSources: c => c.GetServices<IMemorySeedSource>().Where(s => s.Kind == MemorySeedKind.Semantic))));
+
+        var thrown = Assert.Throws<InvalidOperationException>(() => sp.GetRequiredService<IMemoryEngineFactory>());
+        Assert.Contains("lessons/graph", thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Writes one entry, ages it behind filler, recalls it, and reports its retrievability either

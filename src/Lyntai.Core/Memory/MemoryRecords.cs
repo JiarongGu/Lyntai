@@ -120,7 +120,7 @@ public enum MemoryDetail
 /// the engine was configured with — null takes the engine's own default.
 /// <para><b>A name, never a policy instance.</b> A live <c>IMemoryRankingPolicy</c> is a service, and this
 /// record is otherwise plain data — serialized, logged, traced — so it carries the name a policy was
-/// registered under (<see cref="Lyntai.Memory.MemoryEngineBuilder.UseGraph"/>'s <c>namedRankingPolicies</c>),
+/// registered under (<c>MemoryEngineBuilder.UseGraph</c>'s <c>namedRankingPolicies</c>),
 /// never the service itself.</para>
 /// <para><b>An unknown name is an error, never a silent fallback.</b> A typo that quietly reverted to the
 /// default would surface, if at all, as "ranking seems off" months later rather than as a call that fails

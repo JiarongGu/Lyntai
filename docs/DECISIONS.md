@@ -450,8 +450,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D378](#d378--a-recall-items-score-is-the-share-of-the-query-it-covers-weighted-by-rarity-among-the-candidates-2026-11-12) | 2026-11-12 | a recall item's score is the share of the query it covers, weighted by rarity among the candidates |
 | [D379](#d379--the-matching-passage-is-memoryitemspan-under-memorydetailmatching-and-content-stays-whole-where-it-is-shown-2026-11-12) | 2026-11-12 | the matching passage is `MemoryItem.Span` under `MemoryDetail.Matching`, and content stays whole… |
 | [D380](#d380--a-long-write-is-refused-by-a-bound-and-split-by-a-helper-not-split-by-the-engine-2026-11-12) | 2026-11-12 | a long write is refused by a bound and split by a helper, not split by the engine |
+| [D381](#d381--an-engine-chooses-its-seed-channels-from-the-container-and-a-per-channel-fusion-weight-stays-refused-2026-11-28) | 2026-11-28 | an engine chooses its seed channels from the container, and a per-channel fusion weight stays ref… |
 
-**375 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**376 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9071,3 +9072,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** Splitting inside `RememberAsync`. Truncating (a shortened entry is confidently wrong). A bound that pins `Authoritative` only.
 
 **Re-opens** when a write must be one call for a caller that cannot split, with a result that can carry many references.
+
+## D381 — an engine chooses its seed channels from the container, and a per-channel fusion weight stays refused (2026-11-28)
+
+**Standing.** Built on an adopter's recall exam (`TASKS.md` Part 537, R1 and R2): seven Chinese lessons recalled alone and among 228 distractors with BGE-M3. The working agent's reading, which the owner may reverse — not the owner's words.
+
+**Decided.** `UseGraph` gains an overload taking `Func<IServiceProvider, IEnumerable<IMemorySeedSource>>`, called when the engine is built, so an engine can choose a channel the container builds, the vector one included; a choice that finds none throws rather than seeding by the lexical and subject defaults. `ReciprocalRankFusionPolicy` keeps one relevance weight for every source.
+
+**Why.** The instance overload cannot name the vector channel, whose embedders and store do not exist when `UseGraph` runs, so an engine wanting it alone had to drop the lexical channel from the whole container or rank around it. The adopter's per-channel weight ranked as the default did at 0.1 (12 of 21) and moved only at 0 (14 of 21), and the arithmetic says why: at `K = 60` over seven candidates a source's whole order is worth about 0.0015 and one more matching source about 0.016, so fusion counts the channels that matched. A weight that works only at 0 is a choice of channels, which this makes without the store read.
+
+**Rejected.** A per-channel weight (as **D377**: every ranking policy would learn it, and here it measured as a switch). A selection by name or kind on `GraphMemoryOptions` (a factory covers both, and a channel the container does not register for every engine). A fusion whose within-source order counts over a small pool (a ranking change the shipped benches decide, **D103**, not seven lessons).
+
+**Re-opens** when a measurement shows a weight between 0 and 1 beating both ends.

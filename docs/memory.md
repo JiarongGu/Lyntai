@@ -575,6 +575,13 @@ none. **`CompositeRankingPolicy(primary, secondary)` blends two whole policies t
 rank position, never its raw score, because a score means nothing outside the policy that produced it; a
 candidate one member drops ranks worst for that member rather than disappearing.
 
+**Over a small candidate pool, fusion counts the channels that matched before it reads any channel's order.** One
+channel's whole order over `n` candidates is worth at most `w/(K+1) − w/(K+n)`, and one more channel matching a
+candidate adds about `w/K`: at the default `K = 60` over seven candidates, about 0.0015 against 0.016. So a channel's
+own ranking only breaks ties among candidates the same channels matched, and a weight per channel would have to sit
+near 0 to matter — which is leaving the channel out of that engine (*Choose which channels an engine seeds from*, §9;
+**D381**).
+
 An engine can also expose alternates by NAME, for one call to pick:
 
 ```csharp
@@ -642,10 +649,13 @@ Each of these cost a real measurement to find.
   alternating. The bias is silent and lands on whichever arm ran second.
 - **An embedder alone does not give you semantic recall**, and **registering the semantic seed source alone
   does not either.** It is what consults the vector store at query time, and it is not registered by
-  default. Registered, it makes a paraphrase *reachable* — but **no shipped ranking configuration will spend
-  a slot on it**: measured against RRF's defaults, an 8× relevance weight, `K = 1`, both together, and
-  `MultiplicativeRankingPolicy`, the paraphrase is outranked by recent unrelated material in every one.
-  <br>That is a limitation of the source as shipped, not a tuning gap you can close from configuration.
+  default. Registered, it makes a paraphrase *reachable* — but **no shipped ranking configuration that keeps the
+  age vote will spend a slot on it**: measured against RRF's defaults, an 8× relevance weight, `K = 1`, both
+  together, and `MultiplicativeRankingPolicy`, the paraphrase is outranked by recent unrelated material in every one.
+  <br>Every one of those keeps retrievability voting. With the age vote off (*Search an archive that does not age*,
+  §9) the channel's candidates compete on relevance alone, and on a real record set the page then beat the plain
+  keyword store's on every question kind with one embedder and on three with the other (`docs/memory-measurements.md`
+  §5, `corpus-hit-embedder`).
   **`SemanticSeedOptions.K` is useful in combination with `AddMemoryVerification`** — seeding widens the
   candidate set, the judge is what promotes from it. Pinned by `SemanticSeedProbeTests`, which asserts the
   negative for all five configurations so a future ranking change forces this claim to be re-read.
@@ -1209,6 +1219,27 @@ services.AddLyntai(cfg => cfg
     .AddMemoryEngine("archive", e => e.UseGraph(
         new GraphMemoryOptions { ReinforceOn = MemoryReinforcementActs.None })));
 ```
+
+### Choose which channels an engine seeds from
+
+Every graph engine seeds from the channels the container registers unless it names its own (**D381**). The vector channel is
+built from the container, so an engine picks it with a factory the container answers when the engine is built:
+
+```csharp
+services.AddLyntai(cfg => cfg
+    .UseSqliteStorage("app.db")
+    .AddMemorySemanticSeeds()
+    // short lessons read by meaning: the vector channel alone
+    .AddMemoryEngine("lessons", e => e.UseGraph(
+        seedSources: sp => sp.GetServices<IMemorySeedSource>().Where(s => s.Kind == MemorySeedKind.Semantic)))
+    // everything else keeps every registered channel
+    .AddMemoryEngine("diary", e => e.UseGraph()));
+```
+
+A choice that finds no channel throws when the engine is built, since an engine given none would seed by the lexical and
+subject channels. Choosing is the lever, not a weight: rank fusion counts how many channels matched a candidate before it
+reads the order within one (§6, *Ranking*), so a channel that helps one kind of question and costs another belongs in the
+engines that ask the first.
 
 ### Turn the judge on — and the two options to set with it
 
