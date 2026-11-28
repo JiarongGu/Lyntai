@@ -357,6 +357,9 @@ every addition.
 
 ### Added
 
+- **An item reached by traversal says how far, from where and along what** (**D389**). `MemoryItem.Reach` (`MemoryReach`) is null
+  on a direct hit; on a recall's hop candidate, an expansion's neighbour and a walk's arrival it gives the steps from the nearest
+  hit, that hit, and the last edge's source entry, kind and stored weight, so a caller tells an answer from an association.
 - **Traversal is a policy that chooses which edge kinds a walk follows and weighs them** (**D388**).
   `IMemoryTraversalPolicy` (`Lyntai.Memory.Traversal`) gives each walk level its store read and weighs each reached edge; the
   shipped `KindWeightedTraversal` takes a weight per kind (zero leaves a kind unwalked). The engine resolves one from the

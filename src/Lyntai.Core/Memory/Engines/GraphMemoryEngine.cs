@@ -1413,7 +1413,8 @@ public sealed class GraphMemoryEngine(
             // `false` and a consumer abstaining on `false` does not abstain on everything.
             // a filter that emptied the page still says a judge looked: `false`, never the null of "no judge"
             var items = scored.Count > 0
-                ? ToItems(scored, query, MemoryQueryMatcher.Create(query.Query, [.. candidates.Select(c => (c.Node.Headline, c.Node.Content))]))
+                ? ToItems(scored, query, MemoryQueryMatcher.Create(query.Query, [.. candidates.Select(c => (c.Node.Headline, c.Node.Content))]),
+                    found.Where(f => f.Reach is not null).ToDictionary(f => f.Node.Id, f => f.Reach!))
                 : [];
             recall = scored.Count > 0
                 ? new MemoryRecall(
@@ -1597,7 +1598,8 @@ public sealed class GraphMemoryEngine(
     /// <see cref="MemoryItem"/>, then trimmed to the query's character budget. <paramref name="matcher"/> reads the
     /// query against the whole candidate set, so a score means the same for every item of one recall; null where the query
     /// has no usable word.</summary>
-    private List<MemoryItem> ToItems(IReadOnlyList<RankedMemory> scored, MemoryQuery query, MemoryQueryMatcher? matcher)
+    private List<MemoryItem> ToItems(IReadOnlyList<RankedMemory> scored, MemoryQuery query, MemoryQueryMatcher? matcher,
+        IReadOnlyDictionary<long, MemoryReach> reach)
     {
         var items = scored
             .Select(x => new MemoryItem(
@@ -1607,7 +1609,8 @@ public sealed class GraphMemoryEngine(
                 x.Candidate.Node.Degree, x.Candidate.Node.Metadata) { Validity = x.Candidate.Node.Validity, Revision = RevisionOf(x.Candidate.Node),
                 Recheck = x.Candidate.Node.Recheck, ConfirmedAt = x.Candidate.Node.ConfirmedAt,
                 Score = matcher?.Score(x.Candidate.Node.Headline, x.Candidate.Node.Content),
-                Span = query.Detail == MemoryDetail.Matching ? matcher?.Span(x.Candidate.Node.Content, query.SpanChars) : null })
+                Span = query.Detail == MemoryDetail.Matching ? matcher?.Span(x.Candidate.Node.Content, query.SpanChars) : null,
+                Reach = reach.GetValueOrDefault(x.Candidate.Node.Id) })
             .ToList();
 
         // applied AFTER ranking, so the budget cuts the weakest tail rather than changing what wins
@@ -1665,7 +1668,7 @@ public sealed class GraphMemoryEngine(
 
         // Breadth-first, level by level, each level ordered by effective edge weight. `seen` carries the seed
         // so a symmetric edge cannot walk back to it, and so a diamond yields its far node once.
-        var walked = new List<GraphNeighbour>();
+        var walked = new List<(GraphNeighbour Edge, int Steps)>();
         var seen = new HashSet<long> { id };
         var frontier = new List<long> { id };
         for (var level = 0; level < depth && frontier.Count > 0; level++)
@@ -1679,7 +1682,7 @@ public sealed class GraphMemoryEngine(
                 // this is the identity filter unless a deployment asks for it — see the option's own doc.
                 if (_options.ExpansionRetrievabilityFloor > 0
                     && Retrievability(neighbour.Node) < _options.ExpansionRetrievabilityFloor) continue;
-                if (validity.Admits(neighbour.Node.Validity, now)) walked.Add(neighbour);
+                if (validity.Admits(neighbour.Node.Validity, now)) walked.Add((neighbour, level + 1));
                 frontier.Add(neighbour.Node.Id);
             }
         }
@@ -1695,11 +1698,13 @@ public sealed class GraphMemoryEngine(
                 node.Metadata) { Validity = node.Validity, Revision = RevisionOf(node), Recheck = node.Recheck, ConfirmedAt = node.ConfirmedAt },
         };
         // neighbours take the recall projection's rule: the caller's stated detail decides
+        // the expanded entry is the origin: a walk rebases onto the hit it descends from (MemoryWalk)
         items.AddRange(walked.Select(w => new MemoryItem(
-            new MemoryRef(Name, w.Node.Id.ToString(CultureInfo.InvariantCulture)),
-            w.Node.Headline, ProjectContent(w.Node, detail), w.Node.Grade, w.Node.Relevance,
-            Retrievability(w.Node), w.Node.Degree, w.Node.Metadata)
-            { Validity = w.Node.Validity, Revision = RevisionOf(w.Node), Recheck = w.Node.Recheck, ConfirmedAt = w.Node.ConfirmedAt }));
+            RefOf(w.Edge.Node.Id),
+            w.Edge.Node.Headline, ProjectContent(w.Edge.Node, detail), w.Edge.Node.Grade, w.Edge.Node.Relevance,
+            Retrievability(w.Edge.Node), w.Edge.Node.Degree, w.Edge.Node.Metadata)
+            { Validity = w.Edge.Node.Validity, Revision = RevisionOf(w.Edge.Node), Recheck = w.Edge.Node.Recheck,
+              ConfirmedAt = w.Edge.Node.ConfirmedAt, Reach = ReachOf(w.Edge, w.Steps, id) }));
 
         // The budget bounds the NEIGHBOURS, never the entry itself — the cut keeps its first item whatever it
         // costs. Null takes the engine's configured budget, itself null (unbounded) unless a host sets one.
@@ -2262,7 +2267,18 @@ public sealed class GraphMemoryEngine(
     /// <param name="Ranks">Which sources matched it, at what rank.</param>
     /// <param name="Pin">The best <see cref="GraphNode.Relevance"/> a source that <see cref="IMemorySeedSource.Pins"/> gave
     /// it, or null when none did.</param>
-    private readonly record struct GatheredCandidate(GraphNode Node, int Hop, MemorySeedRanks Ranks, double? Pin = null);
+    private readonly record struct GatheredCandidate(GraphNode Node, int Hop, MemorySeedRanks Ranks, double? Pin = null)
+    {
+        /// <summary>How a hop reached it; null for a seed.</summary>
+        public MemoryReach? Reach { get; init; }
+    }
+
+    /// <summary>The reach of a node arrived at along <paramref name="edge"/>, <paramref name="steps"/> edges from the hit
+    /// <paramref name="origin"/>.</summary>
+    private MemoryReach ReachOf(GraphNeighbour edge, int steps, long origin) =>
+        new(steps, RefOf(origin), RefOf(edge.From), edge.Kind, edge.EdgeWeight);
+
+    private MemoryRef RefOf(long id) => new(Name, id.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>
     /// One source's ELIGIBLE nodes, ranked by that source's OWN <see cref="GraphNode.Relevance"/> gradient —
@@ -2355,7 +2371,7 @@ public sealed class GraphMemoryEngine(
             VectorProviderId = _options.VectorProviderId,
         };
 
-        var found = new List<(GraphNode Node, int Hop)>();
+        var found = new List<(GraphNode Node, int Hop, MemoryReach? Reach)>();
         var seen = new HashSet<long>();
         var ranks = new Dictionary<long, List<MemorySeedRank>>();
         var pins = new Dictionary<long, double>();
@@ -2374,7 +2390,7 @@ public sealed class GraphMemoryEngine(
                 // one rank per source per candidate: a source repeating a node would otherwise buy a second
                 // fusion term for the same evidence, and MemorySeedRanks reports only the first
                 if (!fromThisSource.Add(node.Id)) continue;
-                if (seen.Add(node.Id)) found.Add((node, 0));
+                if (seen.Add(node.Id)) found.Add((node, 0, null));
                 if (!query.Validity.Admits(node.Validity, now)) continue;
                 admittedHere++;
                 // true ONLY — see GatherAsync's remarks for why null is refused alongside false
@@ -2400,6 +2416,8 @@ public sealed class GraphMemoryEngine(
         }
 
         var frontier = seen.ToList();
+        // the hit each reached node descends from; a seed is its own
+        var origin = frontier.ToDictionary(id => id, id => id);
 
         for (var hop = 1; hop <= _options.Hops && frontier.Count > 0; hop++)
         {
@@ -2408,17 +2426,18 @@ public sealed class GraphMemoryEngine(
                 .NeighboursAsync(Name, query.TaskKey, _traversal.Request(frontier, wanted), ct).ConfigureAwait(false);
 
             frontier = [];
-            foreach (var neighbour in Walked(neighbours).Select(n => n.Node))
-                if (seen.Add(neighbour.Id))
+            foreach (var neighbour in Walked(neighbours))
+                if (seen.Add(neighbour.Node.Id))
                 {
-                    found.Add((neighbour, hop));
-                    frontier.Add(neighbour.Id);
+                    origin[neighbour.Node.Id] = origin[neighbour.From];
+                    found.Add((neighbour.Node, hop, ReachOf(neighbour, hop, origin[neighbour.From])));
+                    frontier.Add(neighbour.Node.Id);
                 }
         }
 
         return ([.. found.Select(f => new GatheredCandidate(f.Node, f.Hop,
             ranks.TryGetValue(f.Node.Id, out var r) ? new MemorySeedRanks(r) : MemorySeedRanks.Empty,
-            pins.TryGetValue(f.Node.Id, out var pin) ? pin : null))], cutShort);
+            pins.TryGetValue(f.Node.Id, out var pin) ? pin : null) { Reach = f.Reach })], cutShort);
     }
 
     /// <summary>Asks the verifier which of these actually answered the query, fail-open in every direction

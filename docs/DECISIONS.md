@@ -458,8 +458,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D386](#d386--a-store-removes-edges-by-kind-and-finds-the-entry-written-before-another-by-scope-or-by-a-metadata-pair-2026-11-28) | 2026-11-28 | a store removes edges by kind and finds the entry written before another, by scope or by a metada… |
 | [D387](#d387--the-edge-kinds-lyntai-writes-read-as-verbs-from-source-to-target-and-an-app-link-may-not-take-one-2026-11-28) | 2026-11-28 | the edge kinds Lyntai writes read as verbs from source to target, and an app link may not take one |
 | [D388](#d388--traversal-is-a-singular-policy-that-chooses-the-edge-kinds-a-read-asks-for-and-weighs-what-comes-back-2026-11-28) | 2026-11-28 | traversal is a singular policy that chooses the edge kinds a read asks for and weighs what comes… |
+| [D389](#d389--an-item-reached-by-traversal-carries-its-reach-steps-from-the-nearest-hit-that-hit-and-the-last-edge-2026-11-28) | 2026-11-28 | an item reached by traversal carries its reach: steps from the nearest hit, that hit, and the las… |
 
-**383 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**384 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9177,3 +9178,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** A fixed kind filter on the engine's options (one engine, one choice, where a lens needs its own). Plural traversal policies (two orders for one walk is two answers to one question, D48). Moving the edge decay into the policy (decay reads the engine's age policies; the policy receives its result).
 
 **Re-opens** when a walk must depend on something beyond the edge itself, such as the entry it reaches.
+
+## D389 — an item reached by traversal carries its reach: steps from the nearest hit, that hit, and the last edge (2026-11-28)
+
+**Standing.** As D384, `TASKS.md` Part 538; the shape is the working agent's, which the owner may reverse.
+
+**Decided.** `MemoryItem.Reach` (`MemoryReach(Steps, Origin, From, Kind, EdgeWeight)`) is null on a direct hit and set on every item a traversal reached: a recall's hop candidate, an expansion's neighbour (the expanded entry is its origin) and a walk's arrivals, which `MemoryWalk` rebases onto the hit its seed descends from. `From`, `Kind` and `EdgeWeight` describe the last edge, the weight as stored. Where two paths reach an item the first arrival sets it, which a level-by-level read makes the shorter; a walk's upgrade keeps the reach the entry arrived with.
+
+**Why.** An associative read returns answers and associations in one list, and a caller (or a model through the tools) must tell them apart and say how an association was made: "A precedes it" is a different claim from "A resembles it".
+
+**Rejected.** The whole path (a list per item, unbounded, when the middle of a chain is already in the result or one expansion away). A hop count alone (says how far, not along what). The decayed edge weight (it changes with every write, so two reads of one edge disagree; decay is a traversal input, D388).
+
+**Re-opens** when a consumer must render or check the full path rather than its last edge.

@@ -4235,6 +4235,7 @@ sealed class Lyntai.Memory.MemoryItem
     Grade : MemoryGrade { get; init; }
     Headline : String { get; init; }
     Metadata : IReadOnlyDictionary<String,String> { get; init; }
+    Reach : MemoryReach { get; init; }
     Recheck : String { get; init; }
     Reference : MemoryRef { get; init; }
     Relations : IReadOnlyList<MemoryItemRelation> { get; init; }
@@ -4314,6 +4315,18 @@ sealed class Lyntai.Memory.MemoryQuery
     TaskKey : String { get; init; }
     ToString() : String
     Validity : MemoryValidityReading { get; init; }
+sealed class Lyntai.Memory.MemoryReach
+    .ctor(Int32 Steps, MemoryRef Origin, MemoryRef From, String Kind, Double EdgeWeight)
+    Deconstruct(Int32& Steps, MemoryRef& Origin, MemoryRef& From, String& Kind, Double& EdgeWeight) : Void
+    EdgeWeight : Double { get; init; }
+    Equals(MemoryReach other) : Boolean
+    Equals(Object obj) : Boolean
+    From : MemoryRef { get; init; }
+    GetHashCode() : Int32
+    Kind : String { get; init; }
+    Origin : MemoryRef { get; init; }
+    Steps : Int32 { get; init; }
+    ToString() : String
 sealed class Lyntai.Memory.MemoryRecall
     .ctor(IReadOnlyList<MemoryItem> Items, MemorySources Ran, Nullable<Boolean> Answered = null)
     Answered : Nullable<Boolean> { get; init; }

@@ -147,7 +147,7 @@ public static class MemoryWalk
                 }
 
                 ran |= near.Ran;
-                foreach (var item in near.Items) state.Hold(item);
+                foreach (var item in near.Items) state.Hold(Rebased(item, seed));
             }
 
             // A half-built step would misreport NewItems in the one direction a caller cannot detect, so
@@ -159,6 +159,13 @@ public static class MemoryWalk
             yield return step;
         }
     }
+
+    /// <summary>An expansion reports reach from the entry it expanded; a walk counts from the hit that entry descends from,
+    /// so a seed reached by an edge adds its own steps and lends its origin. Reach another origin reports is left alone.</summary>
+    private static MemoryItem Rebased(MemoryItem item, MemoryItem seed) =>
+        item.Reach is { } reach && seed.Reach is { } via && reach.Origin == seed.Reference
+            ? item with { Reach = reach with { Steps = via.Steps + reach.Steps, Origin = via.Origin } }
+            : item;
 }
 
 /// <summary>A walk's accumulated entries. Holds the merge rule, which is the part a hand-rolled loop gets
@@ -194,7 +201,8 @@ internal sealed class MemoryWalkState(int maxEntries)
             // The upgrade is SEMANTIC, not by length — an authored headline can outrun its own content.
             if (_held[at].Content is null && item.Content is not null)
             {
-                _held[at] = item;
+                // the first arrival's reach stands: an expanded entry comes back as its own origin, with none
+                _held[at] = item with { Reach = _held[at].Reach };
                 UpgradedCount++;
             }
             return;

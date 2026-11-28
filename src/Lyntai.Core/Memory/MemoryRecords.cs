@@ -252,6 +252,10 @@ public sealed record MemoryItem(
 
     /// <summary>When a host last recorded that its check held, or null when none has.</summary>
     public DateTimeOffset? ConfirmedAt { get; init; }
+
+    /// <summary>How a traversal reached this entry, or null for a direct hit — so a caller tells an answer from an
+    /// association by one test. An engine that walks no edges leaves it null on every item.</summary>
+    public MemoryReach? Reach { get; init; }
 }
 
 /// <summary>Bounds the library keeps on text a caller hands it to store.</summary>
