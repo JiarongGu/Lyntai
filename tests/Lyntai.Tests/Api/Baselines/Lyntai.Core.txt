@@ -4024,6 +4024,18 @@ sealed class Lyntai.Memory.Linking.SubjectLinkingPolicy
     .ctor(SubjectLinkingOptions options = null)
     EdgeKinds : IReadOnlyCollection<String> { get; }
     LinksAsync(MemoryLinkingContext context, CancellationToken ct) : ValueTask<IReadOnlyList<MemoryLink>>
+sealed class Lyntai.Memory.Linking.ThreadLinkingOptions
+    .ctor()
+    Connects : Boolean { get; init; }
+    Equals(Object obj) : Boolean
+    Equals(ThreadLinkingOptions other) : Boolean
+    GetHashCode() : Int32
+    Key : String { get; init; }
+    ToString() : String
+sealed class Lyntai.Memory.Linking.ThreadLinkingPolicy
+    .ctor(ThreadLinkingOptions options = null)
+    EdgeKinds : IReadOnlyCollection<String> { get; }
+    LinksAsync(MemoryLinkingContext context, CancellationToken ct) : ValueTask<IReadOnlyList<MemoryLink>>
 enum Lyntai.Memory.MemoryCandidateOutcome
     CutByBudget : MemoryCandidateOutcome const
     CutByLimit : MemoryCandidateOutcome const
@@ -5184,6 +5196,7 @@ static class Lyntai.MemoryLinkingBuilderExtensions
     static AddMemorySequenceLinking(LyntaiBuilder builder, SequenceLinkingOptions options) : LyntaiBuilder
     static AddMemorySimilarityLinking(LyntaiBuilder builder, SimilarityLinkingOptions options) : LyntaiBuilder
     static AddMemorySubjectLinking(LyntaiBuilder builder, SubjectLinkingOptions options) : LyntaiBuilder
+    static AddMemoryThreadLinking(LyntaiBuilder builder, ThreadLinkingOptions options) : LyntaiBuilder
 static class Lyntai.MemorySeedBuilderExtensions
     static AddMemoryIdentifierSeeds(LyntaiBuilder builder, IdentifierSeedOptions options = null) : LyntaiBuilder
     static AddMemorySemanticSeeds(LyntaiBuilder builder, SemanticSeedOptions options = null) : LyntaiBuilder

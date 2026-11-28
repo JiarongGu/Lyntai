@@ -161,7 +161,8 @@ public class MemoryLinkingTests
         await using var sp = services.BuildServiceProvider();
         var factory = sp.GetRequiredService<IMemoryEngineFactory>();
 
-        Assert.Equal([typeof(SimilarityLinkingPolicy), typeof(SubjectLinkingPolicy), typeof(SequenceLinkingPolicy)],
+        Assert.Equal([typeof(SimilarityLinkingPolicy), typeof(SubjectLinkingPolicy), typeof(SequenceLinkingPolicy),
+            typeof(ThreadLinkingPolicy)],
             sp.GetServices<IMemoryLinkingPolicy>().Select(p => p.GetType()));
         Assert.NotNull(factory.Get("bare"));
         Assert.NotNull(factory.Get("linked"));

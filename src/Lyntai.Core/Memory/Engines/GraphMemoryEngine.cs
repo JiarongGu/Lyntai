@@ -74,12 +74,13 @@ public sealed class GraphMemoryEngine(
     private readonly IReadOnlyDictionary<string, MemoryLens> _lenses = NormalizeLenses(seams?.Lenses);
     private readonly IReadOnlyList<IMemoryLinkingPolicy> _linking = NormalizeLinking(seams?.Linking, name);
 
-    /// <summary>The policies a write is linked by: null takes the similarity, subject and sequence policies at their defaults,
-    /// as a container-built engine does; an empty set links nothing. Two policies claiming one edge kind are refused.</summary>
+    /// <summary>The policies a write is linked by: null takes the similarity, subject, sequence and (inert) thread policies at
+    /// their defaults, as a container-built engine does; an empty set links nothing. Two policies claiming one edge kind are
+    /// refused.</summary>
     private static IReadOnlyList<IMemoryLinkingPolicy> NormalizeLinking(IEnumerable<IMemoryLinkingPolicy>? linking, string engine)
     {
         List<IMemoryLinkingPolicy> list = linking is null
-            ? [new SimilarityLinkingPolicy(), new SubjectLinkingPolicy(), new SequenceLinkingPolicy()]
+            ? [new SimilarityLinkingPolicy(), new SubjectLinkingPolicy(), new SequenceLinkingPolicy(), new ThreadLinkingPolicy()]
             : [.. linking];
         var owners = new Dictionary<string, IMemoryLinkingPolicy>(StringComparer.Ordinal);
         foreach (var policy in list)
