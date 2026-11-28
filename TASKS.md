@@ -15,22 +15,28 @@ LLM-ops layer (prompt registry, scoring, traces, memory). `AddLyntai(...)` and g
 
 <!-- open-items:begin — GENERATED. Edit the per-item `item:` markers, never this table. -->
 
-## Open items — 9 across 8 Parts: 2 startable, 6 blocked, 1 watch
+## Open items — 15 across 9 Parts: 7 startable, 7 blocked, 1 watch
 
 _Generated from the per-item `<!-- item: … -->` markers by `node devtools/dev.mjs check-backlog --write`._
 _Edit a marker, never this table — `verify` fails the moment the two disagree._
 
 | line | Part | item | state | waiting on |
 | ---: | ---: | --- | --- | --- |
-| 110 | 33 | GEN-VERIFY-FAL, the last line — the Hugging Face route | blocked · env | an hf_ token for the router route; re-checked 2026-11-15, none on this mach… |
-| 151 | 75 | Decide what an aggregator's in-band `code` means | blocked · env+data | two or three real aggregators to measure an in-band code against; re-checke… |
-| 178 | 99 | `verify`'s test step intermittently fails EXACTLY 9 tests, and once aborted… | watch · data | the same nine tests to recur — the fix is unconfirmed as the cure, and a gr… |
-| 256 | 417 | MC8 — run the wrong-end instrument on an adjudicated corpus, with a bar wri… | blocked · decision+data | two reviewers' independent labels on a sample of the pairs, and a bar a per… |
-| 279 | 481 | A rejected limit is never cleared inside a turn | blocked · data | a capture of the CLI sending a rejected rate_limit_event and then an allowe… |
-| 290 | 485 | How long a quiet Codex step runs is unmeasured | blocked · env | a `codex exec --json` allowed to run a command: re-checked 2026-11-15, the … |
-| 301 | 518 | AG50 — a kept run on `codex-acp` and dsh (A-LQ19) | blocked · data | dsh: Daoris recording the frames of a dsh sitting it launches with its own … |
-| 303 | 518 | AG53 — the replay echo that would tell a word folded into a running CLI tur… | startable |  |
-| 315 | 537 | Run the full `verify` over R1 to R5, re-attest the baseline in `CLAUDE.md`,… | startable |  |
+| 116 | 33 | GEN-VERIFY-FAL, the last line — the Hugging Face route | blocked · env | an hf_ token for the router route; re-checked 2026-11-15, none on this mach… |
+| 157 | 75 | Decide what an aggregator's in-band `code` means | blocked · env+data | two or three real aggregators to measure an in-band code against; re-checke… |
+| 184 | 99 | `verify`'s test step intermittently fails EXACTLY 9 tests, and once aborted… | watch · data | the same nine tests to recur — the fix is unconfirmed as the cure, and a gr… |
+| 262 | 417 | MC8 — run the wrong-end instrument on an adjudicated corpus, with a bar wri… | blocked · decision+data | two reviewers' independent labels on a sample of the pairs, and a bar a per… |
+| 285 | 481 | A rejected limit is never cleared inside a turn | blocked · data | a capture of the CLI sending a rejected rate_limit_event and then an allowe… |
+| 296 | 485 | How long a quiet Codex step runs is unmeasured | blocked · env | a `codex exec --json` allowed to run a command: re-checked 2026-11-15, the … |
+| 307 | 518 | AG50 — a kept run on `codex-acp` and dsh (A-LQ19) | blocked · data | dsh: Daoris recording the frames of a dsh sitting it launches with its own … |
+| 309 | 518 | AG53 — the replay echo that would tell a word folded into a running CLI tur… | startable |  |
+| 321 | 537 | Run the full `verify` over R1 to R5, re-attest the baseline in `CLAUDE.md`,… | startable |  |
+| 334 | 538 | The store contract | startable |  |
+| 336 | 538 | The engine's seams: edge kinds and their renames, traversal, reach, the exp… | startable |  |
+| 337 | 538 | Linking: the replaceable linking policies, sequence and thread links, decla… | startable |  |
+| 338 | 538 | The default-off options | startable |  |
+| 340 | 538 | The tools and composer on lenses, the naming test, and the memory contract'… | startable |  |
+| 341 | 538 | Measure the engine's own read and each option before any default moves, run… | blocked · env | a local embedding model for memory-sweep and memory-locomo, and machine mem… |
 
 <!-- open-items:end -->
 
@@ -317,6 +323,22 @@ five requests, R1 to R5, each read against the code on 2026-11-28. All five are 
   the timing flake Part 99 now names, and R1 to R4 under the memory and storage suites (3,746), the API baselines and every prose gate.
   Expect 8,292 total against the attested 8,283: nine new tests (R5 4, R2 2, R3 1, R4 2; R4 also lengthened the cap test's run) —
   any other movement is a finding.
+
+## Part 538 — one store read through lenses (2026-11-28)
+
+_The owner's design for one graph store written once and read through named lenses — `lookup` (dumb, predictable,
+unchanged by reading) and `wander` (associative, walking typed edges and saying how each item was reached) — with every
+part replaceable. The design and its plan are untracked (`docs/superpowers/INDEX.md`, 2026-11-28 row); breaking changes
+are allowed and disclosed under `### Breaking`. Lane `memory`._
+
+- [ ] **The store contract.** Neighbours per edge kind with their origin, an upsert's outcome, the edge flags, edge <!-- item: state=startable -->
+  removal and the preceding entry; every backend and the contract facts move together.
+- [ ] **The engine's seams: edge kinds and their renames, traversal, reach, the expansion request and the lenses.** <!-- item: state=startable -->
+- [ ] **Linking: the replaceable linking policies, sequence and thread links, declared links and re-linking.** <!-- item: state=startable -->
+- [ ] **The default-off options.** Hub correction on the vector seed, a hub limit on similarity links, a walk's per-kind <!-- item: state=startable -->
+  share and strengthening a walked edge.
+- [ ] **The tools and composer on lenses, the naming test, and the memory contract's docs and recipes.** <!-- item: state=startable -->
+- [ ] **Measure the engine's own read and each option before any default moves, run the full `verify`, and archive.** <!-- item: state=blocked kind=env needs="a local embedding model for memory-sweep and memory-locomo, and machine memory for the full verify" -->
 
 ## Retired — five Parts that outlived their open work (2026-09-16)
 
