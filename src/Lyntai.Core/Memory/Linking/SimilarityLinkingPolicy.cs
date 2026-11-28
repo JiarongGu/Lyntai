@@ -13,18 +13,36 @@ public sealed class SimilarityLinkingPolicy(SimilarityLinkingOptions? options = 
     public IReadOnlyCollection<string> EdgeKinds { get; } = [MemoryEdgeKinds.Resembles];
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<MemoryLink>> LinksAsync(MemoryLinkingContext context, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<MemoryLink>> LinksAsync(MemoryLinkingContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         var links = new List<MemoryLink>();
+        var rank = 0;
         foreach (var match in context.Nearest)
         {
             if (_options.MaxLinks is { } max && links.Count >= max) break;
             if (match.Score < _options.MinSimilarity) continue;
             if (!long.TryParse(match.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var other)) continue;
+            if (_options.HubLimit is { } limit && !await AdmitsAsync(limit, context, other, rank++, ct).ConfigureAwait(false)) continue;
             links.Add(new MemoryLink(other, MemoryEdgeKinds.Resembles, Symmetric: true) { Connects = _options.Connects });
         }
-        return ValueTask.FromResult<IReadOnlyList<MemoryLink>>(links);
+        return links;
+    }
+
+    private static async Task<bool> AdmitsAsync(MemoryHubLimit limit, MemoryLinkingContext context, long other, int rank,
+        CancellationToken ct)
+    {
+        if (limit.MaxIncomingEdges is { } cap)
+            return (await context.Reader.NeighboursAsync(
+                new GraphNeighbourRequest([other], cap) { IncludedKinds = [MemoryEdgeKinds.Resembles] }, ct).ConfigureAwait(false)).Count < cap;
+        var k = limit.MutualK!.Value;
+        if (rank >= k) return false;
+        var theirs = await context.Reader.NearestAsync(other, k, ct).ConfigureAwait(false)
+            ?? throw new NotSupportedException(
+                $"{nameof(MemoryHubLimit)}.{nameof(MemoryHubLimit.MutualNearest)} reads each candidate's stored vector, and this " +
+                $"engine's vector store cannot read one back ({nameof(IReadableVectorStore)}).");
+        var self = context.Id.ToString(CultureInfo.InvariantCulture);
+        return theirs.Take(k).Any(m => string.Equals(m.Id, self, StringComparison.Ordinal));
     }
 }
 
@@ -54,4 +72,8 @@ public sealed record SimilarityLinkingOptions
     /// <summary>Whether a <see cref="MemoryEdgeKinds.Resembles"/> edge counts toward an entry's connections, and so toward how
     /// slowly it is forgotten.</summary>
     public bool Connects { get; init; } = true;
+
+    /// <summary>A limit on linking an entry close to many others (<see cref="MemoryHubLimit.MutualNearest"/> or
+    /// <see cref="MemoryHubLimit.MaxIncoming"/>); null, the default, links every neighbour above the floor.</summary>
+    public MemoryHubLimit? HubLimit { get; init; }
 }

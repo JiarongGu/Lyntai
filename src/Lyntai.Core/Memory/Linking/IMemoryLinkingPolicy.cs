@@ -61,4 +61,16 @@ public interface IMemoryLinkingReader
     /// <param name="limit">The most ids to return.</param>
     /// <param name="ct">Cancellation.</param>
     Task<IReadOnlyList<long>> BySubjectAsync(string subject, int limit, CancellationToken ct);
+
+    /// <summary>An entry's edges as a walk reads them (<see cref="IMemoryGraphStore.NeighboursAsync"/>), in the write's task.</summary>
+    /// <param name="request">The entries, the cut per kind and the kinds.</param>
+    /// <param name="ct">Cancellation.</param>
+    Task<IReadOnlyList<GraphNeighbour>> NeighboursAsync(GraphNeighbourRequest request, CancellationToken ct);
+
+    /// <summary>An existing entry's own nearest neighbours by its stored vector, nearest first and without itself, or null where
+    /// no vectors are wired or the vector store cannot read one back.</summary>
+    /// <param name="id">The entry.</param>
+    /// <param name="k">How many neighbours.</param>
+    /// <param name="ct">Cancellation.</param>
+    Task<IReadOnlyList<VectorMatch>?> NearestAsync(long id, int k, CancellationToken ct);
 }

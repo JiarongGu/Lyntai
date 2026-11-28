@@ -379,6 +379,10 @@ every addition.
   semantic channels with no hops, ranked by the channels alone, and changes nothing it reads; `wander` returns the hits and
   expands along every kind but `resembles`, learning only from an expansion a caller chose. No lens is the engine's own read,
   unchanged. `UseGraph` gains the optional parameter, so a caller compiled against it recompiles.
+- **Similarity linking can limit hubs** (**D393**). `SimilarityLinkingOptions.HubLimit` (off by default) links a pair only when each
+  is among the other's k nearest (`MemoryHubLimit.MutualNearest(k)`), or stops linking an entry that already has n similarity
+  edges (`MemoryHubLimit.MaxIncoming(n)`). `IMemoryLinkingReader` gains the two reads they make: an entry's edges and its nearest
+  neighbours by stored vector.
 - **The vector channel can correct for hubs** (**D396**). `SemanticSeedOptions.HubCorrection` (off by default) ranks a candidate by
   `2·cos(q,x) − r(x) − r(q)`, so an entry close to everything stops outranking one close to the query alone; on, its relevance is
   that score rescaled into [0, 1], and it needs a vector store that reads stored vectors back.

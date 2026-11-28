@@ -3965,7 +3965,18 @@ interface Lyntai.Memory.Linking.IMemoryLinkingPolicy
     LinksAsync(MemoryLinkingContext context, CancellationToken ct) : ValueTask<IReadOnlyList<MemoryLink>>
 interface Lyntai.Memory.Linking.IMemoryLinkingReader
     BySubjectAsync(String subject, Int32 limit, CancellationToken ct) : Task<IReadOnlyList<Int64>>
+    NearestAsync(Int64 id, Int32 k, CancellationToken ct) : Task<IReadOnlyList<VectorMatch>>
+    NeighboursAsync(GraphNeighbourRequest request, CancellationToken ct) : Task<IReadOnlyList<GraphNeighbour>>
     PrecedingAsync(GraphPrecedingRequest request, CancellationToken ct) : Task<GraphNode>
+sealed class Lyntai.Memory.Linking.MemoryHubLimit
+    Equals(MemoryHubLimit other) : Boolean
+    Equals(Object obj) : Boolean
+    GetHashCode() : Int32
+    MaxIncomingEdges : Nullable<Int32> { get; }
+    MutualK : Nullable<Int32> { get; }
+    ToString() : String
+    static MaxIncoming(Int32 edges) : MemoryHubLimit
+    static MutualNearest(Int32 k) : MemoryHubLimit
 struct Lyntai.Memory.Linking.MemoryLink
     .ctor(Int64 To, String Kind, Boolean Symmetric = false)
     Connects : Boolean { get; init; }
@@ -4009,6 +4020,7 @@ sealed class Lyntai.Memory.Linking.SimilarityLinkingOptions
     Equals(Object obj) : Boolean
     Equals(SimilarityLinkingOptions other) : Boolean
     GetHashCode() : Int32
+    HubLimit : MemoryHubLimit { get; init; }
     MaxLinks : Nullable<Int32> { get; init; }
     MinSimilarity : Double { get; init; }
     ToString() : String

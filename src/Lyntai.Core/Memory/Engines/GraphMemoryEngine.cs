@@ -1257,7 +1257,7 @@ public sealed class GraphMemoryEngine(
             ? [.. found.Near.Where(m => !string.Equals(m.Payload, write.Content, StringComparison.Ordinal)
                 && !string.Equals(m.Id, self, StringComparison.Ordinal))]
             : [];
-        var context = new MemoryLinkingContext(Name, id, write, nearest, subjects, new LinkingReader(store, Name, write));
+        var context = new MemoryLinkingContext(Name, id, write, nearest, subjects, new LinkingReader(store, Name, write, _vectors));
 
         // the write's own statement first, then every policy's: one batch, one position stamping them all
         var edges = declared
@@ -1345,7 +1345,7 @@ public sealed class GraphMemoryEngine(
                     .Where(m => !string.Equals(m.Id, self, StringComparison.Ordinal))]
                 : [];
             var context = new MemoryLinkingContext(Name, node.Id, write, nearest,
-                subjectsOf.TryGetValue(node.Id, out var subjects) ? subjects : [], new LinkingReader(store, Name, write));
+                subjectsOf.TryGetValue(node.Id, out var subjects) ? subjects : [], new LinkingReader(store, Name, write, _vectors));
 
             // unlike a write, nothing here is best-effort: a caller asked for these edges, and a policy's failure must say so
             var edges = new List<GraphEdgeWrite>();
@@ -1362,8 +1362,21 @@ public sealed class GraphMemoryEngine(
     }
 
     /// <summary>The store reads a linking policy may make, bounded to the write's engine and task.</summary>
-    private sealed class LinkingReader(IMemoryGraphStore store, string engine, MemoryWrite write) : IMemoryLinkingReader
+    private sealed class LinkingReader(IMemoryGraphStore store, string engine, MemoryWrite write, GraphVectorProjection vectors)
+        : IMemoryLinkingReader
     {
+        public Task<IReadOnlyList<GraphNeighbour>> NeighboursAsync(GraphNeighbourRequest request, CancellationToken ct) =>
+            store.NeighboursAsync(engine, write.TaskKey, request, ct);
+
+        public async Task<IReadOnlyList<VectorMatch>?> NearestAsync(long id, int k, CancellationToken ct)
+        {
+            if (!vectors.Readable || await store.GetAsync(engine, id, ct).ConfigureAwait(false) is not { } node
+                || !string.Equals(node.TaskKey, write.TaskKey, StringComparison.Ordinal)) return null;
+            var self = id.ToString(CultureInfo.InvariantCulture);
+            return [.. (await vectors.NeighboursOfStoredAsync(node, k, ct).ConfigureAwait(false))
+                .Where(m => !string.Equals(m.Id, self, StringComparison.Ordinal)).Take(k)];
+        }
+
         public Task<GraphNode?> PrecedingAsync(GraphPrecedingRequest request, CancellationToken ct) =>
             store.PrecedingAsync(engine, write.TaskKey, request, ct);
 
