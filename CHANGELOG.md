@@ -414,6 +414,10 @@ every addition.
   of another task, and holds or fails the write as a relation does. `MemoryLink.Inbound` lets a linking policy write an edge into the written entry. `ThreadLinkingPolicy`, also
   registered and inert until `AddMemoryThreadLinking(new ThreadLinkingOptions { Key = "thread" })` names a metadata key, links a
   write to the previous one carrying the same value under it, so a conversation runs through interleaved writes.
+- **A traversal policy sees how connected the entry it reaches is, in the edge's own kind** (**D397**).
+  `GraphNeighbour.KindDegree` and `MemoryTraversalEdge.ToKindDegree` count the edges of that kind leaving the reached entry, so
+  a policy can let a hub arrive later without counting other kinds against it. The shipped traversal does not use it. **A host's
+  own `IMemoryGraphStore` fills `KindDegree`.**
 - **An item reached by traversal says how far, from where and along what** (**D389**). `MemoryItem.Reach` (`MemoryReach`) is null
   on a direct hit; on a recall's hop candidate, an expansion's neighbour and a walk's arrival it gives the steps from the nearest
   hit, that hit, and the last edge's source entry, kind and stored weight, so a caller tells an answer from an association.

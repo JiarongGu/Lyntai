@@ -327,6 +327,11 @@ public readonly record struct GraphTouch(
 public sealed record GraphNeighbour(GraphNode Node, long From, string Kind, double EdgeWeight, double EdgeAge,
     double EdgeOrdinalAge = 0, double EdgeVolumeAge = 0, double EdgeElapsedAge = 0)
 {
+    /// <summary>How many edges of <see cref="Kind"/> leave the reached entry, so a walk tells an entry close to everything from one
+    /// close to its source, kind by kind; for a symmetric kind such as <see cref="MemoryEdgeKinds.Resembles"/> it is the entry's
+    /// degree in that kind. A store must fill it.</summary>
+    public int KindDegree { get; init; }
+
     /// <summary>This EDGE's own view across the three policy-independent primitives, so the engine projects
     /// traversal age through the installed <see cref="Lyntai.Memory.Interference.IMemoryAgePolicy"/>s exactly
     /// as it projects a node's own age and connection age.

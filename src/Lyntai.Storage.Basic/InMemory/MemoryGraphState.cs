@@ -781,7 +781,10 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
                 totals.Position - e.Edge.Position,
                 EdgeOrdinalAge: totals.Ordinal - e.Edge.Ordinal,
                 EdgeVolumeAge: totals.Chars - e.Edge.Chars,
-                EdgeElapsedAge: (totals.EncodedAt - e.Edge.At).TotalDays))];
+                EdgeElapsedAge: (totals.EncodedAt - e.Edge.At).TotalDays)
+            {
+                KindDegree = _out.TryGetValue(e.To, out var outs) ? outs.Keys.Count(k => k.Item2 == e.Kind) : 0,
+            })];
     }
 
     /// <summary>The links of the named kinds whose both ends are in <paramref name="ids"/> and in the task.</summary>

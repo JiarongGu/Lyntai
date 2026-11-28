@@ -92,6 +92,32 @@ public class MemoryTraversalTests
     }
 
     [Fact]
+    public async Task A_policy_sees_how_many_edges_of_its_kind_the_reached_entry_has()
+    {
+        var recording = new RecordingTraversal();
+        var engine = Engine(recording);
+        var (a, b, _) = await FanAsync(engine);
+        var d = (await engine.RememberAsync(new MemoryWrite("t", "s", "delta"))).Reference;
+        await engine.LinkAsync(b, d, "k");
+
+        await engine.ExpandAsync(new MemoryExpansion(a) { Chosen = false });
+
+        Assert.Equal(1, recording.Weighed.Single(e => e.To.ToString(System.Globalization.CultureInfo.InvariantCulture) == b.Id).ToKindDegree);
+    }
+
+    private sealed class RecordingTraversal : IMemoryTraversalPolicy
+    {
+        public List<MemoryTraversalEdge> Weighed { get; } = [];
+        public GraphNeighbourRequest Request(IReadOnlyCollection<long> frontier, int limit) => new(frontier, limit);
+
+        public double Weigh(in MemoryTraversalEdge edge)
+        {
+            Weighed.Add(edge);
+            return edge.DecayedWeight;
+        }
+    }
+
+    [Fact]
     public async Task A_recall_hop_walks_through_the_policy_too()
     {
         var engine = Engine(new KindWeightedTraversal(new Dictionary<string, double> { ["k"] = 0 }));

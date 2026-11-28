@@ -429,7 +429,8 @@ public sealed class SqliteMemoryGraphStore(
                        CAST(@position - x.strengthened_position AS REAL) AS EdgeAge,
                        CAST(@ordinal - x.strengthened_ordinal AS REAL) AS EdgeOrdinalAge,
                        CAST(@chars - x.strengthened_chars AS REAL) AS EdgeVolumeAge,
-                       x.strengthened_at AS EdgeStrengthenedAt
+                       x.strengthened_at AS EdgeStrengthenedAt,
+                       (SELECT COUNT(*) FROM lyntai_memory_edge d WHERE d.from_id = x.to_id AND d.kind = x.kind) AS EdgeKindDegree
                 FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.kind ORDER BY p.weight DESC, p.to_id DESC) AS kind_rank
                       FROM (SELECT e.from_id, e.to_id, e.kind, e.weight, e.strengthened_position, e.strengthened_ordinal,
                                    e.strengthened_chars, e.strengthened_at,
@@ -457,7 +458,7 @@ public sealed class SqliteMemoryGraphStore(
                 EdgeOrdinalAge: edge.EdgeOrdinalAge, EdgeVolumeAge: edge.EdgeVolumeAge,
                 EdgeElapsedAge: edge.EdgeStrengthenedAt is { } at
                     ? (totals.EncodedAt - at).TotalDays
-                    : 0),
+                    : 0) { KindDegree = (int)edge.EdgeKindDegree },
             splitOn: "EdgeFrom").ConfigureAwait(false);
         return [.. rows];
     }

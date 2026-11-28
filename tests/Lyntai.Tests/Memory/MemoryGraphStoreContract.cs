@@ -1355,6 +1355,25 @@ public static class MemoryGraphStoreContract
     private static GraphPrecedingRequest Thread(long before, string value) =>
         new(before) { MetadataKey = "thread", MetadataValue = value };
 
+    /// <summary>A neighbour row says how many edges of its own kind leave the entry it reached, so a walk can tell an entry
+    /// close to everything from one close to its source, kind by kind.</summary>
+    public static async Task A_neighbour_row_counts_the_reached_entrys_edges_of_its_kind(IMemoryGraphStore store, string key)
+    {
+        var hub = await store.UpsertAsync(Write("e", key, "hub"));
+        var x = await store.UpsertAsync(Write("e", key, "reached"));
+        var others = new List<long>();
+        for (var i = 0; i < 3; i++) others.Add(await store.UpsertAsync(Write("e", key, $"other {i}")));
+        await store.LinkAsync("e", hub, x, "k", 1, symmetric: false);
+        await store.LinkAsync("e", hub, x, "j", 1, symmetric: false);
+        foreach (var other in others) await store.LinkAsync("e", x, other, "k", 1, symmetric: false);
+        await store.LinkAsync("e", x, others[0], "j", 1, symmetric: false);
+
+        var rows = await store.NeighboursAsync("e", key, new GraphNeighbourRequest([hub], 10));
+
+        Assert.Equal(3, rows.Single(r => r.Kind == "k").KindDegree);
+        Assert.Equal(1, rows.Single(r => r.Kind == "j").KindDegree);
+    }
+
     public static async Task The_untyped_kind_reads_as_empty(IMemoryGraphStore store, string key)
     {
         var a = await store.UpsertAsync(Write("e", key, "alpha"));

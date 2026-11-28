@@ -112,6 +112,7 @@ public sealed class MemoryEdgeRow
     public double EdgeOrdinalAge { get; set; }
     public double EdgeVolumeAge { get; set; }
     public DateTimeOffset? EdgeStrengthenedAt { get; set; }
+    public long EdgeKindDegree { get; set; }
 }
 
 /// <summary>One exported link — <see cref="MemoryGraphSql.ExportLinks"/>' row, projected by <see cref="ToLink"/>.

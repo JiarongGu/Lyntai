@@ -2539,7 +2539,8 @@ public sealed class GraphMemoryEngine(
     private IEnumerable<GraphNeighbour> Walked(IReadOnlyList<GraphNeighbour> reached, IMemoryTraversalPolicy traversal) =>
         reached
             .Select(n => (Neighbour: n,
-                Weight: traversal.Weigh(new MemoryTraversalEdge(n.From, n.Node.Id, n.Kind, n.EdgeWeight, EffectiveEdgeWeight(n)))))
+                Weight: traversal.Weigh(new MemoryTraversalEdge(n.From, n.Node.Id, n.Kind, n.EdgeWeight, EffectiveEdgeWeight(n))
+                    { ToKindDegree = n.KindDegree })))
             .Where(x => x.Weight > 0)
             .OrderByDescending(x => x.Weight)
             .ThenByDescending(x => x.Neighbour.Node.Id)

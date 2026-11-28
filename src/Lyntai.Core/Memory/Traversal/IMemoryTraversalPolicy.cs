@@ -7,7 +7,12 @@ namespace Lyntai.Memory.Traversal;
 /// <param name="RawWeight">Its stored weight.</param>
 /// <param name="DecayedWeight">Its weight after the engine's edge decay (<see cref="GraphMemoryOptions.EdgeHalfLife"/>), in
 /// the engine's own age units.</param>
-public readonly record struct MemoryTraversalEdge(long From, long To, string Kind, double RawWeight, double DecayedWeight);
+public readonly record struct MemoryTraversalEdge(long From, long To, string Kind, double RawWeight, double DecayedWeight)
+{
+    /// <summary>How many edges of <see cref="Kind"/> leave the entry reached (<see cref="GraphNeighbour.KindDegree"/>): a policy
+    /// that wants a hub to arrive later weighs by it, kind by kind, without counting edges of other kinds against it.</summary>
+    public int ToKindDegree { get; init; }
+}
 
 /// <summary>Which edges a read walks and in what order (<c>docs/DECISIONS.md</c> D388). SINGULAR: one policy decides
 /// a read's traversal, the engine's own registered one or the one a lens names. The engine asks the store for what

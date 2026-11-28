@@ -3532,6 +3532,7 @@ sealed class Lyntai.Memory.GraphNeighbour
     From : Int64 { get; init; }
     GetHashCode() : Int32
     Kind : String { get; init; }
+    KindDegree : Int32 { get; init; }
     Node : GraphNode { get; init; }
     ToString() : String
 sealed class Lyntai.Memory.GraphNeighbourRequest
@@ -5114,6 +5115,7 @@ struct Lyntai.Memory.Traversal.MemoryTraversalEdge
     Kind : String { get; init; }
     RawWeight : Double { get; init; }
     To : Int64 { get; init; }
+    ToKindDegree : Int32 { get; init; }
     ToString() : String
 sealed class Lyntai.Memory.VectorEntry
     .ctor(String Id, Single[] Vector, String Payload)
@@ -5627,6 +5629,7 @@ sealed class Lyntai.Storage.MemoryEdgeRow
     EdgeAge : Double { get; set; }
     EdgeFrom : Int64 { get; set; }
     EdgeKind : String { get; set; }
+    EdgeKindDegree : Int64 { get; set; }
     EdgeOrdinalAge : Double { get; set; }
     EdgeStrengthenedAt : Nullable<DateTimeOffset> { get; set; }
     EdgeVolumeAge : Double { get; set; }

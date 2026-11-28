@@ -466,8 +466,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D394](#d394--writes-are-linked-in-sequence-by-default-and-the-engines-own-read-does-not-walk-those-edges-2026-11-28) | 2026-11-28 | writes are linked in sequence by default, and the engine's own read does not walk those edges |
 | [D395](#d395--re-linking-is-a-callers-explicit-act-over-the-edges-linking-policies-own-2026-11-28) | 2026-11-28 | re-linking is a caller's explicit act over the edges linking policies own |
 | [D396](#d396--the-vector-channels-hub-correction-runs-at-recall-from-stored-vectors-and-reports-the-score-it-ranks-by-2026-11-28) | 2026-11-28 | the vector channel's hub correction runs at recall, from stored vectors, and reports the score it… |
+| [D397](#d397--a-traversal-edge-carries-the-reached-entrys-out-degree-in-the-edges-own-kind-2026-11-29) | 2026-11-29 | a traversal edge carries the reached entry's out-degree in the edge's own kind |
 
-**391 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**392 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9281,3 +9282,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** r(x) stored per entry at write and refreshed by re-linking (stale for every entry written before its neighbours, and a non-empty signals bag on a re-remember replaces a stored salience). The raw cosine kept as the reported relevance (contradicts D382's "the value the channel ranked by"; a host thresholding raw cosine keeps the correction off). A fan penalty in ranking (D62 stays refused).
 
 **Re-opens** when a recall's extra searches cost more than a deployment pays for the correction.
+
+## D397 — a traversal edge carries the reached entry's out-degree in the edge's own kind (2026-11-29)
+
+**Standing.** The adopter's walk study asked for it (D2) to push a hub back as its neighbours arrive, while leaving D62 shut; the shape is the working agent's, which the owner may reverse.
+
+**Decided.** Every store fills `GraphNeighbour.KindDegree`, how many edges of the row's kind leave the entry it reached (a count over the edge table's primary key), and the engine hands it to a traversal policy as `MemoryTraversalEdge.ToKindDegree`. The shipped traversal does not read it; no default moves. This meets D388's re-open condition, a walk depending on the entry it reaches.
+
+**Why.** D62's confusion is that a count over every kind mixes "often recalled together" with "resembles everything"; a count in the kind the entry was reached by keeps the two apart, which is what a divergent walk needs to tell a hub.
+
+**Rejected.** The whole reached node (its `Degree` counts every connecting kind, the confusion itself). Incoming edges (a second index on every backend; for the symmetric kinds the two agree). A hub penalty in the shipped traversal (D62 stays refused until a measurement on a graph of other edges).
+
+**Re-opens** when a policy needs a count across several kinds, or incoming edges of a directed app kind.
