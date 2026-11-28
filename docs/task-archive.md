@@ -7300,3 +7300,23 @@ Daoris measured plain files against Lyntai's memory as the home of a repository'
 
 - the code commit and `tests/Lyntai.Tests/Memory/MemoryExactRecallTests.cs`
 - D377 to D380, `docs/memory.md` §Find an entry by its identifier, the changelog entry
+
+## Part 539 — an adopter's CJK recall exam: channels per engine, a source's own value, a whole CJK cue (2026-11-29)
+
+✅ done 2026-11-29 — **Outcome:** an adopter's five requests, all built and now verified. R5 releases the SQLite file when the
+store is disposed (`docs/FIXES.md`, 2026-11-28); R1 and R2 let an engine choose its seed channels (**D381**); R3 carries the value a
+channel ranked by on its rank (**D382**); R4 reaches a long CJK cue to its end (**D383**). The full `verify` that closes them ran at
+`e4f81f8d` with Part 540 on top. The adopter's numbers are theirs and were not re-run here.
+
+- Run the full `verify` over R1 to R5, re-attest the baseline in `CLAUDE.md`, then archive this Part.
+
+## Part 540 — one store read through lenses: the build (2026-11-29)
+
+✅ done 2026-11-29 — **Outcome:** built on branch `memory-lenses` and verified there (full `verify` green at `e4f81f8d`, the baseline
+`CLAUDE.md` now attests). One write feeds two lenses, `lookup` and `wander`; every layer is a replaceable seam — typed edge kinds,
+traversal, reach on walked items, one expansion record, plural linking policies with sequence, thread and declared links,
+re-linking — plus four default-off options and the tools and composer on lenses. A fresh whole-branch review found five Important
+issues and the null-metadata write it raised was a sixth; all six were fixed with tests. The choices are **D384**–**D396**; the measuring
+stays open as `TASKS.md` Part 538.
+
+- Built on branch `memory-lenses`; verify, then archive with Part 537.

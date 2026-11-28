@@ -9,7 +9,7 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ## 2026-11-28 — a long Chinese query matched by its first 34 characters, so an entry sharing only its last words was never found
 
-**Symptom.** Found reading an adopter's recall exam against the code (`TASKS.md` Part 537, R4): the text channel's matches on
+**Symptom.** Found reading an adopter's recall exam against the code (`docs/task-archive.md` Part 539, R4): the text channel's matches on
 cross-domain Chinese cues were weak, and nobody had looked at which of a cue's words reached the index. A 60-character cue whose only
 word in common with an entry came last recalled nothing.
 

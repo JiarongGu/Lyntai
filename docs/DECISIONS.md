@@ -9090,7 +9090,7 @@ recall and its write-back is already a silent skip).
 
 ## D381 — an engine chooses its seed channels from the container, and a per-channel fusion weight stays refused (2026-11-28)
 
-**Standing.** Built on an adopter's recall exam (`TASKS.md` Part 537, R1 and R2): seven Chinese lessons recalled alone and among 228 distractors with BGE-M3. The working agent's reading, which the owner may reverse — not the owner's words.
+**Standing.** Built on an adopter's recall exam (`docs/task-archive.md` Part 539, R1 and R2): seven Chinese lessons recalled alone and among 228 distractors with BGE-M3. The working agent's reading, which the owner may reverse — not the owner's words.
 
 **Decided.** `UseGraph` gains an overload taking `Func<IServiceProvider, IEnumerable<IMemorySeedSource>>`, called when the engine is built, so an engine can choose a channel the container builds, the vector one included; a choice that finds none throws rather than seeding by the lexical and subject defaults. `ReciprocalRankFusionPolicy` keeps one relevance weight for every source.
 
@@ -9102,7 +9102,7 @@ recall and its write-back is already a silent skip).
 
 ## D382 — a seed rank carries the value its channel ranked by, so a hit found by meaning reads on its own scale (2026-11-28)
 
-**Standing.** As D381, `TASKS.md` Part 537, R3; the working agent's reading, which the owner may reverse — not the owner's words. It answers **D378**'s re-open on the explained candidate rather than the item.
+**Standing.** As D381, `docs/task-archive.md` Part 539, R3; the working agent's reading, which the owner may reverse — not the owner's words. It answers **D378**'s re-open on the explained candidate rather than the item.
 
 **Decided.** `MemorySeedRank.Relevance` (nullable, init) is the source's own `GraphNode.Relevance` for that candidate, set by the graph engine on every rank, so `MemoryRecall.Candidates` under `Explain` and `MemoryCandidate.Ranks` in a ranking policy both carry it. The vector channel's is the cosine to the query; the SQL text channels' is a normalized rank position. `MemoryItem.Score` stays lexical coverage, and the library fixes no threshold.
 
@@ -9114,7 +9114,7 @@ recall and its write-back is already a silent skip).
 
 ## D383 — a spaceless run is read to the query's own cap, so a long CJK cue's last words reach the text index (2026-11-28)
 
-**Standing.** As D381, `TASKS.md` Part 537, R4; the working agent's reading, which the owner may reverse — not the owner's words.
+**Standing.** As D381, `docs/task-archive.md` Part 539, R4; the working agent's reading, which the owner may reverse — not the owner's words.
 
 **Decided.** `SearchTerms.MaxTermsPerToken` is the query's own cap (256), where it was 32, so a spaceless run gives grams to its end or until the query's terms reach the cap. A query whose runs stayed under the old cap yields the same terms.
 

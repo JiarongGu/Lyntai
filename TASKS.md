@@ -15,25 +15,23 @@ LLM-ops layer (prompt registry, scoring, traces, memory). `AddLyntai(...)` and g
 
 <!-- open-items:begin — GENERATED. Edit the per-item `item:` markers, never this table. -->
 
-## Open items — 12 across 9 Parts: 4 startable, 7 blocked, 1 watch
+## Open items — 10 across 8 Parts: 3 startable, 6 blocked, 1 watch
 
 _Generated from the per-item `<!-- item: … -->` markers by `node devtools/dev.mjs check-backlog --write`._
 _Edit a marker, never this table — `verify` fails the moment the two disagree._
 
 | line | Part | item | state | waiting on |
 | ---: | ---: | --- | --- | --- |
-| 113 | 33 | GEN-VERIFY-FAL, the last line — the Hugging Face route | blocked · env | an hf_ token for the router route; re-checked 2026-11-15, none on this mach… |
-| 154 | 75 | Decide what an aggregator's in-band `code` means | blocked · env+data | two or three real aggregators to measure an in-band code against; re-checke… |
-| 181 | 99 | `verify`'s test step intermittently fails EXACTLY 9 tests, and once aborted… | watch · data | the same nine tests to recur — the fix is unconfirmed as the cure, and a gr… |
-| 259 | 417 | MC8 — run the wrong-end instrument on an adjudicated corpus, with a bar wri… | blocked · decision+data | two reviewers' independent labels on a sample of the pairs, and a bar a per… |
-| 282 | 481 | A rejected limit is never cleared inside a turn | blocked · data | a capture of the CLI sending a rejected rate_limit_event and then an allowe… |
-| 293 | 485 | How long a quiet Codex step runs is unmeasured | blocked · env | a `codex exec --json` allowed to run a command: re-checked 2026-11-15, the … |
-| 304 | 518 | AG50 — a kept run on `codex-acp` and dsh (A-LQ19) | blocked · data | dsh: Daoris recording the frames of a dsh sitting it launches with its own … |
-| 306 | 518 | AG53 — the replay echo that would tell a word folded into a running CLI tur… | startable |  |
-| 318 | 537 | Run the full `verify` over R1 to R5, re-attest the baseline in `CLAUDE.md`,… | startable |  |
-| 331 | 538 | Built on branch `memory-lenses`; verify, then archive with Part 537 | blocked · env | machine memory for the full verify, which the owner deferred while the mach… |
-| 334 | 538 | Measure the engine's own read before and after | startable |  |
-| 337 | 538 | Measure each default-off option on and off | startable |  |
+| 111 | 33 | GEN-VERIFY-FAL, the last line — the Hugging Face route | blocked · env | an hf_ token for the router route; re-checked 2026-11-15, none on this mach… |
+| 152 | 75 | Decide what an aggregator's in-band `code` means | blocked · env+data | two or three real aggregators to measure an in-band code against; re-checke… |
+| 179 | 99 | `verify`'s test step intermittently fails EXACTLY 9 tests, and once aborted… | watch · data | the same nine tests to recur — the fix is unconfirmed as the cure, and a gr… |
+| 257 | 417 | MC8 — run the wrong-end instrument on an adjudicated corpus, with a bar wri… | blocked · decision+data | two reviewers' independent labels on a sample of the pairs, and a bar a per… |
+| 280 | 481 | A rejected limit is never cleared inside a turn | blocked · data | a capture of the CLI sending a rejected rate_limit_event and then an allowe… |
+| 291 | 485 | How long a quiet Codex step runs is unmeasured | blocked · env | a `codex exec --json` allowed to run a command: re-checked 2026-11-15, the … |
+| 302 | 518 | AG50 — a kept run on `codex-acp` and dsh (A-LQ19) | blocked · data | dsh: Daoris recording the frames of a dsh sitting it launches with its own … |
+| 304 | 518 | AG53 — the replay echo that would tell a word folded into a running CLI tur… | startable |  |
+| 316 | 538 | Measure the engine's own read before and after | startable |  |
+| 319 | 538 | Measure each default-off option on and off | startable |  |
 
 <!-- open-items:end -->
 
@@ -308,29 +306,13 @@ _Opened by `docs/task-archive.md` **Part 518**, which built A-LQ20, A-LQ22, A-LQ
   2.1.322). **The echo tells the two apart** (2.1.325, `docs/agent-provider-daoris-study.md` §11.4): by where the `isReplay` echo falls relative to the running turn's `result`, and only after the fact.
   So the run can take the word, pass `--replay-user-messages` and report where it landed on the echo; that is the build, and `queued-words` is stated from it (§11.1).
 
-## Part 537 — an adopter's CJK recall exam: channels per engine, a source's own value, a whole CJK cue (2026-11-28)
-
-_An adopter measured graph recall of seven Chinese lessons, alone and among 228 distractors, with BGE-M3 over llama.cpp, and sent
-five requests, R1 to R5, each read against the code on 2026-11-28. All five are built and committed: R5 the SQLite file released
-(`docs/FIXES.md`, 2026-11-28), R1 and R2 channels per engine (**D381**), R3 a channel's own value (**D382**), R4 a whole CJK cue
-(**D383**). The numbers are the adopter's and were not re-run here. Lane `memory`._
-
-- [ ] **Run the full `verify` over R1 to R5, re-attest the baseline in `CLAUDE.md`, then archive this Part.** The owner deferred <!-- item: state=startable -->
-  the full run on 2026-11-28 while the machine was short of memory. What ran instead: R5 under a full `verify` whose one failure was
-  the timing flake Part 99 now names, and R1 to R4 under the memory and storage suites (3,746), the API baselines and every prose gate.
-  Expect 8,292 total against the attested 8,283: nine new tests (R5 4, R2 2, R3 1, R4 2; R4 also lengthened the cap test's run) —
-  any other movement is a finding.
-
 ## Part 538 — one store read through lenses (2026-11-28)
 
 _The owner's design for one graph store written once and read through named lenses — `lookup` (dumb, predictable,
 unchanged by reading) and `wander` (associative, walking typed edges and saying how each item was reached) — with every
-part replaceable. The design and its plan are untracked (`docs/superpowers/INDEX.md`, 2026-11-28 row); breaking changes
-are allowed and disclosed under `### Breaking`. Lane `memory`._
+part replaceable. The design and its plan are untracked (`docs/superpowers/INDEX.md`, 2026-11-28 row); the build is
+`docs/task-archive.md` Part 540. What is left is measuring it before any default moves. Lane `memory`._
 
-- [ ] **Built on branch `memory-lenses`; verify, then archive with Part 537.** The store contract, the engine's seams, <!-- item: state=blocked kind=env needs="machine memory for the full verify, which the owner deferred while the machine is busy" -->
-  linking and re-linking, the four default-off options, the tools and composer, the naming test and the docs are committed
-  there (**D384**–**D396**); xUnit ran green in two halves. Re-attest `CLAUDE.md` §Current state from that run.
 - [ ] **Measure the engine's own read before and after.** `memory-sweep` and `memory-locomo` at `master` and at <!-- item: state=startable -->
   `memory-lenses`, paired by `bench-compare`, with a local embedder (`all-MiniLM-L6-v2` Q8 is enough). A drop past noise
   reopens the own read's traversal (**D394**) or the per-kind neighbour pool (**D384**) before release; none, they stand.
