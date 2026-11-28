@@ -7320,3 +7320,15 @@ issues and the null-metadata write it raised was a sixth; all six were fixed wit
 stays open as `TASKS.md` Part 538.
 
 - Built on branch `memory-lenses`; verify, then archive with Part 537.
+
+## Part 542 — the lens work's review minors, and a reached entry's links of its own kind (2026-11-29)
+
+✅ done 2026-11-29 — **Outcome:** a declared link now holds or fails the write, as a relation does; a refresh that keeps its stored
+metadata is threaded by what is stored, and a null thread value joins no thread; tests pin racing writes on SQLite, the empty lens
+name through every door and `wander` over an older release's untyped edge; the docs on the linking seam and re-linking say what the
+code does. The lookup tool still finds its similarity through the channel named `semantic`, since a rank carries no channel kind.
+D2 is **D397**: every store fills `GraphNeighbour.KindDegree` and a traversal policy reads it as `MemoryTraversalEdge.ToKindDegree`,
+no default moved. D4 stays open as `TASKS.md` Part 541.
+
+- The review's deferred minors.
+- D2: the reached entry's links of the kind it was reached by, on the traversal edge.

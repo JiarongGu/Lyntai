@@ -15,26 +15,24 @@ LLM-ops layer (prompt registry, scoring, traces, memory). `AddLyntai(...)` and g
 
 <!-- open-items:begin — GENERATED. Edit the per-item `item:` markers, never this table. -->
 
-## Open items — 13 across 9 Parts: 6 startable, 6 blocked, 1 watch
+## Open items — 11 across 9 Parts: 4 startable, 6 blocked, 1 watch
 
 _Generated from the per-item `<!-- item: … -->` markers by `node devtools/dev.mjs check-backlog --write`._
 _Edit a marker, never this table — `verify` fails the moment the two disagree._
 
 | line | Part | item | state | waiting on |
 | ---: | ---: | --- | --- | --- |
-| 114 | 33 | GEN-VERIFY-FAL, the last line — the Hugging Face route | blocked · env | an hf_ token for the router route; re-checked 2026-11-15, none on this mach… |
-| 155 | 75 | Decide what an aggregator's in-band `code` means | blocked · env+data | two or three real aggregators to measure an in-band code against; re-checke… |
-| 182 | 99 | `verify`'s test step intermittently fails EXACTLY 9 tests, and once aborted… | watch · data | the same nine tests to recur — the fix is unconfirmed as the cure, and a gr… |
-| 260 | 417 | MC8 — run the wrong-end instrument on an adjudicated corpus, with a bar wri… | blocked · decision+data | two reviewers' independent labels on a sample of the pairs, and a bar a per… |
-| 283 | 481 | A rejected limit is never cleared inside a turn | blocked · data | a capture of the CLI sending a rejected rate_limit_event and then an allowe… |
-| 294 | 485 | How long a quiet Codex step runs is unmeasured | blocked · env | a `codex exec --json` allowed to run a command: re-checked 2026-11-15, the … |
-| 305 | 518 | AG50 — a kept run on `codex-acp` and dsh (A-LQ19) | blocked · data | dsh: Daoris recording the frames of a dsh sitting it launches with its own … |
-| 307 | 518 | AG53 — the replay echo that would tell a word folded into a running CLI tur… | startable |  |
-| 319 | 538 | Measure the engine's own read before and after | startable |  |
-| 322 | 538 | Measure each default-off option on and off | startable |  |
-| 331 | 541 | The review's deferred minors | startable |  |
-| 335 | 541 | D2: the reached entry's links of the kind it was reached by, on the travers… | startable |  |
-| 338 | 541 | D4: an instrument for the divergent read | startable |  |
+| 112 | 33 | GEN-VERIFY-FAL, the last line — the Hugging Face route | blocked · env | an hf_ token for the router route; re-checked 2026-11-15, none on this mach… |
+| 153 | 75 | Decide what an aggregator's in-band `code` means | blocked · env+data | two or three real aggregators to measure an in-band code against; re-checke… |
+| 180 | 99 | `verify`'s test step intermittently fails EXACTLY 9 tests, and once aborted… | watch · data | the same nine tests to recur — the fix is unconfirmed as the cure, and a gr… |
+| 258 | 417 | MC8 — run the wrong-end instrument on an adjudicated corpus, with a bar wri… | blocked · decision+data | two reviewers' independent labels on a sample of the pairs, and a bar a per… |
+| 281 | 481 | A rejected limit is never cleared inside a turn | blocked · data | a capture of the CLI sending a rejected rate_limit_event and then an allowe… |
+| 292 | 485 | How long a quiet Codex step runs is unmeasured | blocked · env | a `codex exec --json` allowed to run a command: re-checked 2026-11-15, the … |
+| 303 | 518 | AG50 — a kept run on `codex-acp` and dsh (A-LQ19) | blocked · data | dsh: Daoris recording the frames of a dsh sitting it launches with its own … |
+| 305 | 518 | AG53 — the replay echo that would tell a word folded into a running CLI tur… | startable |  |
+| 317 | 538 | Measure the engine's own read before and after | startable |  |
+| 320 | 538 | Measure each default-off option on and off | startable |  |
+| 329 | 541 | D4: an instrument for the divergent read | startable |  |
 
 <!-- open-items:end -->
 
@@ -325,16 +323,9 @@ part replaceable. The design and its plan are untracked (`docs/superpowers/INDEX
 
 ## Part 541 — the lens work, finished for the next release (2026-11-29)
 
-_What the whole-branch review deferred (`docs/task-archive.md` Part 540) and the two requests of the adopter's walk study not yet
-built, D2 and D4 (`local/requests/lyntai-divergent-walk.md`, untracked). Lane `memory`._
+_The adopter's walk study asked for an instrument for the divergent read (D4, `local/requests/lyntai-divergent-walk.md`, untracked);
+the review's minors and D2 closed as `docs/task-archive.md` Part 542. It runs with Part 538's measurements. Lane `memory`._
 
-- [ ] **The review's deferred minors.** Declared links hold or the write fails, as relations do; the stale doc on <!-- item: state=startable -->
-  `GraphMemorySeams.Linking`; `RelinkAsync`'s count and memory; the lookup tool's channel name; the thread policy under
-  `KeepStoredMetadata`; and the tests the review found thin: racing writes on SQLite, the empty lens name through every door, and
-  `wander` over pre-change untyped edges.
-- [ ] **D2: the reached entry's links of the kind it was reached by, on the traversal edge.** A walk that wants to push a hub <!-- item: state=startable -->
-  back needs its per-kind count when the neighbour arrives, which untangles D62's confusion without reopening it (**D388** re-opens
-  for exactly this). A YES: `MemoryTraversalEdge` carries it from every store; no ranking default moves.
 - [ ] **D4: an instrument for the divergent read.** First-page hit rate, mean cosine of what a walk reaches against the store's, <!-- item: state=startable -->
   overlap with a pure-cosine top k, new ground per step and the share landing on hubs. What a result changes: whether `wander`'s
   defaults move, through Part 538's measurements.
