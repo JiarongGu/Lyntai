@@ -7,6 +7,23 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-11-29 — `memory-sweep` died before its first table, reading an engine field that had moved
+
+**Symptom.** `node devtools/dev.mjs memory-sweep` printed its corpus shapes and then threw `NullReferenceException` in
+`MemoryPolicySweep.ReadBack`, at `master` and at the commit before the lens work alike.
+
+**Root cause.** `ReadBack` reads each constructed engine's private fields by reflection, deliberately fragile to a rename, and looked
+for `_agePolicies`. The engine's age policies moved into a `MemoryAgeResolver` held as `_age` when the engine handed its three
+self-contained concerns to their domains, and the bench was not run after it, so the fragility it was built to have went unseen.
+
+**Fix.** `ReadBack` reads the resolver from `_age` and its `_policies`; the null-forgiving reflection still throws on the next rename.
+
+**Verify.** The sweep ran to the end at `master` (exit 0, 1,164 s), its C0–C3 controls confirmed on all 504 engines it built.
+
+**Introduced by.** `a8c29f59`, which moved the field; the bench is outside every gate, so nothing ran it.
+
+---
+
 ## 2026-11-28 — a long Chinese query matched by its first 34 characters, so an entry sharing only its last words was never found
 
 **Symptom.** Found reading an adopter's recall exam against the code (`docs/task-archive.md` Part 539, R4): the text channel's matches on

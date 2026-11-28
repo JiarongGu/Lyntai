@@ -343,8 +343,10 @@ internal static class MemoryPolicySweep
     private static EngineFacts ReadBack(int seed, string shapeLabel, string armLabel, GraphMemoryEngine engine)
     {
         var engineType = typeof(GraphMemoryEngine);
+        // the engine holds its age policies in its MemoryAgeResolver since they moved to their domain (a8c29f59)
+        var resolver = engineType.GetField("_age", NonPublicInstance)!.GetValue(engine)!;
         var agePolicies = (IReadOnlyList<IMemoryAgePolicy>)
-            engineType.GetField("_agePolicies", NonPublicInstance)!.GetValue(engine)!;
+            resolver.GetType().GetField("_policies", NonPublicInstance)!.GetValue(resolver)!;
         if (agePolicies.Count != 1)
             throw new InvalidOperationException(
                 "C3 cannot be verified: expected exactly one registered IMemoryAgePolicy, found "
