@@ -35,6 +35,24 @@ public sealed record MemoryWalkOptions
     /// <see cref="MemoryQuery.Lens"/>. An expansion the default selector opened reads without learning, since the engine
     /// chose it; one a supplied <see cref="SeedSelector"/> opened is the caller's choice and may.</summary>
     public string? Lens { get; init; }
+
+    /// <summary>The share of the walk's bound (<see cref="MaxItems"/>, or the bound it derives) each edge kind may fill, by the
+    /// kind an item was reached along (<see cref="MemoryReach.Kind"/>): <c>{ ["precedes"] = 0.5 }</c> lets at most half the
+    /// items arrive by <c>precedes</c>, so one kind every entry has cannot crowd out the rest. A kind not listed is unbounded and
+    /// a direct hit is never capped. Null, the default, holds every arrival as it comes.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A share outside [0, 1].</exception>
+    public IReadOnlyDictionary<string, double>? KindShares
+    {
+        get;
+        init
+        {
+            foreach (var (kind, share) in value ?? new Dictionary<string, double>())
+                if (!(share is >= 0 and <= 1))
+                    throw new ArgumentOutOfRangeException(nameof(KindShares), share,
+                        $"The share of kind '{kind}' must lie in [0, 1]: it is a fraction of the walk's bound.");
+            field = value;
+        }
+    }
 }
 
 /// <summary>One step of a walk: what is held after it, and what it changed.</summary>
@@ -113,7 +131,7 @@ public static class MemoryWalk
 
         // Derived, not chosen: twice what the first step actually returned reproduces the benchmark
         // harnesses' `2 * RecallLimit` whenever step 1 fills its limit, and invents no constant.
-        var state = new MemoryWalkState(opts.MaxItems ?? recall.Items.Count * 2);
+        var state = new MemoryWalkState(opts.MaxItems ?? recall.Items.Count * 2, opts.KindShares);
 
         state.BeginStep();
         foreach (var item in recall.Items) state.Hold(item);
@@ -182,8 +200,12 @@ public static class MemoryWalk
 /// wrong: a step both DISCOVERS entries and UPGRADES held ones from a headline to full content.
 /// <para>Implementation detail, not consumer surface; the tests reach it through
 /// <c>InternalsVisibleTo</c>.</para></summary>
-internal sealed class MemoryWalkState(int maxEntries)
+internal sealed class MemoryWalkState(int maxEntries, IReadOnlyDictionary<string, double>? kindShares = null)
 {
+    // each listed kind's cap, a whole number of the bound; a direct hit has no kind and is never capped
+    private readonly Dictionary<string, int> _caps = (kindShares ?? new Dictionary<string, double>())
+        .ToDictionary(s => s.Key, s => (int)Math.Floor(s.Value * maxEntries), StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _heldOfKind = new(StringComparer.Ordinal);
     private readonly Dictionary<MemoryRef, int> _at = [];
     private readonly List<MemoryItem> _held = [];
     private readonly List<MemoryItem> _new = [];
@@ -219,6 +241,12 @@ internal sealed class MemoryWalkState(int maxEntries)
         }
 
         if (_held.Count >= maxEntries) return;   // gates DISCOVERIES only; the branch above already returned
+        if (item.Reach?.Kind is { } kind && _caps.TryGetValue(kind, out var cap))
+        {
+            var held = _heldOfKind.GetValueOrDefault(kind);
+            if (held >= cap) return;
+            _heldOfKind[kind] = held + 1;
+        }
         _at[item.Reference] = _held.Count;
         _held.Add(item);
         _new.Add(item);

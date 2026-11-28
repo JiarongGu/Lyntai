@@ -379,6 +379,9 @@ every addition.
   semantic channels with no hops, ranked by the channels alone, and changes nothing it reads; `wander` returns the hits and
   expands along every kind but `resembles`, learning only from an expansion a caller chose. No lens is the engine's own read,
   unchanged. `UseGraph` gains the optional parameter, so a caller compiled against it recompiles.
+- **A walk can share its items among edge kinds** (**D391**). `MemoryWalkOptions.KindShares` (off by default) caps the share of a
+  walk's bound each kind may fill, by the kind an item was reached along, so one kind every entry has cannot crowd out the rest;
+  direct hits are never capped.
 - **Similarity linking can limit hubs** (**D393**). `SimilarityLinkingOptions.HubLimit` (off by default) links a pair only when each
   is among the other's k nearest (`MemoryHubLimit.MutualNearest(k)`), or stops linking an entry that already has n similarity
   edges (`MemoryHubLimit.MaxIncoming(n)`). `IMemoryLinkingReader` gains the two reads they make: an entry's edges and its nearest

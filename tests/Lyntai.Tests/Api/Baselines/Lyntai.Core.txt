@@ -4769,6 +4769,7 @@ sealed class Lyntai.Memory.MemoryWalkOptions
     Equals(Object obj) : Boolean
     GetHashCode() : Int32
     Hops : Int32 { get; init; }
+    KindShares : IReadOnlyDictionary<String,Double> { get; init; }
     Lens : String { get; init; }
     MaxItems : Nullable<Int32> { get; init; }
     SeedSelector : Func<MemoryWalkStep,IEnumerable<MemoryItem>> { get; init; }

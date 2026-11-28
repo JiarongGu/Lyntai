@@ -414,4 +414,47 @@ public class MemoryWalkLaterStepFaultTests
         public Task<MemoryRecall> ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default) =>
             throw fault;
     }
+
+    /// <summary>A hit linked to twenty entries by one kind and three by another, the first kind weighed heavier so it arrives
+    /// first; the engine writes no edges of its own.</summary>
+    private static async Task<GraphMemoryEngine> TwoKindsAsync()
+    {
+        var engine = new GraphMemoryEngine("kinds", new Lyntai.Storage.InMemory.InMemoryMemoryGraphStore(),
+            new GraphMemoryOptions { Hops = 1, DefaultLimit = 30 }, new GraphMemorySeams { Linking = [] });
+        var hit = (await engine.RememberAsync(new MemoryWrite("t", "s", "the pipeline hub"))).Reference;
+        for (var i = 0; i < 20; i++)
+            await engine.LinkAsync(hit, (await engine.RememberAsync(new MemoryWrite("t", "s", $"many {i}"))).Reference, "many-of", weight: 2);
+        for (var i = 0; i < 3; i++)
+            await engine.LinkAsync(hit, (await engine.RememberAsync(new MemoryWrite("t", "s", $"few {i}"))).Reference, "few-of");
+        return engine;
+    }
+
+    private static Dictionary<string, int> KindsHeld(IReadOnlyList<MemoryWalkStep> steps) =>
+        steps[^1].Items.Where(i => i.Reach is not null).GroupBy(i => i.Reach!.Kind).ToDictionary(g => g.Key, g => g.Count());
+
+    [Fact]
+    public async Task Without_shares_the_walk_holds_as_before()
+    {
+        var engine = await TwoKindsAsync();
+
+        var steps = await engine.WalkAsync(new MemoryQuery("t", "s", "pipeline", Limit: 1),
+            new MemoryWalkOptions { MaxItems = 7, Lens = MemoryLenses.Wander }).ToListAsync();
+
+        Assert.Equal(new Dictionary<string, int> { ["many-of"] = 6 }, KindsHeld(steps));
+    }
+
+    [Fact]
+    public async Task A_share_stops_one_kind_filling_the_walk()
+    {
+        var engine = await TwoKindsAsync();
+
+        var steps = await engine.WalkAsync(new MemoryQuery("t", "s", "pipeline", Limit: 1), new MemoryWalkOptions
+        {
+            MaxItems = 7, Lens = MemoryLenses.Wander,
+            KindShares = new Dictionary<string, double> { ["many-of"] = 0.5, ["few-of"] = 0.5 },
+        }).ToListAsync();
+
+        Assert.Equal(new Dictionary<string, int> { ["many-of"] = 3, ["few-of"] = 3 }, KindsHeld(steps));
+        Assert.Null(steps[^1].Items[0].Reach);   // the hit is held whatever the shares
+    }
 }
