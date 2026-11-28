@@ -26,4 +26,18 @@ public sealed record SemanticSeedOptions
             "a non-positive bound stops this source from ever searching, which is indistinguishable from an "
             + "outage; the way to opt out is to not register the source at all.");
     }
+
+    /// <summary>Corrects for hubs (CSLS): the channel ranks a candidate by <c>2·cos(q,x) − r(x) − r(q)</c>, r being the mean
+    /// cosine to the k nearest entries, so an entry close to everything stops outranking one close to the query alone. The value
+    /// is that k; null, the default, ranks by cosine. On, a candidate's relevance is the corrected score rescaled into [0, 1]
+    /// as <c>(score + 2) / 4</c>, not its cosine, and each recall reads every candidate's stored vector and searches its
+    /// neighbourhood once — it needs an <see cref="IReadableVectorStore"/>. Off by default: measured on one adopter's data it
+    /// moved little and let in more unrelated hits.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to zero or a negative value.</exception>
+    public int? HubCorrection
+    {
+        get;
+        init => field = MemoryOption.Require(value, 1, nameof(SemanticSeedOptions),
+            "a neighbourhood of no entries measures nothing; null turns the correction off.");
+    }
 }

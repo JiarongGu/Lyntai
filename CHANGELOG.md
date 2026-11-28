@@ -379,6 +379,9 @@ every addition.
   semantic channels with no hops, ranked by the channels alone, and changes nothing it reads; `wander` returns the hits and
   expands along every kind but `resembles`, learning only from an expansion a caller chose. No lens is the engine's own read,
   unchanged. `UseGraph` gains the optional parameter, so a caller compiled against it recompiles.
+- **The vector channel can correct for hubs** (**D396**). `SemanticSeedOptions.HubCorrection` (off by default) ranks a candidate by
+  `2·cos(q,x) − r(x) − r(q)`, so an entry close to everything stops outranking one close to the query alone; on, its relevance is
+  that score rescaled into [0, 1], and it needs a vector store that reads stored vectors back.
 - **A store's edges can be re-linked after its linking configuration changes** (**D395**). `IRelinkableMemory.RelinkAsync(taskKey,
   scope, kinds)`, on the graph engine and a blend, removes the named kinds' edges and runs their policies over every entry again,
   probing similarity from stored vectors with no embed, so a new floor, a thread key or an added policy applies to what was

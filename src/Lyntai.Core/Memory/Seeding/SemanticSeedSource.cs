@@ -37,7 +37,14 @@ public sealed class SemanticSeedSource(
     ILogger<SemanticSeedSource>? logger = null,
     IProviderRouterFactory? routing = null) : IMemorySeedSource
 {
-    private readonly SemanticSeedOptions _options = options ?? new SemanticSeedOptions();
+    private readonly SemanticSeedOptions _options = Checked(options ?? new SemanticSeedOptions(), vectors);
+
+    private static SemanticSeedOptions Checked(SemanticSeedOptions options, IVectorStore vectors) =>
+        options.HubCorrection is null || vectors is IReadableVectorStore
+            ? options
+            : throw new ArgumentException(
+                $"{nameof(SemanticSeedOptions)}.{nameof(SemanticSeedOptions.HubCorrection)} reads each candidate's stored vector, " +
+                $"and this vector store ({vectors.GetType().Name}) does not implement {nameof(IReadableVectorStore)}.", nameof(options));
     private readonly ILogger _logger = logger ?? NullLogger<SemanticSeedSource>.Instance;
 
     /// <inheritdoc />
@@ -81,7 +88,8 @@ public sealed class SemanticSeedSource(
         // RETURN is capped by both — MemorySeedRequest.Limit's own contract ("may return at most") applies
         // here regardless of how wide the search was. The cap counts LIVE nodes: the walk below skips a match
         // whose id or entry is gone, so a stale top match never costs a live one lower in the order.
-        var take = Math.Min(_options.K, request.Limit);
+        // corrected, every live match competes before the cap: a hub the cosine put first may fall below it
+        var take = _options.HubCorrection is null ? Math.Min(_options.K, request.Limit) : _options.K;
         var ordered = near
             .OrderByDescending(m => m.Score)
             .ThenBy(m => m.Id, StringComparer.Ordinal);
@@ -110,7 +118,59 @@ public sealed class SemanticSeedSource(
                 request.Engine);
             return [];
         }
-        return results;
+        if (_options.HubCorrection is not { } k) return results;
+
+        try
+        {
+            return await HubCorrectedAsync(results, near, k, request, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            // the correction is a refinement over a ranking that already stands: failing, it leaves the cosine order
+            _logger.LogWarning(ex, "hub correction failed for {Engine}; ranking its semantic candidates by cosine",
+                request.Engine);
+            return [.. results.Take(Math.Min(_options.K, request.Limit))];
+        }
+    }
+
+    /// <summary>Re-ranks <paramref name="results"/> by <c>2·cos(q,x) − r(x) − r(q)</c> (CSLS): r(q) is the mean of the query's
+    /// <paramref name="k"/> best cosines, r(x) the mean of a candidate's own k best against the entries in its collection, read
+    /// from its stored vector. The relevance becomes that score rescaled into [0, 1], so the engine ranks the channel by it.</summary>
+    private async Task<IReadOnlyList<GraphNode>> HubCorrectedAsync(List<GraphNode> results, IReadOnlyList<VectorMatch> near,
+        int k, MemorySeedRequest request, CancellationToken ct)
+    {
+        var rq = MeanOfBest(near.Select(m => m.Score), k);
+        var readable = (IReadableVectorStore)vectors;
+        var corrected = new List<(GraphNode Node, double Score)>(results.Count);
+        foreach (var byCollection in results.GroupBy(n => Collection(request.Engine, n.TaskKey, n.Scope)))
+        {
+            var stored = (await readable.GetAsync(byCollection.Key,
+                [.. byCollection.Select(n => n.Id.ToString(CultureInfo.InvariantCulture))], ct).ConfigureAwait(false))
+                .ToDictionary(e => e.Id, StringComparer.Ordinal);
+            foreach (var node in byCollection)
+            {
+                var self = node.Id.ToString(CultureInfo.InvariantCulture);
+                var rx = 0.0;
+                if (stored.TryGetValue(self, out var entry))
+                {
+                    var around = await vectors.SearchAsync(byCollection.Key, entry.Vector, k + 1, ct).ConfigureAwait(false);
+                    rx = MeanOfBest(around.Where(m => !string.Equals(m.Id, self, StringComparison.Ordinal)).Select(m => m.Score), k);
+                }
+                corrected.Add((node, 2 * node.Relevance - rx - rq));
+            }
+        }
+        return [.. corrected
+            .OrderByDescending(c => c.Score)
+            .ThenBy(c => c.Node.Id)
+            .Take(Math.Min(_options.K, request.Limit))
+            .Select(c => c.Node with { Relevance = Math.Clamp((c.Score + 2) / 4, 0, 1) })];
+    }
+
+    private static double MeanOfBest(IEnumerable<double> scores, int k)
+    {
+        var best = scores.OrderByDescending(s => s).Take(k).ToList();
+        return best.Count == 0 ? 0 : best.Average();
     }
 
     /// <summary>Search every collection the vector store holds under <paramref name="taskKey"/> and merge —

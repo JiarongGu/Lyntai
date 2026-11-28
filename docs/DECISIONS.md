@@ -465,8 +465,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D393](#d393--the-edges-a-write-makes-are-a-set-of-linking-policies-and-a-repeated-write-restamps-them-2026-11-28) | 2026-11-28 | the edges a write makes are a set of linking policies, and a repeated write restamps them |
 | [D394](#d394--writes-are-linked-in-sequence-by-default-and-the-engines-own-read-does-not-walk-those-edges-2026-11-28) | 2026-11-28 | writes are linked in sequence by default, and the engine's own read does not walk those edges |
 | [D395](#d395--re-linking-is-a-callers-explicit-act-over-the-edges-linking-policies-own-2026-11-28) | 2026-11-28 | re-linking is a caller's explicit act over the edges linking policies own |
+| [D396](#d396--the-vector-channels-hub-correction-runs-at-recall-from-stored-vectors-and-reports-the-score-it-ranks-by-2026-11-28) | 2026-11-28 | the vector channel's hub correction runs at recall, from stored vectors, and reports the score it… |
 
-**390 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**391 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -2194,7 +2195,7 @@ because the spelling IS the dialect.
 
 **The decision.** One function guards every option domain in the memory subsystem:
 `MemoryOption.Require(value, MemoryOptionRange, owner, why)`, with an integer twin taking a floor, is the
-sole `ArgumentOutOfRangeException` guard at all 64 sites across fourteen files. It replaced 31 hand-rolled copies
+sole `ArgumentOutOfRangeException` guard at all 65 sites across fourteen files. It replaced 31 hand-rolled copies
 across five when it landed — `DsrOptions`, `GraphMemoryOptions` and the three ranking options records — and
 every option guarded since has gone through it. `MemoryOptionRange` both TESTS the value and DESCRIBES
 itself, so the message's domain phrase and the comparison that rejected the caller come from one place.
@@ -9268,3 +9269,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** Re-linking on engine start when the configuration changed (a silent rewrite of a whole store on boot, and nothing records what the last configuration was). Re-embedding to rebuild similarity edges (pays the embedder again for vectors already stored). Rewriting every kind including app links (destroys what only the caller can state).
 
 **Re-opens** when a store grows past what one pass over a task can rewrite, and re-linking needs to resume.
+
+## D396 — the vector channel's hub correction runs at recall, from stored vectors, and reports the score it ranks by (2026-11-28)
+
+**Standing.** As D384, `TASKS.md` Part 538; default-off, the owner's evidence being one adopter's measurement (+7/−2 in the top five, p≈0.18, more unrelated hits); the shape is the working agent's, which the owner may reverse.
+
+**Decided.** `SemanticSeedOptions.HubCorrection` (k, null off) makes the vector channel rank by `2·cos(q,x) − r(x) − r(q)` (CSLS). r(q) is the mean of the query's k best cosines; r(x) is read at each recall from the candidate's stored vector by one neighbourhood search, so it needs an `IReadableVectorStore` (refused at construction otherwise). Corrected, a candidate's relevance — and so its rank's `Relevance` (D382) — is the corrected score rescaled into [0, 1]; off, nothing changes.
+
+**Why.** The engine ranks a channel by its candidates' relevance, so a channel cannot re-rank by one number and report another without a second number per candidate in the store's row type.
+
+**Rejected.** r(x) stored per entry at write and refreshed by re-linking (stale for every entry written before its neighbours, and a non-empty signals bag on a re-remember replaces a stored salience). The raw cosine kept as the reported relevance (contradicts D382's "the value the channel ranked by"; a host thresholding raw cosine keeps the correction off). A fan penalty in ranking (D62 stays refused).
+
+**Re-opens** when a recall's extra searches cost more than a deployment pays for the correction.

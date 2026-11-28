@@ -5044,6 +5044,7 @@ sealed class Lyntai.Memory.Seeding.SemanticSeedOptions
     Equals(Object obj) : Boolean
     Equals(SemanticSeedOptions other) : Boolean
     GetHashCode() : Int32
+    HubCorrection : Nullable<Int32> { get; init; }
     K : Int32 { get; init; }
     ToString() : String
 sealed class Lyntai.Memory.Seeding.SemanticSeedSource
