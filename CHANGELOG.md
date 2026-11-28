@@ -379,6 +379,10 @@ every addition.
   semantic channels with no hops, ranked by the channels alone, and changes nothing it reads; `wander` returns the hits and
   expands along every kind but `resembles`, learning only from an expansion a caller chose. No lens is the engine's own read,
   unchanged. `UseGraph` gains the optional parameter, so a caller compiled against it recompiles.
+- **A store's edges can be re-linked after its linking configuration changes** (**D395**). `IRelinkableMemory.RelinkAsync(taskKey,
+  scope, kinds)`, on the graph engine and a blend, removes the named kinds' edges and runs their policies over every entry again,
+  probing similarity from stored vectors with no embed, so a new floor, a thread key or an added policy applies to what was
+  written before it. It never touches an entry, an app's link or a write's declared one.
 - **Writes are linked in sequence, and a write can declare its own links** (**D394**). `SequenceLinkingPolicy`, registered by
   default (`AddMemorySequenceLinking` configures it), links each write to the one written just before it in its scope — that
   entry `precedes` it and it `follows` that entry — without slowing anyone's forgetting. The engine's own read does not walk

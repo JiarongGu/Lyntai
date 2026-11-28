@@ -43,7 +43,7 @@ public enum MemoryWriteRouting
 /// </summary>
 public sealed class CompositeMemoryEngine
     : IMemoryEngine, IExpandableMemory, ILinkableMemory, IForgettableMemory, IPrunableMemory,
-        IReindexableMemory, IPortableMemory, ITemporalMemory, IEndableMemory, IMemoryCandidates, IRelatableMemory, IConfirmableMemory,
+        IReindexableMemory, IRelinkableMemory, IPortableMemory, ITemporalMemory, IEndableMemory, IMemoryCandidates, IRelatableMemory, IConfirmableMemory,
         IKeyedMemory, ISupersedingMemory, IViewableMemory
 {
     private readonly IReadOnlyList<IMemoryEngine> _members;
@@ -581,6 +581,25 @@ public sealed class CompositeMemoryEngine
             ct.ThrowIfCancellationRequested();
             await member.ForgetAsync(taskKey, scope, ct).ConfigureAwait(false);
         }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Asks every member that can re-link and sums what they wrote; a member that holds no linking policies has no
+    /// derived edges to rewrite and is passed over. When NO member can, this throws <see cref="NotSupportedException"/>, as
+    /// re-embedding does: a count of zero would read as "nothing needed re-linking".</remarks>
+    public async Task<int> RelinkAsync(string taskKey, string? scope, IReadOnlyCollection<string>? kinds,
+        CancellationToken ct = default)
+    {
+        var members = _members.OfType<IRelinkableMemory>().ToList();
+        if (members.Count == 0)
+            throw new NotSupportedException($"No member of memory engine '{Name}' can re-link.");
+        var written = 0;
+        foreach (var member in members)
+        {
+            ct.ThrowIfCancellationRequested();
+            written += await member.RelinkAsync(taskKey, scope, kinds, ct).ConfigureAwait(false);
+        }
+        return written;
     }
 
     /// <inheritdoc />

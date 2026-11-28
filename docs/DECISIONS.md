@@ -464,8 +464,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D392](#d392--only-an-expansion-a-caller-chose-teaches-the-engine-2026-11-28) | 2026-11-28 | only an expansion a caller chose teaches the engine |
 | [D393](#d393--the-edges-a-write-makes-are-a-set-of-linking-policies-and-a-repeated-write-restamps-them-2026-11-28) | 2026-11-28 | the edges a write makes are a set of linking policies, and a repeated write restamps them |
 | [D394](#d394--writes-are-linked-in-sequence-by-default-and-the-engines-own-read-does-not-walk-those-edges-2026-11-28) | 2026-11-28 | writes are linked in sequence by default, and the engine's own read does not walk those edges |
+| [D395](#d395--re-linking-is-a-callers-explicit-act-over-the-edges-linking-policies-own-2026-11-28) | 2026-11-28 | re-linking is a caller's explicit act over the edges linking policies own |
 
-**389 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**390 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9255,3 +9256,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** The sequence policy off by default (the associative read would start empty on every deployment). The own read walking adjacency (the measured drop above). Declared links as a policy (a write's own statement must hold whatever set a deployment chose).
 
 **Re-opens** when a measurement shows an ordinary recall gains from walking adjacency.
+
+## D395 — re-linking is a caller's explicit act over the edges linking policies own (2026-11-28)
+
+**Standing.** As D393; the owner asked for re-linking as a feature for changing a configuration, not only for migration; the shape is the working agent's, which the owner may reverse.
+
+**Decided.** `IRelinkableMemory.RelinkAsync(taskKey, scope, kinds)` (the graph engine and a blend) removes the named kinds' edges, then runs their owning policies over every entry in write order as if each were written now, the similarity policy probing from the stored vector (`IReadableVectorStore`; without one, re-linking `resembles` throws before anything is removed). A kind no policy owns throws, so an app's links and a write's declared ones are never rewritten; content, age and stability are never touched. Unlike a write it is not best-effort: a policy's failure surfaces.
+
+**Why.** A deployment that changes which associations it wants (a new floor, a thread key, a policy added) otherwise keeps the old configuration's edges forever, or must re-enter every entry, which re-embeds and resets ages.
+
+**Rejected.** Re-linking on engine start when the configuration changed (a silent rewrite of a whole store on boot, and nothing records what the last configuration was). Re-embedding to rebuild similarity edges (pays the embedder again for vectors already stored). Rewriting every kind including app links (destroys what only the caller can state).
+
+**Re-opens** when a store grows past what one pass over a task can rewrite, and re-linking needs to resume.

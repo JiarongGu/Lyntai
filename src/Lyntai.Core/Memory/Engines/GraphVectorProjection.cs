@@ -170,6 +170,19 @@ internal sealed class GraphVectorProjection(
     internal Task ClaimSpaceAsync(string collection, CancellationToken ct) =>
         vectors is VectorSpaceStore spaced ? spaced.StampAsync(collection, ct) : Task.CompletedTask;
 
+    /// <summary>Whether a stored vector can be read back, which re-linking needs to probe without an embed.</summary>
+    internal bool Readable => vectors is IReadableVectorStore;
+
+    /// <summary>A stored entry's nearest neighbours, probed from the vector its write indexed — no embed. Asks one more than
+    /// <paramref name="k"/>, as a write does, for the entry's own slot; empty where the entry has no stored vector.</summary>
+    internal async Task<IReadOnlyList<VectorMatch>> NeighboursOfStoredAsync(GraphNode node, int k, CancellationToken ct)
+    {
+        var collection = CollectionOf(node);
+        var held = await ((IReadableVectorStore)vectors!)
+            .GetAsync(collection, [node.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)], ct).ConfigureAwait(false);
+        return held.Count == 0 ? [] : await vectors!.SearchAsync(collection, held[0].Vector, k + 1, ct).ConfigureAwait(false);
+    }
+
     /// <summary>The collection <paramref name="node"/>'s vector lives in.</summary>
     internal string CollectionOf(GraphNode node) => Collection(node.TaskKey, node.Scope);
 

@@ -42,7 +42,7 @@ public sealed class GraphMemoryEngine(
     GraphMemoryOptions? options = null,
     GraphMemorySeams? seams = null,
     ILogger<GraphMemoryEngine>? logger = null)
-    : IMemoryEngine, IExpandableMemory, ILinkableMemory, IForgettableMemory, IPrunableMemory,
+    : IMemoryEngine, IExpandableMemory, ILinkableMemory, IRelinkableMemory, IForgettableMemory, IPrunableMemory,
         IReindexableMemory, IPortableMemory, ITemporalMemory, IEndableMemory, IMemoryCandidates, IRelatableMemory, IConfirmableMemory,
         IKeyedMemory, ISupersedingMemory, IViewableMemory
 {
@@ -1302,6 +1302,63 @@ public sealed class GraphMemoryEngine(
         {
             _logger.LogWarning(ex, "linking failed for {Engine}; the entry is stored with fewer links", Name);
         }
+    }
+
+    /// <inheritdoc />
+    public async Task<int> RelinkAsync(string taskKey, string? scope, IReadOnlyCollection<string>? kinds,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(taskKey);
+        ct.ThrowIfCancellationRequested();
+        var owned = _linking.SelectMany(p => p.EdgeKinds).ToHashSet(StringComparer.Ordinal);
+        var relinked = kinds is null ? owned : kinds.ToHashSet(StringComparer.Ordinal);
+        // every refusal before anything is removed: a re-link that stops halfway is the one a caller must repeat
+        foreach (var kind in relinked)
+            if (!owned.Contains(kind))
+                throw new ArgumentException(
+                    $"No linking policy of memory engine '{Name}' writes edges of kind '{kind}', so re-linking it would remove " +
+                    "edges nothing writes again. An app's own links and a write's declared ones are never re-linked.", nameof(kinds));
+        if (relinked.Count == 0) return 0;
+        // the probe a write would have run, read from the stored vector instead of embedding again
+        var probe = _vectors.Enriches && _options.SimilarityK > 0;
+        if (probe && relinked.Contains(MemoryEdgeKinds.Resembles) && !_vectors.Readable)
+            throw new NotSupportedException(
+                $"Memory engine '{Name}' cannot re-link '{MemoryEdgeKinds.Resembles}': its vector store does not implement " +
+                $"{nameof(IReadableVectorStore)}, so a stored vector cannot be read back to find its neighbours. Nothing was removed.");
+        var policies = _linking.Where(p => p.EdgeKinds.Any(relinked.Contains)).ToList();
+
+        var nodes = await store.SeedAsync(Name, taskKey, scope, query: null, limit: int.MaxValue, ct).ConfigureAwait(false);
+        var subjectsOf = new Dictionary<long, List<string>>();
+        foreach (var subject in await store.KnownSubjectsAsync(Name, taskKey, scope, int.MaxValue, ct).ConfigureAwait(false))
+            foreach (var id in await store.NodesBySubjectAsync(Name, taskKey, scope, subject, int.MaxValue, ct).ConfigureAwait(false))
+                (subjectsOf.TryGetValue(id, out var held) ? held : subjectsOf[id] = []).Add(subject);
+
+        await store.RemoveEdgesAsync(Name, taskKey, scope, [.. relinked], ct).ConfigureAwait(false);
+        var written = 0;
+        foreach (var node in nodes.OrderBy(n => n.Id))
+        {
+            ct.ThrowIfCancellationRequested();
+            var write = new MemoryWrite(node.TaskKey, node.Scope, node.Content) { Headline = node.Headline, Metadata = node.Metadata };
+            var self = node.Id.ToString(CultureInfo.InvariantCulture);
+            IReadOnlyList<VectorMatch> nearest = probe && _vectors.Readable
+                ? [.. (await _vectors.NeighboursOfStoredAsync(node, _options.SimilarityK, ct).ConfigureAwait(false))
+                    .Where(m => !string.Equals(m.Id, self, StringComparison.Ordinal))]
+                : [];
+            var context = new MemoryLinkingContext(Name, node.Id, write, nearest,
+                subjectsOf.TryGetValue(node.Id, out var subjects) ? subjects : [], new LinkingReader(store, Name, write));
+
+            // unlike a write, nothing here is best-effort: a caller asked for these edges, and a policy's failure must say so
+            var edges = new List<GraphEdgeWrite>();
+            foreach (var policy in policies)
+                foreach (var link in await policy.LinksAsync(context, ct).ConfigureAwait(false))
+                    if (link.To != node.Id && relinked.Contains(link.Kind) && policy.EdgeKinds.Contains(link.Kind))
+                        edges.Add(new GraphEdgeWrite(link.Inbound ? link.To : node.Id, link.Inbound ? node.Id : link.To, link.Kind,
+                            link.Weight, link.Symmetric) { Connects = link.Connects, Accumulate = false });
+            if (edges.Count == 0) continue;
+            await store.LinkManyAsync(Name, edges, ct).ConfigureAwait(false);
+            written += edges.Count;
+        }
+        return written;
     }
 
     /// <summary>The store reads a linking policy may make, bounded to the write's engine and task.</summary>
