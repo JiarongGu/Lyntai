@@ -352,7 +352,7 @@ public sealed class CompositeMemoryEngine
             try
             {
                 var recall = ToRecall(await view.RecallAsync(new MemoryViewQuery(query.Query, null, query.Limit, query.CharBudget, null, query.Detail)
-                    { Validity = query.Validity }, ct).ConfigureAwait(false));
+                    { Validity = query.Validity, Lens = query.Lens }, ct).ConfigureAwait(false));
                 items.AddRange(recall.Items);
                 ran |= recall.Ran;
             }

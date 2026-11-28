@@ -30,6 +30,11 @@ public sealed record MemoryWalkOptions
     /// <see cref="MemoryItem.Retrievability"/> and <see cref="MemoryItem.Degree"/> are meaningful.</para>
     /// </summary>
     public Func<MemoryWalkStep, IEnumerable<MemoryItem>>? SeedSelector { get; init; }
+
+    /// <summary>The lens the whole walk reads through, its recall and every expansion; null takes the query's
+    /// <see cref="MemoryQuery.Lens"/>. An expansion the default selector opened reads without learning, since the engine
+    /// chose it; one a supplied <see cref="SeedSelector"/> opened is the caller's choice and may.</summary>
+    public string? Lens { get; init; }
 }
 
 /// <summary>One step of a walk: what is held after it, and what it changed.</summary>
@@ -98,7 +103,7 @@ public static class MemoryWalk
         MemoryRecall recall;
         try
         {
-            recall = await engine.RecallAsync(query, ct).ConfigureAwait(false);
+            recall = await engine.RecallAsync(opts.Lens is null ? query : query with { Lens = opts.Lens }, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) when (!MemoryCallerMistake.Is(ex))
@@ -136,9 +141,12 @@ public static class MemoryWalk
                 {
                     // the query's own detail and valid-time reading, so a caller states each ONCE and every step
                     // honours it
+                    // the default selector's seeds are the engine's own order, so opening them teaches nothing; a
+                    // caller's selector is a choice
                     near = await expandable.ExpandAsync(new MemoryExpansion(seed.Reference)
                     {
-                        Hops = opts.Hops, Detail = query.Detail, Validity = query.Validity,
+                        Hops = opts.Hops, Detail = query.Detail, Validity = query.Validity, Lens = opts.Lens ?? query.Lens,
+                        Chosen = opts.SeedSelector is not null,
                     }, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

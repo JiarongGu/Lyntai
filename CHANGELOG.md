@@ -98,6 +98,10 @@ every addition.
 
 ### Changed
 
+- **A walk's default selector no longer teaches the engine** (**D392**). Through 3.5.3 every expansion a `WalkAsync` made reset
+  and grew what it opened, though the default selector opens the engine's own first arrivals. Those expansions now read; a walk
+  given a `SeedSelector`, an explicit expansion and the expand tool learn as before. **A host relying on a plain walk to keep
+  entries alive passes a selector or expands them itself.**
 - **A long CJK query reaches the text index to its end** (**D383**). Through 3.5.3 `SearchTerms` kept at most 32 grams of a spaceless
   run, and a Chinese or Japanese sentence is one run, so a query past about 34 characters matched by its opening words alone.
   `SearchTerms.MaxTermsPerToken` is now the query's own cap of 256; a query whose runs stayed under the old cap yields the same terms.
@@ -360,6 +364,12 @@ every addition.
 
 ### Added
 
+- **A graph engine reads through a lens chosen per call; `lookup` and `wander` are built in** (**D391**). `MemoryLens` names the
+  channels, ranking, traversal, hops and learning of one reading, registered with `UseGraph(lenses:)` and chosen by
+  `MemoryQuery.Lens`, `MemoryExpansion.Lens`, `MemoryWalkOptions.Lens` or `MemoryViewQuery.Lens`. `lookup` reads the lexical and
+  semantic channels with no hops, ranked by the channels alone, and changes nothing it reads; `wander` returns the hits and
+  expands along every kind but `resembles`, learning only from an expansion a caller chose. No lens is the engine's own read,
+  unchanged. `UseGraph` gains the optional parameter, so a caller compiled against it recompiles.
 - **An item reached by traversal says how far, from where and along what** (**D389**). `MemoryItem.Reach` (`MemoryReach`) is null
   on a direct hit; on a recall's hop candidate, an expansion's neighbour and a walk's arrival it gives the steps from the nearest
   hit, that hit, and the last edge's source entry, kind and stored weight, so a caller tells an answer from an association.

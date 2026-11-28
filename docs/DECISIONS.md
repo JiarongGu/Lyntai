@@ -460,8 +460,10 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D388](#d388--traversal-is-a-singular-policy-that-chooses-the-edge-kinds-a-read-asks-for-and-weighs-what-comes-back-2026-11-28) | 2026-11-28 | traversal is a singular policy that chooses the edge kinds a read asks for and weighs what comes… |
 | [D389](#d389--an-item-reached-by-traversal-carries-its-reach-steps-from-the-nearest-hit-that-hit-and-the-last-edge-2026-11-28) | 2026-11-28 | an item reached by traversal carries its reach: steps from the nearest hit, that hit, and the las… |
 | [D390](#d390--an-expansion-is-one-request-record-that-every-door-forwards-whole-2026-11-28) | 2026-11-28 | an expansion is one request record that every door forwards whole |
+| [D391](#d391--one-graph-engine-reads-through-a-lens-chosen-per-call-lookup-and-wander-are-built-in-2026-11-28) | 2026-11-28 | one graph engine reads through a lens chosen per call; lookup and wander are built in |
+| [D392](#d392--only-an-expansion-a-caller-chose-teaches-the-engine-2026-11-28) | 2026-11-28 | only an expansion a caller chose teaches the engine |
 
-**385 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**387 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9203,3 +9205,27 @@ recall and its write-back is already a silent skip).
 **Rejected.** Another overload per field (the silent drop above). Keeping the in-task interface beside the record (two ways to say one field). Refusing a BYO engine the expand tool unless it declares task support, as D241 did: the record hands every engine the task, so the declaration would only restate it — the cost is that an engine ignoring `TaskKey` now reads across tasks where it was refused.
 
 **Re-opens** when an expansion needs something a single read of one entry cannot carry, such as several entries at once.
+
+## D391 — one graph engine reads through a lens chosen per call; lookup and wander are built in (2026-11-28)
+
+**Standing.** As D384, `TASKS.md` Part 538; the owner asked for one write feeding a predictable library read and an associative one, each layer replaceable; the shape is the working agent's, which the owner may reverse.
+
+**Decided.** A `MemoryLens` (channels, a ranking by name, a traversal, recall and expansion hops, learning) is registered on a graph engine by name (`UseGraph(lenses:)`, `GraphMemorySeams.Lenses`) and named per call on `MemoryQuery.Lens`, `MemoryExpansion.Lens`, `MemoryWalkOptions.Lens` and `MemoryViewQuery.Lens`; every member it leaves null is the engine's own, and no lens is the engine's own read. `lookup` reads the lexical and semantic channels with no hops, ranks by the channels alone and learns nothing; `wander` reads the hits, expands at the engine's `Hops` over every kind but `resembles`, and learns from expansion. A caller's lens of a built-in name replaces it and is taken at its word; a built-in never learns past `ReinforceOn`. Names are ordinal: empty throws `ArgumentException`, unknown `KeyNotFoundException`, through a blend, a walk and a view. A call's `RankingPolicyName` wins over a lens's ranking, and `lookup`'s ranking is the lens's own, not a name a call can give.
+
+**Why.** Both reads must see every write at once, so they are two readings of one store, not two stores; and which reading a caller wants changes call by call, as a prompt that must not mutate memory and an agent's free association do in one session.
+
+**Rejected.** Two read interfaces (a third interface for every new reading, and a blend forwarding each). Two engines over one store (two learning loops and two write paths for one write). A lens as engine options (one engine, one reading).
+
+**Re-opens** when a reading needs a part a lens cannot name, such as a different store.
+
+## D392 — only an expansion a caller chose teaches the engine (2026-11-28)
+
+**Standing.** As D391; the owner's "the more it is opened, the more familiar it gets" is read as holding for what a caller opens; the owner may reverse it.
+
+**Decided.** `MemoryExpansion.Chosen` (default true) gates an expansion's learning. A walk with its default selector opens the first arrivals in the engine's own order and sets it false, so the walk reads; a walk with a caller's `SeedSelector`, an explicit expansion and the expand tool are choices and learn as the lens allows.
+
+**Why.** The default selector's seeds are what the engine already ranked first, so reinforcing them is the loop upvoting its own prior, the reason D54 keeps retrieval-driven growth off.
+
+**Rejected.** Every expansion learns, as before (a walk deepens the ruts it was led into). No expansion learns under `wander` (a caller's deliberate opening is the one signal an associative read has).
+
+**Re-opens** when a measurement shows a default walk's expansions predict later use.

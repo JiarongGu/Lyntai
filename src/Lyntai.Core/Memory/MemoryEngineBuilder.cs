@@ -133,14 +133,17 @@ public sealed class MemoryEngineBuilder
     /// replaces the container's whole set for this engine: an engine that must not pay for a channel lists
     /// the ones it wants. A channel built from the container, such as the vector one, is chosen through the
     /// overload taking a factory.</param>
+    /// <param name="lenses">Lenses a call may read through by name (<see cref="MemoryQuery.Lens"/>), beside the built-in
+    /// <see cref="MemoryLenses"/>; one of a built-in's name replaces it.</param>
     public MemoryEngineBuilder UseGraph(GraphMemoryOptions? options = null, string label = "graph",
         IMemoryRankingPolicy? ranking = null,
         IReadOnlyDictionary<string, IMemoryRankingPolicy>? namedRankingPolicies = null,
         IMemoryRetrievabilityPolicy? retrievability = null,
         Lyntai.Memory.Annotation.IMemoryAnnotationPolicy? annotation = null,
         Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification = null,
-        IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>? seedSources = null) =>
-        AddGraph(options, label, Seams(ranking, namedRankingPolicies, retrievability, annotation, verification) with
+        IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>? seedSources = null,
+        IReadOnlyDictionary<string, MemoryLens>? lenses = null) =>
+        AddGraph(options, label, Seams(ranking, namedRankingPolicies, retrievability, annotation, verification, lenses) with
         {
             SeedSources = seedSources,
         }, seedsFrom: null);
@@ -160,6 +163,7 @@ public sealed class MemoryEngineBuilder
     /// <param name="retrievability">This engine's own forgetting curve; null keeps the container registration.</param>
     /// <param name="annotation">This engine's own annotator; null keeps the container registration.</param>
     /// <param name="verification">This engine's own verifier; null keeps the container registration.</param>
+    /// <param name="lenses">Lenses a call may read through by name, beside the built-in <see cref="MemoryLenses"/>.</param>
     /// <exception cref="InvalidOperationException">Raised when the engine is built: <paramref name="seedSources"/>
     /// returned null or no channel.</exception>
     public MemoryEngineBuilder UseGraph(
@@ -169,18 +173,21 @@ public sealed class MemoryEngineBuilder
         IReadOnlyDictionary<string, IMemoryRankingPolicy>? namedRankingPolicies = null,
         IMemoryRetrievabilityPolicy? retrievability = null,
         Lyntai.Memory.Annotation.IMemoryAnnotationPolicy? annotation = null,
-        Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification = null)
+        Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification = null,
+        IReadOnlyDictionary<string, MemoryLens>? lenses = null)
     {
         ArgumentNullException.ThrowIfNull(seedSources);
-        return AddGraph(options, label, Seams(ranking, namedRankingPolicies, retrievability, annotation, verification),
+        return AddGraph(options, label, Seams(ranking, namedRankingPolicies, retrievability, annotation, verification, lenses),
             seedSources);
     }
 
     private static GraphMemorySeams Seams(IMemoryRankingPolicy? ranking,
         IReadOnlyDictionary<string, IMemoryRankingPolicy>? namedRankingPolicies,
         IMemoryRetrievabilityPolicy? retrievability, Lyntai.Memory.Annotation.IMemoryAnnotationPolicy? annotation,
-        Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification) => new()
+        Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification,
+        IReadOnlyDictionary<string, MemoryLens>? lenses) => new()
     {
+        Lenses = lenses,
         Ranking = ranking,
         NamedRankingPolicies = namedRankingPolicies,
         Retrievability = retrievability,
@@ -235,6 +242,7 @@ public sealed class MemoryEngineBuilder
             SalienceComposition = sp.GetService<IMemorySalienceCompositionPolicy>(),
             Ranking = chosen?.Ranking ?? sp.GetService<IMemoryRankingPolicy>(),
             Traversal = chosen?.Traversal ?? sp.GetService<Lyntai.Memory.Traversal.IMemoryTraversalPolicy>(),
+            Lenses = chosen?.Lenses,
             NamedRankingPolicies = chosen?.NamedRankingPolicies,
             // absent from the container AND unnamed here: no annotation, no subject links (the model-free floor)
             Annotation = chosen?.Annotation ?? sp.GetService<Lyntai.Memory.Annotation.IMemoryAnnotationPolicy>(),

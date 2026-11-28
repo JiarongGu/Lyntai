@@ -17,7 +17,7 @@ internal sealed class GraphMemoryView(GraphMemoryEngine engine, string taskKey, 
         ArgumentNullException.ThrowIfNull(query);
         var recall = await engine.ReadAsync(
             new MemoryQuery(taskKey, query.Scope, query.Query, query.Limit, query.CharBudget, query.RankingPolicyName, query.Detail)
-            { Validity = query.Validity }, ct).ConfigureAwait(false);
+            { Validity = query.Validity, Lens = query.Lens }, ct).ConfigureAwait(false);
         return Wrap(recall);
     }
 

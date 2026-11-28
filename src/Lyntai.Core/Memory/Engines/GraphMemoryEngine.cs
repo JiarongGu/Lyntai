@@ -70,6 +70,7 @@ public sealed class GraphMemoryEngine(
     private readonly IReadOnlyList<IMemorySeedSource> _seedSources = NormalizeSeedSources(seams?.SeedSources);
     private readonly IMemoryTraversalPolicy _traversal =
         seams?.Traversal ?? new KindWeightedTraversal();
+    private readonly IReadOnlyDictionary<string, MemoryLens> _lenses = NormalizeLenses(seams?.Lenses);
     private readonly IMemoryAnnotationPolicy? _annotation = seams?.Annotation;
     private readonly IMemoryVerificationPolicy? _verification = seams?.Verification;
 
@@ -85,6 +86,42 @@ public sealed class GraphMemoryEngine(
 
     private static readonly IReadOnlyDictionary<string, IMemoryRankingPolicy> EmptyNamedRanking =
         new Dictionary<string, IMemoryRankingPolicy>(StringComparer.Ordinal);
+
+    /// <summary>The library's ranking: the channels' ranks alone, so neither decay nor distance moves a page.</summary>
+    private static readonly IMemoryRankingPolicy LookupRanking = new ReciprocalRankFusionPolicy(
+        new ReciprocalRankFusionOptions { RetrievabilityWeight = 0, HopWeight = 0 });
+
+    private static readonly MemoryLens BuiltInLookup = new()
+    {
+        Seeds = s => s.Kind is MemorySeedKind.Lexical or MemorySeedKind.Semantic,
+        Ranking = MemoryLenses.Lookup,
+        RecallHops = 0,
+        ExpandHops = 0,
+        Learning = MemoryLearning.None,
+    };
+
+    private static readonly MemoryLens BuiltInWander = new()
+    {
+        Seeds = s => s.Kind is MemorySeedKind.Lexical or MemorySeedKind.Semantic,
+        Traversal = new KindWeightedTraversal(new Dictionary<string, double> { [MemoryEdgeKinds.Resembles] = 0 }),
+        RecallHops = 0,
+        Learning = new MemoryLearning(MemoryReinforcementActs.Expansion),
+    };
+
+    private static IReadOnlyDictionary<string, MemoryLens> NormalizeLenses(IReadOnlyDictionary<string, MemoryLens>? lenses)
+    {
+        var all = new Dictionary<string, MemoryLens>(StringComparer.Ordinal)
+        {
+            [MemoryLenses.Lookup] = BuiltInLookup,
+            [MemoryLenses.Wander] = BuiltInWander,
+        };
+        foreach (var (name, lens) in lenses ?? new Dictionary<string, MemoryLens>())
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name, nameof(GraphMemorySeams.Lenses));
+            all[name] = lens ?? throw new ArgumentException($"Lens '{name}' is null.", nameof(GraphMemorySeams.Lenses));
+        }
+        return all;
+    }
 
     /// <summary>
     /// Wraps the curve in the engine's own retention modulation — the ENGINE composing a plural domain it
@@ -1335,7 +1372,8 @@ public sealed class GraphMemoryEngine(
     {
         ArgumentNullException.ThrowIfNull(query);
         ct.ThrowIfCancellationRequested();
-        var ranking = ResolveRanking(query.RankingPolicyName);
+        var read = Lensed(query.Lens, query.RankingPolicyName);
+        var ranking = read.Ranking;
         query.Validity.ThrowIfIncoherent();   // a caller mistake, like an unknown ranking name: never fail-open
 
         var nothing = query.Explain ? MemoryRecall.Empty with { Candidates = [] } : MemoryRecall.Empty;
@@ -1343,7 +1381,7 @@ public sealed class GraphMemoryEngine(
         if (limit <= 0) return nothing;
 
         var now = _clock();
-        var gathered = await TryGatherAsync(query, limit, now, ct).ConfigureAwait(false);
+        var gathered = await TryGatherAsync(query, read, limit, now, ct).ConfigureAwait(false);
         if (gathered is null) return nothing;
 
         // THE READING, applied to the PAGE and not to the graph: an ended entry is still walked through, so what it
@@ -1430,7 +1468,7 @@ public sealed class GraphMemoryEngine(
                 var budgetCut = scored.Where(x => !kept.Contains(new MemoryRef(Name, x.Candidate.Node.Id.ToString(CultureInfo.InvariantCulture))))
                     .Select(x => x.Candidate.Node.Id).ToHashSet();
                 await LogAndReinforceAsync(budgetCut.Count == 0 ? judged : [.. judged.Where(x => !budgetCut.Contains(x.Candidate.Node.Id))],
-                    verdict, ct).ConfigureAwait(false);
+                    verdict, read.Learning, ct).ConfigureAwait(false);
             }
         }
 
@@ -1502,12 +1540,12 @@ public sealed class GraphMemoryEngine(
     /// <c>IMemorySeedSource</c>, so a BYO vector backend or store timing out anywhere below surfaces here. Nothing
     /// between this and the seed source catches, so a bare rethrow would break the promise whatever the
     /// sources did.</para></summary>
-    private async Task<List<GatheredCandidate>?> TryGatherAsync(MemoryQuery query, int limit, DateTimeOffset now,
-        CancellationToken ct)
+    private async Task<List<GatheredCandidate>?> TryGatherAsync(MemoryQuery query, LensedRead read, int limit,
+        DateTimeOffset now, CancellationToken ct)
     {
         try
         {
-            return await GatherAsync(query, limit, now, ct).ConfigureAwait(false);
+            return await GatherAsync(query, read, limit, now, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -1569,7 +1607,7 @@ public sealed class GraphMemoryEngine(
     /// <summary>Record what a recall produced — reinforcing what the verdict endorsed, logging everything it
     /// returned.</summary>
     private Task LogAndReinforceAsync(IReadOnlyList<RankedMemory> scored,
-        MemoryVerification verdict, CancellationToken ct)
+        MemoryVerification verdict, MemoryLearning learning, CancellationToken ct)
     {
         // WHAT GETS REINFORCED vs WHAT GETS LOGGED are deliberately different sets, and that difference is
         // what makes the review log fittable at all.
@@ -1591,7 +1629,7 @@ public sealed class GraphMemoryEngine(
             ? returned.Where(n => relevantIds.Contains(n.Id.ToString(CultureInfo.InvariantCulture))).ToList()
             : returned;
 
-        return ReinforceAsync(reinforce, MemoryReinforcementActs.Recall, ct, returned, VerdictFor);
+        return ReinforceAsync(reinforce, MemoryReinforcementActs.Recall, learning, ct, returned, VerdictFor);
     }
 
     /// <summary>What the caller actually receives: each surviving candidate projected onto a
@@ -1653,6 +1691,9 @@ public sealed class GraphMemoryEngine(
             expansion.Hops, expansion.CharBudget, expansion.Detail, expansion.Validity);
         ct.ThrowIfCancellationRequested();
         validity.ThrowIfIncoherent();
+        var read = Lensed(expansion.Lens, null);
+        // only what a caller chose to open teaches the engine; a walk's own selector reads
+        learn &= expansion.Chosen;
         var now = _clock();
         // another engine's reference names another store's node, so a matching id here would be the wrong entry
         if (!Owns(reference) ||
@@ -1667,7 +1708,7 @@ public sealed class GraphMemoryEngine(
         // `hops` is CLAMPED to the engine's configured ceiling rather than honoured unbounded: this is a
         // model-facing seam (MemoryTools advertises the parameter in its tool schema), so an agent asking for
         // a large number must not be able to walk the whole graph. Zero is legal and means "just this entry".
-        var depth = Math.Clamp(hops, 0, _options.Hops);
+        var depth = Math.Clamp(hops, 0, read.ExpandHops);
 
         // Breadth-first, level by level, each level ordered by effective edge weight. `seen` carries the seed
         // so a symmetric edge cannot walk back to it, and so a diamond yields its far node once.
@@ -1676,9 +1717,9 @@ public sealed class GraphMemoryEngine(
         var frontier = new List<long> { id };
         for (var level = 0; level < depth && frontier.Count > 0; level++)
         {
-            var next = await store.NeighboursAsync(Name, node.TaskKey, _traversal.Request(frontier, _options.DefaultLimit), ct).ConfigureAwait(false);
+            var next = await store.NeighboursAsync(Name, node.TaskKey, read.Traversal.Request(frontier, _options.DefaultLimit), ct).ConfigureAwait(false);
             frontier = [];
-            foreach (var neighbour in Walked(next))
+            foreach (var neighbour in Walked(next, read.Traversal))
             {
                 if (!seen.Add(neighbour.Node.Id)) continue;
                 // Forgetting gets a vote in TRAVERSAL, not only in recall. Off at the shipped default, so
@@ -1692,7 +1733,7 @@ public sealed class GraphMemoryEngine(
 
         // expanding a node reinforces it — digging in one direction is exactly what should make that
         // direction more retrievable next time, and it is the one act here a caller PAID for
-        if (learn) await ReinforceAsync([node], MemoryReinforcementActs.Expansion, ct).ConfigureAwait(false);
+        if (learn) await ReinforceAsync([node], MemoryReinforcementActs.Expansion, read.Learning, ct).ConfigureAwait(false);
 
         var items = new List<MemoryItem>(walked.Count + 1)
         {
@@ -2192,6 +2233,57 @@ public sealed class GraphMemoryEngine(
     private double StoredStability(double encoding) =>
         Math.Max(_policy.InitialStability * Ordinary(encoding), MemoryGraphSql.MinimumStabilityValue);
 
+    /// <summary>One call's read: a lens resolved against the engine's own parts, each member the lens left null taking the
+    /// engine's.</summary>
+    private sealed record LensedRead(IReadOnlyList<IMemorySeedSource> Seeds, IMemoryRankingPolicy Ranking,
+        IMemoryTraversalPolicy Traversal, int RecallHops, int ExpandHops, MemoryLearning Learning);
+
+    /// <summary>Resolves a call's lens and ranking name; a ranking named on the call wins over the lens's.</summary>
+    /// <exception cref="ArgumentException"><paramref name="lens"/> is empty or blank.</exception>
+    /// <exception cref="KeyNotFoundException">The lens, or a ranking it names, is not registered on this engine.</exception>
+    private LensedRead Lensed(string? lens, string? rankingName)
+    {
+        var chosen = ResolveLens(lens);
+        return new LensedRead(
+            chosen?.Seeds is { } seeds ? [.. _seedSources.Where(seeds)] : _seedSources,
+            rankingName is not null ? ResolveRanking(rankingName) : ResolveLensRanking(chosen?.Ranking),
+            chosen?.Traversal ?? _traversal,
+            chosen?.RecallHops ?? _options.Hops,
+            chosen?.ExpandHops ?? _options.Hops,
+            LearningOf(chosen));
+    }
+
+    /// <summary>A lens's ranking by name: the engine's catalog first, then the library's own <c>lookup</c> ranking, which a
+    /// lens may name though a call's <see cref="MemoryQuery.RankingPolicyName"/> cannot.</summary>
+    private IMemoryRankingPolicy ResolveLensRanking(string? name) =>
+        name is not null && !_namedRanking.ContainsKey(name) && string.Equals(name, MemoryLenses.Lookup, StringComparison.Ordinal)
+            ? LookupRanking
+            : ResolveRanking(name);
+
+    private MemoryLens? ResolveLens(string? name)
+    {
+        if (name is null) return null;
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException(
+                $"A lens name on memory engine '{Name}' may not be empty or blank; leave it null for the engine's own read.",
+                nameof(name));
+        if (_lenses.TryGetValue(name, out var lens)) return lens;
+        throw new KeyNotFoundException(
+            $"No lens named '{name}' is registered on memory engine '{Name}'. Registered: " +
+            string.Join(", ", _lenses.Keys) + ".");
+    }
+
+    /// <summary>A caller's lens is taken at its word; a built-in one never learns more than the engine's own options allow,
+    /// so an engine configured not to learn stays that way under it.</summary>
+    private MemoryLearning LearningOf(MemoryLens? lens)
+    {
+        var own = new MemoryLearning(_options.ReinforceOn, _options.CoRecallCap);
+        if (lens?.Learning is not { } stated) return own;
+        return ReferenceEquals(lens, BuiltInLookup) || ReferenceEquals(lens, BuiltInWander)
+            ? stated with { Acts = stated.Acts & own.Acts, CoRecallCap = Math.Min(stated.CoRecallCap, own.CoRecallCap) }
+            : stated;
+    }
+
     /// <summary>Resolves <see cref="MemoryQuery.RankingPolicyName"/> against this engine's own
     /// <see cref="_namedRanking"/> catalog — null takes <see cref="_ranking"/>, the engine's configured
     /// default; any other name must be IN the catalog or this throws. <b>Never a silent fallback</b>: a name
@@ -2244,10 +2336,10 @@ public sealed class GraphMemoryEngine(
     /// position accumulator.</para></summary>
     // Re-ranked by the traversal policy over the DECAYED edge weight: the store's raw-weight order is a pre-sort, and a
     // link that stopped recurring must stop pulling its neighbour in. An edge weighed at zero or less is not walked.
-    private IEnumerable<GraphNeighbour> Walked(IReadOnlyList<GraphNeighbour> reached) =>
+    private IEnumerable<GraphNeighbour> Walked(IReadOnlyList<GraphNeighbour> reached, IMemoryTraversalPolicy traversal) =>
         reached
             .Select(n => (Neighbour: n,
-                Weight: _traversal.Weigh(new MemoryTraversalEdge(n.From, n.Node.Id, n.Kind, n.EdgeWeight, EffectiveEdgeWeight(n)))))
+                Weight: traversal.Weigh(new MemoryTraversalEdge(n.From, n.Node.Id, n.Kind, n.EdgeWeight, EffectiveEdgeWeight(n)))))
             .Where(x => x.Weight > 0)
             .OrderByDescending(x => x.Weight)
             .ThenByDescending(x => x.Neighbour.Node.Id)
@@ -2341,8 +2433,8 @@ public sealed class GraphMemoryEngine(
     /// <para>Sources are read in their registered order and each candidate's ranks are appended in it, so two
     /// candidates matched by the same sources build IDENTICAL rank lists —
     /// <see cref="MemorySeedRanks"/> compares by sequence.</para></summary>
-    private async Task<List<GatheredCandidate>> GatherAsync(MemoryQuery query, int limit, DateTimeOffset now,
-        CancellationToken ct)
+    private async Task<List<GatheredCandidate>> GatherAsync(MemoryQuery query, LensedRead read, int limit,
+        DateTimeOffset now, CancellationToken ct)
     {
         // no faintness bound: the store returns candidates grade-first, then most-recently-used, and the
         // count is the only limit, so nothing is excluded for having decayed — burial happens by rank, above
@@ -2350,7 +2442,7 @@ public sealed class GraphMemoryEngine(
         var window = candidates;
         while (true)
         {
-            var (gathered, cutShort) = await GatherWindowAsync(query, window, candidates, now, ct).ConfigureAwait(false);
+            var (gathered, cutShort) = await GatherWindowAsync(query, read, window, candidates, now, ct).ConfigureAwait(false);
             var next = (int)Math.Min(_options.WidenedCandidateLimit, (long)window * WindowGrowth);
             if (!cutShort || next <= window) return gathered;
             window = next;
@@ -2366,7 +2458,7 @@ public sealed class GraphMemoryEngine(
     /// <para>Ranks are placed among the entries the reading admits, so an ended entry that matched better does not
     /// push a current one down a rank it would not have held without it.</para></summary>
     private async Task<(List<GatheredCandidate> Gathered, bool CutShort)> GatherWindowAsync(MemoryQuery query,
-        int window, int wanted, DateTimeOffset now, CancellationToken ct)
+        LensedRead read, int window, int wanted, DateTimeOffset now, CancellationToken ct)
     {
         var request = new MemorySeedRequest(Name, store, query, window)
         {
@@ -2379,7 +2471,7 @@ public sealed class GraphMemoryEngine(
         var pins = new Dictionary<long, double>();
         var cutShort = false;
 
-        foreach (var source in _seedSources)
+        foreach (var source in read.Seeds)
         {
             ct.ThrowIfCancellationRequested();
             var produced = await source.SeedAsync(request, ct).ConfigureAwait(false);
@@ -2421,14 +2513,14 @@ public sealed class GraphMemoryEngine(
         // the hit each reached node descends from; a seed is its own
         var origin = frontier.ToDictionary(id => id, id => id);
 
-        for (var hop = 1; hop <= _options.Hops && frontier.Count > 0; hop++)
+        for (var hop = 1; hop <= read.RecallHops && frontier.Count > 0; hop++)
         {
             ct.ThrowIfCancellationRequested();
             var neighbours = await store
-                .NeighboursAsync(Name, query.TaskKey, _traversal.Request(frontier, wanted), ct).ConfigureAwait(false);
+                .NeighboursAsync(Name, query.TaskKey, read.Traversal.Request(frontier, wanted), ct).ConfigureAwait(false);
 
             frontier = [];
-            foreach (var neighbour in Walked(neighbours))
+            foreach (var neighbour in Walked(neighbours, read.Traversal))
                 if (seen.Add(neighbour.Node.Id))
                 {
                     origin[neighbour.Node.Id] = origin[neighbour.From];
@@ -2469,7 +2561,8 @@ public sealed class GraphMemoryEngine(
     /// <para><b>A failed log write cannot cost the touches or the edges</b> — not because of a nested catch,
     /// but because <see cref="IMemoryGraphStore.WriteBackAsync"/> writes the review log LAST (D101).</para></summary>
     /// <param name="nodes">What gets REINFORCED — touched and co-activated.</param>
-    /// <param name="act">Which call this is, for <see cref="GraphMemoryOptions.ReinforceOn"/>.</param>
+    /// <param name="act">Which call this is, gated by <paramref name="learning"/>'s acts.</param>
+    /// <param name="learning">What this read may teach: the engine's own options, or its lens's.</param>
     /// <param name="ct">Cancellation.</param>
     /// <param name="logged">What gets LOGGED, which may be a SUPERSET of <paramref name="nodes"/> — every
     /// entry the recall returned, including ones a verifier rejected. Null logs exactly what is reinforced,
@@ -2478,7 +2571,7 @@ public sealed class GraphMemoryEngine(
     /// <param name="verdict">What the verifier said about a given node — <c>null</c> for "no judgement",
     /// which must not be recorded as a failure.</param>
     private async Task ReinforceAsync(IReadOnlyList<GraphNode> nodes, MemoryReinforcementActs act,
-        CancellationToken ct, IReadOnlyList<GraphNode>? logged = null,
+        MemoryLearning learning, CancellationToken ct, IReadOnlyList<GraphNode>? logged = null,
         Func<GraphNode, bool?>? verdict = null)
     {
         // The ACT gate, distinct from the EFFECT gate below: this asks whether THIS CALL reinforces at all,
@@ -2486,7 +2579,7 @@ public sealed class GraphMemoryEngine(
         // act that does not reinforce should not be writing permanent edges from its own returned set
         // either, which is the same "no permanent change from a retrieval decision" constraint (design
         // §5.7.0) the effect split exists to serve.
-        if (!_options.ReinforceOn.HasFlag(act)) return;
+        if (!learning.Acts.HasFlag(act)) return;
 
         try
         {
@@ -2552,11 +2645,11 @@ public sealed class GraphMemoryEngine(
             // The co-activation set: every pair among the top CoRecallCap hits, C(5,2) = ten edges at
             // the shipped cap.
             // an entry that states an end is history: it is read, not linked to what else was read
-            var top = nodes.Where(n => !StatesEnd(n)).Take(_options.CoRecallCap).Select(n => n.Id).ToList();
+            var top = nodes.Where(n => !StatesEnd(n)).Take(learning.CoRecallCap).Select(n => n.Id).ToList();
             var edges = new List<GraphEdgeWrite>(top.Count * (top.Count - 1) / 2);
             for (var i = 0; i < top.Count; i++)
                 for (var j = i + 1; j < top.Count; j++)
-                    edges.Add(new GraphEdgeWrite(top[i], top[j], MemoryEdgeKinds.RecalledWith, 1, Symmetric: true));
+                    edges.Add(new GraphEdgeWrite(top[i], top[j], MemoryEdgeKinds.RecalledWith, learning.CoRecallWeight, Symmetric: true));
 
             // ONE unit of work for the whole write-back, where the three parts used to be three calls each
             // opening its own connection (`docs/DECISIONS.md` D101). Each switch is applied by handing an

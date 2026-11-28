@@ -89,6 +89,9 @@ public sealed record MemoryViewQuery(
 {
     /// <summary>Which entries to admit by valid time; the default reads what holds now. The owner's end is seen here at the next call.</summary>
     public MemoryValidityReading Validity { get; init; }
+
+    /// <summary>The owner's lens to read through, as <see cref="MemoryQuery.Lens"/>; a view never learns, whatever the lens says.</summary>
+    public string? Lens { get; init; }
 }
 
 /// <summary>Whether an entry holds at the instant a view was read.</summary>

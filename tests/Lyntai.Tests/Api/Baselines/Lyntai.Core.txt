@@ -3315,6 +3315,7 @@ sealed class Lyntai.Memory.Engines.GraphMemorySeams
     Equals(GraphMemorySeams other) : Boolean
     Equals(Object obj) : Boolean
     GetHashCode() : Int32
+    Lenses : IReadOnlyDictionary<String,MemoryLens> { get; init; }
     NamedRankingPolicies : IReadOnlyDictionary<String,IMemoryRankingPolicy> { get; init; }
     Providers : IEnumerable<IModelProvider> { get; init; }
     Ranking : IMemoryRankingPolicy { get; init; }
@@ -4153,8 +4154,8 @@ sealed class Lyntai.Memory.MemoryEngineBuilder
     StrictWiring() : MemoryEngineBuilder
     UseCurated(String kind = "memory", String label = null) : MemoryEngineBuilder
     UseCurated(String kind, Func<CuratedMemory,MemoryGrade> grade, String label = null) : MemoryEngineBuilder
-    UseGraph(Func<IServiceProvider,IEnumerable<IMemorySeedSource>> seedSources, GraphMemoryOptions options = null, String label = "graph", IMemoryRankingPolicy ranking = null, IReadOnlyDictionary<String,IMemoryRankingPolicy> namedRankingPolicies = null, IMemoryRetrievabilityPolicy retrievability = null, IMemoryAnnotationPolicy annotation = null, IMemoryVerificationPolicy verification = null) : MemoryEngineBuilder
-    UseGraph(GraphMemoryOptions options = null, String label = "graph", IMemoryRankingPolicy ranking = null, IReadOnlyDictionary<String,IMemoryRankingPolicy> namedRankingPolicies = null, IMemoryRetrievabilityPolicy retrievability = null, IMemoryAnnotationPolicy annotation = null, IMemoryVerificationPolicy verification = null, IEnumerable<IMemorySeedSource> seedSources = null) : MemoryEngineBuilder
+    UseGraph(Func<IServiceProvider,IEnumerable<IMemorySeedSource>> seedSources, GraphMemoryOptions options = null, String label = "graph", IMemoryRankingPolicy ranking = null, IReadOnlyDictionary<String,IMemoryRankingPolicy> namedRankingPolicies = null, IMemoryRetrievabilityPolicy retrievability = null, IMemoryAnnotationPolicy annotation = null, IMemoryVerificationPolicy verification = null, IReadOnlyDictionary<String,MemoryLens> lenses = null) : MemoryEngineBuilder
+    UseGraph(GraphMemoryOptions options = null, String label = "graph", IMemoryRankingPolicy ranking = null, IReadOnlyDictionary<String,IMemoryRankingPolicy> namedRankingPolicies = null, IMemoryRetrievabilityPolicy retrievability = null, IMemoryAnnotationPolicy annotation = null, IMemoryVerificationPolicy verification = null, IEnumerable<IMemorySeedSource> seedSources = null, IReadOnlyDictionary<String,MemoryLens> lenses = null) : MemoryEngineBuilder
     UseLexical(String label = "lexical") : MemoryEngineBuilder
     UseSemantic(String label = "semantic") : MemoryEngineBuilder
     UseView(Func<IServiceProvider,IMemoryView> view) : MemoryEngineBuilder
@@ -4273,6 +4274,33 @@ sealed class Lyntai.Memory.MemoryItemRelation
 sealed class Lyntai.Memory.MemoryKeyConflictException
     .ctor(String key, String taskKey, MemoryOperationKind answered)
     Key : String { get; }
+sealed class Lyntai.Memory.MemoryLearning
+    .ctor(MemoryReinforcementActs Acts, Int32 CoRecallCap = 0, Double CoRecallWeight = 1)
+    Acts : MemoryReinforcementActs { get; init; }
+    CoRecallCap : Int32 { get; init; }
+    CoRecallWeight : Double { get; init; }
+    Deconstruct(MemoryReinforcementActs& Acts, Int32& CoRecallCap, Double& CoRecallWeight) : Void
+    Equals(MemoryLearning other) : Boolean
+    Equals(Object obj) : Boolean
+    GetHashCode() : Int32
+    StrengthenWalkedEdge : Boolean { get; init; }
+    ToString() : String
+    static None : MemoryLearning { get; }
+sealed class Lyntai.Memory.MemoryLens
+    .ctor()
+    Equals(MemoryLens other) : Boolean
+    Equals(Object obj) : Boolean
+    ExpandHops : Nullable<Int32> { get; init; }
+    GetHashCode() : Int32
+    Learning : MemoryLearning { get; init; }
+    Ranking : String { get; init; }
+    RecallHops : Nullable<Int32> { get; init; }
+    Seeds : Func<IMemorySeedSource,Boolean> { get; init; }
+    ToString() : String
+    Traversal : IMemoryTraversalPolicy { get; init; }
+static class Lyntai.Memory.MemoryLenses
+    Lookup : String const
+    Wander : String const
 static class Lyntai.Memory.MemoryLimits
     DefaultSpanChars : Int32 const
     MaxOperationKeyChars : Int32 const
@@ -4321,6 +4349,7 @@ sealed class Lyntai.Memory.MemoryQuery
     Equals(Object obj) : Boolean
     Explain : Boolean { get; init; }
     GetHashCode() : Int32
+    Lens : String { get; init; }
     Limit : Nullable<Int32> { get; init; }
     Query : String { get; init; }
     RankingPolicyName : String { get; init; }
@@ -4607,6 +4636,7 @@ sealed class Lyntai.Memory.MemoryViewQuery
     Equals(MemoryViewQuery other) : Boolean
     Equals(Object obj) : Boolean
     GetHashCode() : Int32
+    Lens : String { get; init; }
     Limit : Nullable<Int32> { get; init; }
     Query : String { get; init; }
     RankingPolicyName : String { get; init; }
@@ -4631,6 +4661,7 @@ sealed class Lyntai.Memory.MemoryWalkOptions
     Equals(Object obj) : Boolean
     GetHashCode() : Int32
     Hops : Int32 { get; init; }
+    Lens : String { get; init; }
     MaxItems : Nullable<Int32> { get; init; }
     SeedSelector : Func<MemoryWalkStep,IEnumerable<MemoryItem>> { get; init; }
     SeedsPerStep : Int32 { get; init; }

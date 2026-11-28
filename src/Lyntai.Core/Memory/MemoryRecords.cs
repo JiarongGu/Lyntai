@@ -158,6 +158,11 @@ public sealed record MemoryQuery(
     /// <para>An engine that holds no valid time ignores it: its entries are untimed, valid at every instant.</para></summary>
     public MemoryValidityReading Validity { get; init; }
 
+    /// <summary>The lens to read through, by name (<see cref="MemoryLenses"/>, or one the engine registered); null is the
+    /// engine's own read. Names are ordinal: an empty one throws <see cref="ArgumentException"/> and one the engine does
+    /// not hold <see cref="KeyNotFoundException"/>, through a blend and a walk too. An engine with no lenses ignores it.</summary>
+    public string? Lens { get; init; }
+
     /// <summary>How long a <see cref="MemoryDetail.Matching"/> passage may be, in characters; a passage is cut at
     /// word boundaries and may come back a little shorter. Defaults to <see cref="MemoryLimits.DefaultSpanChars"/>,
     /// and anything below one throws <see cref="ArgumentOutOfRangeException"/>. Read only under that detail.</summary>
