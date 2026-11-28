@@ -379,6 +379,9 @@ every addition.
   semantic channels with no hops, ranked by the channels alone, and changes nothing it reads; `wander` returns the hits and
   expands along every kind but `resembles`, learning only from an expansion a caller chose. No lens is the engine's own read,
   unchanged. `UseGraph` gains the optional parameter, so a caller compiled against it recompiles.
+- **A chosen expansion can strengthen the edge it came by** (**D392**). With `MemoryLearning.StrengthenWalkedEdge` on a lens (off
+  by default), an expansion a caller chose of an entry reached along an edge (`MemoryExpansion.Via`, the item's `Reach`) adds
+  weight to that edge, where it exists; a walk passes each seed's reach, and its default selector strengthens nothing.
 - **A walk can share its items among edge kinds** (**D391**). `MemoryWalkOptions.KindShares` (off by default) caps the share of a
   walk's bound each kind may fill, by the kind an item was reached along, so one kind every entry has cannot crowd out the rest;
   direct hits are never capped.

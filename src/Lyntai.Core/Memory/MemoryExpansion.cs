@@ -29,10 +29,16 @@ public sealed record MemoryExpansion(MemoryRef Reference)
     /// engine must honour it.</summary>
     public string? TaskKey { get; init; }
 
-    /// <summary>The lens to read through, by name; null takes the engine's default.</summary>
+    /// <summary>The lens to read through, by name (<see cref="MemoryLenses"/>, or one the engine registered); null is the engine's
+    /// own read. An empty name throws <see cref="ArgumentException"/>, one the engine does not hold <see cref="KeyNotFoundException"/>.</summary>
     public string? Lens { get; init; }
 
     /// <summary>Whether a caller chose this entry to open, so the expansion may teach the engine; false reads it without
     /// learning, as a walk's own selector does.</summary>
     public bool Chosen { get; init; } = true;
+
+    /// <summary>How the entry was reached (its <see cref="MemoryItem.Reach"/>), or null for a direct hit. A chosen expansion
+    /// through a lens whose learning sets <see cref="MemoryLearning.StrengthenWalkedEdge"/> adds weight to that edge, from
+    /// <see cref="MemoryReach.From"/> along <see cref="MemoryReach.Kind"/>, where it exists; it never creates one.</summary>
+    public MemoryReach? Via { get; init; }
 }

@@ -164,7 +164,7 @@ public static class MemoryWalk
                     near = await expandable.ExpandAsync(new MemoryExpansion(seed.Reference)
                     {
                         Hops = opts.Hops, Detail = query.Detail, Validity = query.Validity, Lens = opts.Lens ?? query.Lens,
-                        Chosen = opts.SeedSelector is not null,
+                        Chosen = opts.SeedSelector is not null, Via = seed.Reach,
                     }, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

@@ -1361,6 +1361,25 @@ public sealed class GraphMemoryEngine(
         return written;
     }
 
+    /// <summary>Adds one to the weight of the edge a chosen expansion came by — only where that edge exists, in this engine and
+    /// the entry's task, so a caller's stated reach cannot create one. Best-effort, like every write a read makes.</summary>
+    private async Task StrengthenWalkedAsync(MemoryReach via, GraphNode node, CancellationToken ct)
+    {
+        if (!Owns(via.From) || !long.TryParse(via.From.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var from)) return;
+        try
+        {
+            var walked = await store.NeighboursAsync(Name, node.TaskKey,
+                new GraphNeighbourRequest([from], int.MaxValue) { IncludedKinds = [via.Kind] }, ct).ConfigureAwait(false);
+            if (!walked.Any(n => n.Node.Id == node.Id)) return;
+            await store.LinkManyAsync(Name, [new GraphEdgeWrite(from, node.Id, via.Kind, 1)], ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "strengthening the walked edge failed for {Engine}; the expansion stands", Name);
+        }
+    }
+
     /// <summary>The store reads a linking policy may make, bounded to the write's engine and task.</summary>
     private sealed class LinkingReader(IMemoryGraphStore store, string engine, MemoryWrite write, GraphVectorProjection vectors)
         : IMemoryLinkingReader
@@ -1885,6 +1904,8 @@ public sealed class GraphMemoryEngine(
         // expanding a node reinforces it — digging in one direction is exactly what should make that
         // direction more retrievable next time, and it is the one act here a caller PAID for
         if (learn) await ReinforceAsync([node], MemoryReinforcementActs.Expansion, read.Learning, ct).ConfigureAwait(false);
+        if (learn && read.Learning.StrengthenWalkedEdge && expansion.Via is { } via)
+            await StrengthenWalkedAsync(via, node, ct).ConfigureAwait(false);
 
         var items = new List<MemoryItem>(walked.Count + 1)
         {

@@ -4289,6 +4289,7 @@ sealed class Lyntai.Memory.MemoryExpansion
     TaskKey : String { get; init; }
     ToString() : String
     Validity : MemoryValidityReading { get; init; }
+    Via : MemoryReach { get; init; }
 sealed class Lyntai.Memory.MemoryExportResult
     .ctor(Int32 Exported)
     Deconstruct(Int32& Exported) : Void
