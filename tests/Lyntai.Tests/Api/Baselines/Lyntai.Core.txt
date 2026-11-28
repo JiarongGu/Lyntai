@@ -3326,6 +3326,7 @@ sealed class Lyntai.Memory.Engines.GraphMemorySeams
     SaliencePolicies : IEnumerable<IMemorySaliencePolicy> { get; init; }
     SeedSources : IEnumerable<IMemorySeedSource> { get; init; }
     ToString() : String
+    Traversal : IMemoryTraversalPolicy { get; init; }
     Vectors : IVectorStore { get; init; }
     Verification : IMemoryVerificationPolicy { get; init; }
 sealed class Lyntai.Memory.Engines.LexicalMemoryEngine
@@ -4923,6 +4924,25 @@ sealed class Lyntai.Memory.SemanticMemory
     ForgetAsync(String taskKey, String scope, CancellationToken ct = default) : Task
     RecallAsync(String taskKey, String scope, String query, Int32 k = 5, Double minScore = 0, CancellationToken ct = default) : Task<IReadOnlyList<SemanticHit>>
     RememberAsync(String taskKey, String scope, String content, CancellationToken ct = default) : Task
+interface Lyntai.Memory.Traversal.IMemoryTraversalPolicy
+    Request(IReadOnlyCollection<Int64> frontier, Int32 limit) : GraphNeighbourRequest
+    Weigh(MemoryTraversalEdge& edge) : Double
+sealed class Lyntai.Memory.Traversal.KindWeightedTraversal
+    .ctor(IReadOnlyDictionary<String,Double> weights = null, Double otherKinds = 1)
+    Request(IReadOnlyCollection<Int64> frontier, Int32 limit) : GraphNeighbourRequest
+    Weigh(MemoryTraversalEdge& edge) : Double
+struct Lyntai.Memory.Traversal.MemoryTraversalEdge
+    .ctor(Int64 From, Int64 To, String Kind, Double RawWeight, Double DecayedWeight)
+    DecayedWeight : Double { get; init; }
+    Deconstruct(Int64& From, Int64& To, String& Kind, Double& RawWeight, Double& DecayedWeight) : Void
+    Equals(MemoryTraversalEdge other) : Boolean
+    Equals(Object obj) : Boolean
+    From : Int64 { get; init; }
+    GetHashCode() : Int32
+    Kind : String { get; init; }
+    RawWeight : Double { get; init; }
+    To : Int64 { get; init; }
+    ToString() : String
 sealed class Lyntai.Memory.VectorEntry
     .ctor(String Id, Single[] Vector, String Payload)
     Deconstruct(String& Id, Single[]& Vector, String& Payload) : Void

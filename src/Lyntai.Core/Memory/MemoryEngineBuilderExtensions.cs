@@ -91,6 +91,7 @@ public static class MemoryEngineBuilderExtensions
         // consumer's own registration, before or after, wins outright.
         services.TryAddSingleton<IMemoryRankingPolicy>(sp =>
             new ReciprocalRankFusionPolicy(sp.GetService<ReciprocalRankFusionOptions>()));
+        services.TryAddSingleton<Lyntai.Memory.Traversal.IMemoryTraversalPolicy>(new Lyntai.Memory.Traversal.KindWeightedTraversal());
         services.TryAddSingleton<IMemoryRetrievabilityPolicy>(sp =>
             new DsrRetrievability(sp.GetService<DsrOptions>()));
 

@@ -234,6 +234,7 @@ public sealed class MemoryEngineBuilder
             SaliencePolicies = sp.GetServices<IMemorySaliencePolicy>(),
             SalienceComposition = sp.GetService<IMemorySalienceCompositionPolicy>(),
             Ranking = chosen?.Ranking ?? sp.GetService<IMemoryRankingPolicy>(),
+            Traversal = chosen?.Traversal ?? sp.GetService<Lyntai.Memory.Traversal.IMemoryTraversalPolicy>(),
             NamedRankingPolicies = chosen?.NamedRankingPolicies,
             // absent from the container AND unnamed here: no annotation, no subject links (the model-free floor)
             Annotation = chosen?.Annotation ?? sp.GetService<Lyntai.Memory.Annotation.IMemoryAnnotationPolicy>(),

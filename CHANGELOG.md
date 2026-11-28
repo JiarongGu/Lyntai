@@ -357,6 +357,10 @@ every addition.
 
 ### Added
 
+- **Traversal is a policy that chooses which edge kinds a walk follows and weighs them** (**D388**).
+  `IMemoryTraversalPolicy` (`Lyntai.Memory.Traversal`) gives each walk level its store read and weighs each reached edge; the
+  shipped `KindWeightedTraversal` takes a weight per kind (zero leaves a kind unwalked). The engine resolves one from the
+  container, or `GraphMemorySeams.Traversal`; the default walks every kind in the order a walk always had.
 - **A graph memory engine can choose its seed channels from the container** (**D381**). A new `UseGraph` overload takes
   `Func<IServiceProvider, IEnumerable<IMemorySeedSource>>`, called when the engine is built, so one engine can seed from the vector
   channel alone (`sp => sp.GetServices<IMemorySeedSource>().Where(s => s.Kind == MemorySeedKind.Semantic)`) while another keeps every

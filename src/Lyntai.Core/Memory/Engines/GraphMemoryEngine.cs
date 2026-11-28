@@ -7,6 +7,7 @@ using Lyntai.Memory.Modulation;
 using Lyntai.Memory.Ranking;
 using Lyntai.Memory.Salience;
 using Lyntai.Memory.Seeding;
+using Lyntai.Memory.Traversal;
 using Lyntai.Memory.Verification;
 using Lyntai.Storage;
 using Microsoft.Extensions.Logging;
@@ -67,6 +68,8 @@ public sealed class GraphMemoryEngine(
     // for an entry a forget or prune removed — the content would outlive a consent withdrawal in the index
     private readonly SemaphoreSlim _removals = new(1, 1);
     private readonly IReadOnlyList<IMemorySeedSource> _seedSources = NormalizeSeedSources(seams?.SeedSources);
+    private readonly IMemoryTraversalPolicy _traversal =
+        seams?.Traversal ?? new KindWeightedTraversal();
     private readonly IMemoryAnnotationPolicy? _annotation = seams?.Annotation;
     private readonly IMemoryVerificationPolicy? _verification = seams?.Verification;
 
@@ -1667,9 +1670,9 @@ public sealed class GraphMemoryEngine(
         var frontier = new List<long> { id };
         for (var level = 0; level < depth && frontier.Count > 0; level++)
         {
-            var next = await store.NeighboursAsync(Name, node.TaskKey, Around(frontier, _options.DefaultLimit), ct).ConfigureAwait(false);
+            var next = await store.NeighboursAsync(Name, node.TaskKey, _traversal.Request(frontier, _options.DefaultLimit), ct).ConfigureAwait(false);
             frontier = [];
-            foreach (var neighbour in next.OrderByDescending(EffectiveEdgeWeight).ThenByDescending(n => n.Node.Id))
+            foreach (var neighbour in Walked(next))
             {
                 if (!seen.Add(neighbour.Node.Id)) continue;
                 // Forgetting gets a vote in TRAVERSAL, not only in recall. Off at the shipped default, so
@@ -2232,9 +2235,16 @@ public sealed class GraphMemoryEngine(
     /// prevent. <see cref="GraphMemoryOptions.EdgeHalfLife"/> is therefore denominated in whatever the
     /// installed policies count — with the shipped <see cref="MemoryAgeKind.Accumulating"/> default, the
     /// position accumulator.</para></summary>
-    // every kind, the old single cut kept as the total so a read's candidate pool stays bounded as before
-    private static GraphNeighbourRequest Around(IReadOnlyCollection<long> frontier, int limit) =>
-        new(frontier, limit) { MaxNeighbours = limit };
+    // Re-ranked by the traversal policy over the DECAYED edge weight: the store's raw-weight order is a pre-sort, and a
+    // link that stopped recurring must stop pulling its neighbour in. An edge weighed at zero or less is not walked.
+    private IEnumerable<GraphNeighbour> Walked(IReadOnlyList<GraphNeighbour> reached) =>
+        reached
+            .Select(n => (Neighbour: n,
+                Weight: _traversal.Weigh(new MemoryTraversalEdge(n.From, n.Node.Id, n.Kind, n.EdgeWeight, EffectiveEdgeWeight(n)))))
+            .Where(x => x.Weight > 0)
+            .OrderByDescending(x => x.Weight)
+            .ThenByDescending(x => x.Neighbour.Node.Id)
+            .Select(x => x.Neighbour);
 
     private double EffectiveEdgeWeight(GraphNeighbour neighbour)
     {
@@ -2395,15 +2405,10 @@ public sealed class GraphMemoryEngine(
         {
             ct.ThrowIfCancellationRequested();
             var neighbours = await store
-                .NeighboursAsync(Name, query.TaskKey, Around(frontier, wanted), ct).ConfigureAwait(false);
+                .NeighboursAsync(Name, query.TaskKey, _traversal.Request(frontier, wanted), ct).ConfigureAwait(false);
 
             frontier = [];
-            // re-rank by DECAYED edge weight: the store's raw-weight ordering is a pre-sort, and a link
-            // that stopped recurring must stop pulling its neighbour into recall
-            foreach (var neighbour in neighbours
-                         .OrderByDescending(EffectiveEdgeWeight)
-                         .ThenByDescending(n => n.Node.Id)
-                         .Select(n => n.Node))
+            foreach (var neighbour in Walked(neighbours).Select(n => n.Node))
                 if (seen.Add(neighbour.Id))
                 {
                     found.Add((neighbour, hop));

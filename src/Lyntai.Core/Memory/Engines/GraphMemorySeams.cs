@@ -80,6 +80,10 @@ public sealed record GraphMemorySeams
     /// Two sources sharing a <see cref="IMemorySeedSource.Name"/> throws.</summary>
     public IEnumerable<IMemorySeedSource>? SeedSources { get; init; }
 
+    /// <summary>Which edges a traversal walks and how they are weighed; null takes
+    /// <see cref="Lyntai.Memory.Traversal.KindWeightedTraversal"/> with no weights — every kind, by decayed weight.</summary>
+    public Lyntai.Memory.Traversal.IMemoryTraversalPolicy? Traversal { get; init; }
+
     /// <summary>The backends; with <see cref="Vectors"/>, one declaring <see cref="ProviderKinds.Vector"/> turns
     /// on similarity enrichment — each write is embedded, judged for novelty and linked to its nearest
     /// neighbours. Without them the graph still forms from co-activation and explicit links.</summary>

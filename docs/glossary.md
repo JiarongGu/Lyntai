@@ -14,9 +14,9 @@ renaming anything: a rename sweep breaks these without failing anything. The sha
 - `Lyntai.Generation` (+ `.Jobs` / `.Tools`): what RUNS a generation. The media backends are the separate
   `Lyntai.Generation` package, namespace `Lyntai.Generation.Providers`.
 - `Lyntai.Memory`: the engines (`.Engines`), semantic memory, the vector store.
-  The graph-memory DOMAINS are SEVEN: `.Interference` / `.Forgetting` / `.Modulation` / `.Salience` /
-  `.Ranking` / `.Annotation` / `.Verification`, each an `IMemory*Policy` seam with its implementations and
-  options, placed by OWNERSHIP.
+  The graph-memory DOMAINS are EIGHT: `.Interference` / `.Forgetting` / `.Modulation` / `.Salience` /
+  `.Ranking` / `.Annotation` / `.Verification` / `.Traversal`, each an `IMemory*Policy` seam with its implementations
+  and options, placed by OWNERSHIP.
   `.Seeding` (it produces candidates) and `IMemoryRemovalPolicy` (a blend concern, **D72**) are not domains,
   and a root-level `IMemory*Policy` without a recorded reason fails `check-counts`.
 - `Lyntai.Prompts` · `Lyntai.Cortex` (+ `.Scorers`) · `Lyntai.Agents` · `Lyntai.Jobs` · `Lyntai.Guards` ·
