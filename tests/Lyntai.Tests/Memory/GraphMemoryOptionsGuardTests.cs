@@ -12,7 +12,7 @@ public class GraphMemoryOptionsGuardTests
     {
         { nameof(GraphMemoryOptions.Hops), () => new GraphMemoryOptions { Hops = -1 } },
         { nameof(GraphMemoryOptions.HeadlineChars), () => new GraphMemoryOptions { HeadlineChars = 0 } },
-        { nameof(GraphMemoryOptions.CoActivationCap), () => new GraphMemoryOptions { CoActivationCap = -1 } },
+        { nameof(GraphMemoryOptions.CoRecallCap), () => new GraphMemoryOptions { CoRecallCap = -1 } },
         { nameof(GraphMemoryOptions.AuthoritativeReserve), () => new GraphMemoryOptions { AuthoritativeReserve = -1 } },
         { nameof(GraphMemoryOptions.AnnotationContext), () => new GraphMemoryOptions { AnnotationContext = -1 } },
         { nameof(GraphMemoryOptions.AnnotationLinkK), () => new GraphMemoryOptions { AnnotationLinkK = -1 } },
@@ -41,7 +41,7 @@ public class GraphMemoryOptionsGuardTests
     {
         _ = new GraphMemoryOptions
         {
-            Hops = 0, CoActivationCap = 0, AuthoritativeReserve = 0, AnnotationContext = 0, AnnotationLinkK = 0,
+            Hops = 0, CoRecallCap = 0, AuthoritativeReserve = 0, AnnotationContext = 0, AnnotationLinkK = 0,
             AnnotationKnownSubjects = 0, SimilarityK = 0, RecallReinforceCap = 0, ReviewLogCap = 0,
             ExpandCharBudget = 0, VerificationDepth = null,
         };

@@ -270,7 +270,7 @@ public sealed class GraphMemorySeedRankTests : IDisposable
         var all = await store.SeedAsync("e", TaskKey, Scope, query: null, limit: 10);
         var anchor = all.Single(n => n.Content.Contains("beta", StringComparison.Ordinal)).Id;
         var walked = all.Single(n => n.Content.Contains("kitchen", StringComparison.Ordinal)).Id;
-        await store.LinkAsync("e", anchor, walked, "similar", 1, symmetric: true);
+        await store.LinkAsync("e", anchor, walked, MemoryEdgeKinds.Resembles, 1, symmetric: true);
 
         await engine.RecallAsync(new MemoryQuery(TaskKey, Scope: Scope, Query: "beta", Limit: 10));
 

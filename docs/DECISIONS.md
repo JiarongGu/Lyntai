@@ -456,8 +456,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D384](#d384--a-neighbour-read-returns-one-row-per-reached-entry-and-edge-kind-with-its-origin-cut-per-kind-2026-11-28) | 2026-11-28 | a neighbour read returns one row per reached entry and edge kind, with its origin, cut per kind |
 | [D385](#d385--an-edge-says-whether-it-counts-as-a-connection-and-whether-a-repeat-adds-weight-the-batched-link-is-required-2026-11-28) | 2026-11-28 | an edge says whether it counts as a connection and whether a repeat adds weight; the batched link… |
 | [D386](#d386--a-store-removes-edges-by-kind-and-finds-the-entry-written-before-another-by-scope-or-by-a-metadata-pair-2026-11-28) | 2026-11-28 | a store removes edges by kind and finds the entry written before another, by scope or by a metada… |
+| [D387](#d387--the-edge-kinds-lyntai-writes-read-as-verbs-from-source-to-target-and-an-app-link-may-not-take-one-2026-11-28) | 2026-11-28 | the edge kinds Lyntai writes read as verbs from source to target, and an app link may not take one |
 
-**381 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**382 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9151,3 +9152,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** An expression index on the metadata JSON (the key is chosen at run time, and Postgres stores the column as text). A scan back from the entry (a long thread gap costs a long scan on every write). Writing the side rows from each store's write paths (four paths per backend that would each have to remember it; the triggers cannot forget).
 
 **Re-opens** when a caller needs entries by a metadata pair beyond the one written just before.
+
+## D387 — the edge kinds Lyntai writes read as verbs from source to target, and an app link may not take one (2026-11-28)
+
+**Standing.** As D384, `TASKS.md` Part 538; the owner allowed a full rename so that each group of names reads as one set; the grammar chosen is the working agent's, which the owner may reverse.
+
+**Decided.** `MemoryEdgeKinds` names every kind the engine writes as a verb read FROM → TO: `resembles` (was `similar`), `shares-subject` (was `subject`), `precedes`/`follows`, `precedes-in-thread`/`follows-in-thread`, `recalled-with` (the edge a recall writes between what it returned, which had no kind), `disputes`, `amends`, and `Untyped` (`""`). All but `Untyped` are reserved: `GraphMemoryEngine.LinkAsync` refuses one. The option once named `CoActivationCap` is `GraphMemoryOptions.CoRecallCap`.
+
+**Why.** The kinds mixed an adjective, a noun and an absent name, so a walked item's `Kind` could not be read as a sentence and a recalled-together edge could not be told from an app's untyped link. `disputes` and `amends` already read FROM → TO, so the others joined them. An app link on a reserved kind would land on the engine's row and take its weight rule.
+
+**Rejected.** Nouns for every kind (`similarity`, `sequence`: a direction needs a second word anyway). Leaving the recalled-together edge untyped (a walk could not exclude it). Refusing reserved kinds in the store (the engine writes them through the store).
+
+**Re-opens** when a kind cannot be phrased as a verb from its source.

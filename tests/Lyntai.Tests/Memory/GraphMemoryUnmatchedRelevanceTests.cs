@@ -48,7 +48,7 @@ public sealed class GraphMemoryUnmatchedRelevanceTests
         var seeded = await store.SeedAsync("e", Task, Scope, query: null, limit: 10);
         var anchor = seeded.Single(n => n.Content.Contains("alpha", StringComparison.Ordinal)).Id;
         var walked = seeded.Single(n => n.Content.Contains("kitchen", StringComparison.Ordinal)).Id;
-        await store.LinkAsync("e", anchor, walked, "similar", 1, symmetric: true);
+        await store.LinkAsync("e", anchor, walked, MemoryEdgeKinds.Resembles, 1, symmetric: true);
 
         return (store, engine, walked);
     }

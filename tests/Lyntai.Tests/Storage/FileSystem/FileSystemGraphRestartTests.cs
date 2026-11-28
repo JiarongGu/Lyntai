@@ -67,7 +67,7 @@ public class FileSystemGraphRestartTests : IDisposable
         _now += TimeSpan.FromHours(1);
         await store.UpsertAsync(Write("the client is northern logistics", headline: "ignored") with { HeadlineStated = false });
         await store.LinkAsync("e", a, b, null, 1, symmetric: true);
-        await store.LinkAsync("e", b, c, "subject", 2, symmetric: false);
+        await store.LinkAsync("e", b, c, MemoryEdgeKinds.SharesSubject, 2, symmetric: false);
         await store.LinkManyAsync("e", [new GraphEdgeWrite(c, d), new GraphEdgeWrite(c, d, Weight: 0.5)]);
         await store.WriteBackAsync("e", new GraphWriteBack(
             [new GraphTouch(a, 7, 1, 4.5), new GraphTouch(c, 5), new GraphTouch(c, 6)],

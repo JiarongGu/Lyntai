@@ -26,7 +26,7 @@ public enum MemoryReinforcementEffects
     /// touch is written at all (this is a skipped store call, not a touch with every field suppressed).
     /// <para>Co-activation edges and the review log are NOT governed by this type and still run; they
     /// record that a recall happened rather than changing what an entry is worth. Use
-    /// <see cref="GraphMemoryOptions.LogReviews"/> and <see cref="GraphMemoryOptions.CoActivationCap"/> for
+    /// <see cref="GraphMemoryOptions.LogReviews"/> and <see cref="GraphMemoryOptions.CoRecallCap"/> for
     /// those.</para>
     /// <para>Measured as the worst arm for recall quality on every shape — it exists so the position is
     /// reachable and measurable, not because it is recommended.</para></summary>

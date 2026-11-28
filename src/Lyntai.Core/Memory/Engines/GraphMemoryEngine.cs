@@ -842,8 +842,8 @@ public sealed class GraphMemoryEngine(
         { Validity = n.Validity, Revision = RevisionOf(n), Recheck = n.Recheck, ConfirmedAt = n.ConfirmedAt })];
     }
 
-    private const string DisputesKind = "disputes";
-    private const string AmendsKind = "amends";
+    private const string DisputesKind = MemoryEdgeKinds.Disputes;
+    private const string AmendsKind = MemoryEdgeKinds.Amends;
     private static readonly string[] RelationKinds = [DisputesKind, AmendsKind];
 
     private static string KindOf(MemoryRelation relation) => relation == MemoryRelation.Disputes ? DisputesKind : AmendsKind;
@@ -1143,7 +1143,7 @@ public sealed class GraphMemoryEngine(
                     _options.AnnotationLinkK + 1, ct).ConfigureAwait(false);
 
                 foreach (var other in found)
-                    if (other != id) edges.Add(new GraphEdgeWrite(id, other, "subject", 1, Symmetric: true));
+                    if (other != id) edges.Add(new GraphEdgeWrite(id, other, MemoryEdgeKinds.SharesSubject, 1, Symmetric: true));
             }
             if (edges.Count > 0) await store.LinkManyAsync(Name, edges, ct).ConfigureAwait(false);
             return true;
@@ -1262,7 +1262,7 @@ public sealed class GraphMemoryEngine(
                 // and Strength, and both feed retrievability — so the entry would prop itself up forever.
                 // The store rejects one too; catching it here also skips a pointless round trip.
                 if (other == id) continue;
-                edges.Add(new GraphEdgeWrite(id, other, "similar", 1, Symmetric: true));
+                edges.Add(new GraphEdgeWrite(id, other, MemoryEdgeKinds.Resembles, 1, Symmetric: true));
             }
             if (edges.Count > 0) await store.LinkManyAsync(Name, edges, ct).ConfigureAwait(false);
         }
@@ -1537,7 +1537,7 @@ public sealed class GraphMemoryEngine(
         // omit them, it RANKS them), and it may DISPLACE ordinary material, which is what marking a fact
         // authoritative MEANS; `AuthoritativeReserve` bounds how many slots exact facts take.
         //
-        // NOT COSMETIC: this order feeds ReinforceAsync's own `nodes.Take(CoActivationCap)`, so which pairs
+        // NOT COSMETIC: this order feeds ReinforceAsync's own `nodes.Take(CoRecallCap)`, so which pairs
         // get a symmetric co-activation edge PERMANENTLY written to the store depends on it too, not just on
         // what a reader sees in the returned list.
         var rankedById = ranked.ToDictionary(r => r.Candidate.Node.Id);
@@ -1743,6 +1743,11 @@ public sealed class GraphMemoryEngine(
     public async Task LinkAsync(MemoryRef from, MemoryRef to, string? kind = null, double weight = 1.0,
         bool symmetric = false, CancellationToken ct = default)
     {
+        if (MemoryEdgeKinds.IsReserved(kind))
+            throw new ArgumentException(
+                $"Memory engine '{Name}' writes edges of kind '{kind}' itself, so an app link may not take it: its weight " +
+                "rule would meet the engine's on one row. Name a kind of your own (a verb from source to target, such as " +
+                "'reminds-of'), or state a relation through RelateAsync.", nameof(kind));
         if (!Owns(from) || !Owns(to))
             throw new ArgumentException(
                 $"Memory engine '{Name}' links only its own entries; got '{from.Engine}' and '{to.Engine}'. A " +
@@ -2518,14 +2523,14 @@ public sealed class GraphMemoryEngine(
                     (long)_policy.Provenance, verdict?.Invoke(n)));
             }
 
-            // The co-activation set: every pair among the top CoActivationCap hits, C(5,2) = ten edges at
+            // The co-activation set: every pair among the top CoRecallCap hits, C(5,2) = ten edges at
             // the shipped cap.
             // an entry that states an end is history: it is read, not linked to what else was read
-            var top = nodes.Where(n => !StatesEnd(n)).Take(_options.CoActivationCap).Select(n => n.Id).ToList();
+            var top = nodes.Where(n => !StatesEnd(n)).Take(_options.CoRecallCap).Select(n => n.Id).ToList();
             var edges = new List<GraphEdgeWrite>(top.Count * (top.Count - 1) / 2);
             for (var i = 0; i < top.Count; i++)
                 for (var j = i + 1; j < top.Count; j++)
-                    edges.Add(new GraphEdgeWrite(top[i], top[j], null, 1, Symmetric: true));
+                    edges.Add(new GraphEdgeWrite(top[i], top[j], MemoryEdgeKinds.RecalledWith, 1, Symmetric: true));
 
             // ONE unit of work for the whole write-back, where the three parts used to be three calls each
             // opening its own connection (`docs/DECISIONS.md` D101). Each switch is applied by handing an

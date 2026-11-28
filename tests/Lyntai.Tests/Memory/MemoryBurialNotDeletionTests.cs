@@ -49,7 +49,7 @@ public class MemoryBurialNotDeletionTests
         new(Engine, new SqliteMemoryGraphStore(db.Factory), new GraphMemoryOptions
             {
                 ReinforceOn = MemoryReinforcementActs.None,
-                CoActivationCap = 0,
+                CoRecallCap = 0,
                 LogReviews = false,
             }, seams: new GraphMemorySeams
             {

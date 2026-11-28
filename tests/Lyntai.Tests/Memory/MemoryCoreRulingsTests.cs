@@ -103,8 +103,8 @@ public class MemoryCoreRulingsTests
     [Fact]
     public void A_co_activation_cap_past_what_its_pairs_can_hold_is_refused()
     {
-        Assert.Equal(100, new GraphMemoryOptions { CoActivationCap = 100 }.CoActivationCap);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new GraphMemoryOptions { CoActivationCap = 101 });
+        Assert.Equal(100, new GraphMemoryOptions { CoRecallCap = 100 }.CoRecallCap);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GraphMemoryOptions { CoRecallCap = 101 });
     }
 
     [Fact]

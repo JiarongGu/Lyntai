@@ -295,7 +295,7 @@ public class GraphMemoryEngineTests
     [Fact]
     public async Task A_recall_writes_its_co_activation_set_as_ONE_store_call_not_one_per_pair()
     {
-        // At CoActivationCap = 5 a recall links C(5,2) = 10 pairs, and each LinkAsync on a relational store
+        // At CoRecallCap = 5 a recall links C(5,2) = 10 pairs, and each LinkAsync on a relational store
         // opens its own connection AND re-reads the position totals. This pins the round-trip COUNT rather
         // than a latency, because `memory-scale` cannot resolve the change above its own noise: its 10k p50
         // spans 8.9-11.2ms across runs of identical code. What is checkable here is one call instead of ten.

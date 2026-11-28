@@ -189,7 +189,7 @@ internal static class MemoryCorpusBench
     private static GraphMemoryOptions ReadOnly => new()
     {
         ReinforceOn = MemoryReinforcementActs.None,
-        CoActivationCap = 0,
+        CoRecallCap = 0,
         LogReviews = false,
     };
 

@@ -56,26 +56,27 @@ public sealed record GraphMemoryOptions
             "an entry of no characters holds nothing; use null for no bound.");
     }
 
-    /// <summary>How many of the returned nodes get co-activation edges. A ten-item recall would otherwise
-    /// write forty-five edges every turn. Reasoned, not measured. Zero writes none. An entry that states an
-    /// end takes no edge, so it neither counts toward the cap nor is linked.</summary>
+    /// <summary>How many of the returned nodes are linked as recalled together (<see cref="MemoryEdgeKinds.RecalledWith"/>,
+    /// once named co-activation). A ten-item recall would otherwise write forty-five edges every turn. Reasoned, not
+    /// measured. Zero writes none. An entry that states an end takes no edge, so it neither counts toward the cap nor is
+    /// linked.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Set below zero or above 100, which is 4,950 edges a recall:
     /// the edges are every pair, so their number grows with the square of the cap.</exception>
-    public int CoActivationCap
+    public int CoRecallCap
     {
         get;
         init
         {
             MemoryOption.Require(value, 0, nameof(GraphMemoryOptions), ZeroIsOff);
-            if (value > MaxCoActivationCap)
-                throw new ArgumentOutOfRangeException(nameof(CoActivationCap), value,
-                    $"{nameof(GraphMemoryOptions)}.{nameof(CoActivationCap)} must be at most {MaxCoActivationCap} — " +
+            if (value > MaxCoRecallCap)
+                throw new ArgumentOutOfRangeException(nameof(CoRecallCap), value,
+                    $"{nameof(GraphMemoryOptions)}.{nameof(CoRecallCap)} must be at most {MaxCoRecallCap} — " +
                     "every pair of the returned entries is an edge, so the count grows with the square.");
             field = value;
         }
     } = 5;
 
-    private const int MaxCoActivationCap = 100;
+    private const int MaxCoRecallCap = 100;
 
     /// <summary>
     /// How many of a recall's slots <see cref="MemoryGrade.Authoritative"/> material may take. <c>null</c>
@@ -292,7 +293,7 @@ public sealed record GraphMemoryOptions
     /// reset, the stability growth, both (the default) or neither. See
     /// <see cref="MemoryReinforcementEffects"/> for what each effect does.
     /// <para>Governs <see cref="IMemoryGraphStore.TouchAsync"/> only. Co-activation edges and the review
-    /// log are separate concerns with their own switches (<see cref="CoActivationCap"/>,
+    /// log are separate concerns with their own switches (<see cref="CoRecallCap"/>,
     /// <see cref="LogReviews"/>) and are unaffected by this — they record that a recall happened rather
     /// than changing what an entry is worth.</para>
     /// <para><b><see cref="MemoryReinforcementEffects.StabilityGrowth"/> on its own throws</b>, because the

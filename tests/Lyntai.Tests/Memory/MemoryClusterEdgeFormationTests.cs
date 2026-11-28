@@ -19,7 +19,7 @@ namespace Lyntai.Tests.Memory;
 /// below it. That says the graph reaches nothing in Chinese; it does not say WHY. This narrows it to one
 /// question with a countable answer, because the engine's own mechanism is countable: co-activation edges
 /// are written in <c>ReinforceAsync</c> between the entries a recall actually RETURNED, capped at
-/// <c>GraphMemoryOptions.CoActivationCap</c>. So a cluster links only if its members co-occur in some
+/// <c>GraphMemoryOptions.CoRecallCap</c>. So a cluster links only if its members co-occur in some
 /// result set, and "the graph doesn't help" and "the edges were never written" are different failures with
 /// different fixes.</para>
 ///

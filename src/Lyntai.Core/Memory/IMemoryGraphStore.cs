@@ -566,7 +566,7 @@ public interface IMemoryGraphStore
     /// <summary>Write several edges as ONE unit of work, with <see cref="LinkAsync"/>'s semantics per edge.
     ///
     /// <para><b>Why it exists, measured.</b> A recall writes co-activation edges between the top
-    /// <see cref="GraphMemoryOptions.CoActivationCap"/> hits — C(5,2) = ten edges at the shipped cap — and
+    /// <see cref="GraphMemoryOptions.CoRecallCap"/> hits — C(5,2) = ten edges at the shipped cap — and
     /// doing that through <see cref="LinkAsync"/> costs ten connection opens and ten position-totals reads
     /// for twenty upserts. On <c>memory-scale</c> the whole write-back was <b>81% of a 1k recall's p50</b>.
     /// A relational store pays the fixed costs once.</para>

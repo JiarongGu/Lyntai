@@ -38,6 +38,12 @@ every addition.
   `M202611281851_MemoryNodeMeta` adds `lyntai_memory_node_meta`, one row per metadata pair, kept by triggers on the node table
   and backfilled. **A host's own `IMemoryGraphStore` must implement both members; a host that migrates its own schema adds the
   table, its index and the triggers.**
+- **The edge kinds the engine writes are renamed and reserved, and the recalled-together edge has a kind** (**D387**).
+  `MemoryEdgeKinds` names them: `resembles` (was `similar`), `shares-subject` (was `subject`), `recalled-with` (the edges a recall
+  writes between what it returned, untyped until now), with `disputes` and `amends`. `GraphMemoryEngine.LinkAsync` refuses a
+  reserved kind with `ArgumentException`, and the option `CoActivationCap` is renamed `GraphMemoryOptions.CoRecallCap`. **A host that
+  linked with one of those kinds names its own; a host that set `CoActivationCap` sets `CoRecallCap`; a store's existing edges
+  keep their old kind until its data is re-entered.**
 - **Model2Vec leaves the unknown token out of the mean, as the reference `model2vec` does** (**D367**). Through 3.5.3 `Model2VecProvider`
   averaged the `[UNK]` row in for every word its vocabulary could not piece, so such a text embedded differently from the reference, and a
   text of only such words was that row rather than the zero vector. `Model2VecProviderOptions.IncludeUnknownToken` keeps the old mean, and

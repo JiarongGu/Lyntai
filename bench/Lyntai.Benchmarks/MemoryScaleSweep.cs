@@ -90,7 +90,7 @@ internal static class MemoryScaleSweep
             new("read-only", shipped with
             {
                 ReinforceOn = MemoryReinforcementActs.None,
-                CoActivationCap = 0,
+                CoRecallCap = 0,
                 LogReviews = false,
             }),
         ];
@@ -236,7 +236,7 @@ internal static class MemoryScaleSweep
             new("read-only", shipped with
             {
                 ReinforceOn = MemoryReinforcementActs.None,
-                CoActivationCap = 0,
+                CoRecallCap = 0,
                 LogReviews = false,
             }),
         ];

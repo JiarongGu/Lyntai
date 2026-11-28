@@ -725,7 +725,7 @@ Each of these cost a real measurement to find.
 - **Scale is measured, and a default recall is WRITER-BOUND.** `memory-scale` (1k / 10k / 100k, SQLite):
   write throughput does not degrade with size, recall grows sub-linearly, and concurrency buys a default
   recall nothing because it ends in a write-back — read `ReinforceOn = None` as a concurrency knob, and
-  `ReinforceOn = None`, `CoActivationCap = 0`, `LogReviews = false` together as roughly halving a recall.
+  `ReinforceOn = None`, `CoRecallCap = 0`, `LogReviews = false` together as roughly halving a recall.
   Pure reads scale only once SQLite's allocation statistics are off (`SqliteRuntime.DisableMemoryStatistics`,
   **D107**), which Lyntai does not do for you because the setting is process-wide. Figures, repeats and the
   refuted explanations: `docs/memory-measurements.md` §5, `scale-graph-sqlite-sequential` and its neighbours.
@@ -843,7 +843,7 @@ services.AddLyntai(cfg => cfg
         new GraphMemoryOptions
         {
             ReinforceOn = MemoryReinforcementActs.None,
-            CoActivationCap = 0,
+            CoRecallCap = 0,
             LogReviews = false,
         },
         ranking: new ReciprocalRankFusionPolicy(new ReciprocalRankFusionOptions

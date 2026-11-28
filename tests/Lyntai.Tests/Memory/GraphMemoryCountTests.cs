@@ -14,7 +14,7 @@ public class GraphMemoryCountTests
     private static readonly GraphMemoryOptions Still = new()
     {
         ReinforceOn = MemoryReinforcementActs.None,
-        CoActivationCap = 0,
+        CoRecallCap = 0,
         LogReviews = false,
     };
 
