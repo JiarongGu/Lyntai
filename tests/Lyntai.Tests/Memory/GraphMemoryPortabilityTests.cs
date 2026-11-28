@@ -176,7 +176,8 @@ public class GraphMemoryPortabilityTests
     public async Task A_link_whose_endpoint_is_not_in_the_file_is_dropped_and_counted()
     {
         var store = new InMemoryMemoryGraphStore();
-        var source = Engine(store);
+        // the two scope-a entries are adjacent too; only the declared links are counted
+        var source = Engine(store, new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()], Linking = TestLinking.WithoutSequence });
         var a = await source.RememberAsync(new MemoryWrite("t", "a", "kept in scope a"));
         var b = await source.RememberAsync(new MemoryWrite("t", "b", "left behind in scope b"));
         var a2 = await source.RememberAsync(new MemoryWrite("t", "a", "also in scope a"));

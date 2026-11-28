@@ -53,6 +53,7 @@ public class GraphMemoryBoundaryTests
         var engine = new GraphMemoryEngine("g", store, seams: new GraphMemorySeams
             {
                 Annotation = new SpellingAnnotator(),
+                Linking = TestLinking.WithoutSequence,   // the two writes are adjacent too; only their subject link is counted
             });
         var first = await engine.RememberAsync(new MemoryWrite("t", "s", "my spouse is Alice"));
         var second = await engine.RememberAsync(new MemoryWrite("t", "s", "she is an anaesthetist"));

@@ -36,6 +36,11 @@ public static class MemoryEdgeKinds
     /// <summary>A link written with no kind — an app's own association, or any edge stored before kinds were named.</summary>
     public const string Untyped = "";
 
+    /// <summary>The four kinds written by write order — <see cref="Precedes"/>, <see cref="Follows"/>,
+    /// <see cref="PrecedesInThread"/>, <see cref="FollowsInThread"/>. Nearly every entry has them, so an engine's own read
+    /// does not walk them (<see cref="Traversal.KindWeightedTraversal.Default"/>); the <c>wander</c> lens does.</summary>
+    public static IReadOnlyCollection<string> Adjacency { get; } = [Precedes, Follows, PrecedesInThread, FollowsInThread];
+
     private static readonly HashSet<string> ReservedKinds = new(StringComparer.Ordinal)
     {
         Resembles, SharesSubject, Precedes, Follows, PrecedesInThread, FollowsInThread, RecalledWith, Disputes, Amends,

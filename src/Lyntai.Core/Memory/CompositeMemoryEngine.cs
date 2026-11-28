@@ -250,7 +250,8 @@ public sealed class CompositeMemoryEngine
         // A write that SUPERSEDES goes to the member that owns what it supersedes, and to no other: a reference
         // names exactly one member, only that member holds the entries being ended, and a copy anywhere else would
         // store the successor without ending anything. So it ignores the routing mode.
-        var named = (write.Supersedes ?? []).Concat(write.Disputes ?? []).Concat(write.Amends ?? []).ToList();
+        var named = (write.Supersedes ?? []).Concat(write.Disputes ?? []).Concat(write.Amends ?? [])
+            .Concat(write.Links?.Select(l => l.To) ?? []).ToList();
         if (named.Count > 0)
         {
             var owners = named.Select(r => r.Engine).Distinct(StringComparer.Ordinal).ToList();

@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Lyntai;
 
 /// <summary>Registers the policies that decide which edges a graph write makes (<see cref="IMemoryLinkingPolicy"/>).
-/// <c>AddMemoryEngine</c> already registers the similarity and subject policies; these calls add one of a caller's own or
+/// <c>AddMemoryEngine</c> already registers the similarity, subject and sequence policies; these calls add one of a caller's own or
 /// re-configure a shipped one. An engine takes every registered policy unless <c>UseGraph(linking:)</c> chooses.</summary>
 public static class MemoryLinkingBuilderExtensions
 {
@@ -47,6 +47,20 @@ public static class MemoryLinkingBuilderExtensions
         ArgumentNullException.ThrowIfNull(options);
         builder.Services.AddSingleton(options);
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMemoryLinkingPolicy, SubjectLinkingPolicy>());
+        return builder;
+    }
+
+    /// <summary>Configure the sequence policy: whether the <see cref="MemoryEdgeKinds.Precedes"/> and
+    /// <see cref="MemoryEdgeKinds.Follows"/> edges between consecutive writes count as connections. It configures rather than
+    /// adds, as <see cref="AddMemorySimilarityLinking"/> does.</summary>
+    /// <param name="builder">The Lyntai builder.</param>
+    /// <param name="options">The policy's options, by value.</param>
+    public static LyntaiBuilder AddMemorySequenceLinking(this LyntaiBuilder builder, SequenceLinkingOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(options);
+        builder.Services.AddSingleton(options);
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMemoryLinkingPolicy, SequenceLinkingPolicy>());
         return builder;
     }
 }

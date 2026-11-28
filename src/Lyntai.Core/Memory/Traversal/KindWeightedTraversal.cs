@@ -9,6 +9,12 @@ namespace Lyntai.Memory.Traversal;
 public sealed class KindWeightedTraversal(IReadOnlyDictionary<string, double>? weights = null, double otherKinds = 1)
     : IMemoryTraversalPolicy
 {
+    /// <summary>The traversal an engine takes when none is given: every kind by its decayed weight but
+    /// <see cref="MemoryEdgeKinds.Adjacency"/>, which nearly every entry has, so an ordinary read's hops stay with the
+    /// associations a write or a recall made.</summary>
+    public static KindWeightedTraversal Default { get; } =
+        new(MemoryEdgeKinds.Adjacency.ToDictionary(kind => kind, _ => 0.0, StringComparer.Ordinal));
+
     private readonly Dictionary<string, double> _weights = Validated(weights);
     private readonly double _otherKinds = MemoryOption.Require(otherKinds, MemoryOptionRange.NonNegative,
         nameof(KindWeightedTraversal), "a negative weight would walk an edge it means to leave out.", member: "otherKinds");

@@ -379,6 +379,12 @@ every addition.
   semantic channels with no hops, ranked by the channels alone, and changes nothing it reads; `wander` returns the hits and
   expands along every kind but `resembles`, learning only from an expansion a caller chose. No lens is the engine's own read,
   unchanged. `UseGraph` gains the optional parameter, so a caller compiled against it recompiles.
+- **Writes are linked in sequence, and a write can declare its own links** (**D394**). `SequenceLinkingPolicy`, registered by
+  default (`AddMemorySequenceLinking` configures it), links each write to the one written just before it in its scope — that
+  entry `precedes` it and it `follows` that entry — without slowing anyone's forgetting. The engine's own read does not walk
+  those edges (`KindWeightedTraversal.Default`, every kind but `MemoryEdgeKinds.Adjacency`); `wander` does. `MemoryWrite.Links`
+  (`MemoryDeclaredLink`) writes "this reminded me of X" the moment the entry is stored, refused for a reserved kind or an entry
+  of another task. `MemoryLink.Inbound` lets a linking policy write an edge into the written entry.
 - **An item reached by traversal says how far, from where and along what** (**D389**). `MemoryItem.Reach` (`MemoryReach`) is null
   on a direct hit; on a recall's hop candidate, an expansion's neighbour and a walk's arrival it gives the steps from the nearest
   hit, that hit, and the last edge's source entry, kind and stored weight, so a caller tells an answer from an association.

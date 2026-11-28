@@ -303,6 +303,7 @@ public class GraphMemoryEngineTests
         var engine = new GraphMemoryEngine("project/graph", store, seams: new GraphMemorySeams
             {
                 AgePolicies = [new PerWriteAgePolicy()],
+                Linking = TestLinking.WithoutSequence,   // the writes' own batches would be counted with the recall's
             });
         for (var i = 0; i < 6; i++)
             await engine.RememberAsync(new MemoryWrite("t", "s", $"the deploy gate runs check number {i}"));
@@ -326,6 +327,7 @@ public class GraphMemoryEngineTests
         var engine = new GraphMemoryEngine("project/graph", store, seams: new GraphMemorySeams
             {
                 AgePolicies = [new PerWriteAgePolicy()],
+                Linking = TestLinking.WithoutSequence,   // the writes' own batches would be counted with the recall's
             });
         for (var i = 0; i < 6; i++)
             await engine.RememberAsync(new MemoryWrite("t", "s", $"the deploy gate runs check number {i}"));

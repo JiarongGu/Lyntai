@@ -27,7 +27,7 @@ public class MemoryEdgeKindTests
             Annotation = annotator,
             Providers = vectors ? [new FakeVectorProvider()] : null,
             Vectors = vectors ? new InMemoryVectorStore() : null,
-            Linking = TestLinking.SimilarAbove(linkFloor),
+            Linking = TestLinking.SimilarAbove(linkFloor) ?? TestLinking.WithoutSequence,
         }), store);
     }
 

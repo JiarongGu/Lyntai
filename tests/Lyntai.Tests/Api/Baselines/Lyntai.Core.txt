@@ -3969,6 +3969,7 @@ struct Lyntai.Memory.Linking.MemoryLink
     Equals(MemoryLink other) : Boolean
     Equals(Object obj) : Boolean
     GetHashCode() : Int32
+    Inbound : Boolean { get; init; }
     Kind : String { get; init; }
     Symmetric : Boolean { get; init; }
     To : Int64 { get; init; }
@@ -3987,6 +3988,17 @@ sealed class Lyntai.Memory.Linking.MemoryLinkingContext
     Subjects : IReadOnlyList<String> { get; init; }
     ToString() : String
     Write : MemoryWrite { get; init; }
+sealed class Lyntai.Memory.Linking.SequenceLinkingOptions
+    .ctor()
+    Connects : Boolean { get; init; }
+    Equals(Object obj) : Boolean
+    Equals(SequenceLinkingOptions other) : Boolean
+    GetHashCode() : Int32
+    ToString() : String
+sealed class Lyntai.Memory.Linking.SequenceLinkingPolicy
+    .ctor(SequenceLinkingOptions options = null)
+    EdgeKinds : IReadOnlyCollection<String> { get; }
+    LinksAsync(MemoryLinkingContext context, CancellationToken ct) : ValueTask<IReadOnlyList<MemoryLink>>
 sealed class Lyntai.Memory.Linking.SimilarityLinkingOptions
     .ctor()
     Connects : Boolean { get; init; }
@@ -4160,6 +4172,16 @@ struct Lyntai.Memory.MemoryDecayState
     Strength : Double { get; init; }
     StrengthAge : Double { get; init; }
     ToString() : String
+struct Lyntai.Memory.MemoryDeclaredLink
+    .ctor(MemoryRef To, String Kind, Boolean Symmetric = false)
+    Deconstruct(MemoryRef& To, String& Kind, Boolean& Symmetric) : Void
+    Equals(MemoryDeclaredLink other) : Boolean
+    Equals(Object obj) : Boolean
+    GetHashCode() : Int32
+    Kind : String { get; init; }
+    Symmetric : Boolean { get; init; }
+    To : MemoryRef { get; init; }
+    ToString() : String
 enum Lyntai.Memory.MemoryDetail
     Full : MemoryDetail const
     Headline : MemoryDetail const
@@ -4176,6 +4198,7 @@ static class Lyntai.Memory.MemoryEdgeKinds
     Resembles : String const
     SharesSubject : String const
     Untyped : String const
+    static Adjacency : IReadOnlyCollection<String> { get; }
     static IsReserved(String kind) : Boolean
 enum Lyntai.Memory.MemoryEndOutcome
     AlreadyEnded : MemoryEndOutcome const
@@ -4769,6 +4792,7 @@ sealed class Lyntai.Memory.MemoryWrite
     Headline : String { get; init; }
     KeepStoredGrade : Boolean { get; init; }
     KeepStoredMetadata : Boolean { get; init; }
+    Links : IReadOnlyList<MemoryDeclaredLink> { get; init; }
     Metadata : IReadOnlyDictionary<String,String> { get; init; }
     OperationKey : String { get; init; }
     Recheck : String { get; init; }
@@ -5046,6 +5070,7 @@ sealed class Lyntai.Memory.Traversal.KindWeightedTraversal
     .ctor(IReadOnlyDictionary<String,Double> weights = null, Double otherKinds = 1)
     Request(IReadOnlyCollection<Int64> frontier, Int32 limit) : GraphNeighbourRequest
     Weigh(MemoryTraversalEdge& edge) : Double
+    static Default : KindWeightedTraversal { get; }
 struct Lyntai.Memory.Traversal.MemoryTraversalEdge
     .ctor(Int64 From, Int64 To, String Kind, Double RawWeight, Double DecayedWeight)
     DecayedWeight : Double { get; init; }
@@ -5156,6 +5181,7 @@ static class Lyntai.MemoryEngineBuilderExtensions
     static UseMemoryComposer(LyntaiBuilder builder, String name) : LyntaiBuilder
 static class Lyntai.MemoryLinkingBuilderExtensions
     static AddMemoryLinking<T>(LyntaiBuilder builder) : LyntaiBuilder
+    static AddMemorySequenceLinking(LyntaiBuilder builder, SequenceLinkingOptions options) : LyntaiBuilder
     static AddMemorySimilarityLinking(LyntaiBuilder builder, SimilarityLinkingOptions options) : LyntaiBuilder
     static AddMemorySubjectLinking(LyntaiBuilder builder, SubjectLinkingOptions options) : LyntaiBuilder
 static class Lyntai.MemorySeedBuilderExtensions

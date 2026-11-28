@@ -54,6 +54,14 @@ public sealed record MemoryWrite(
     /// which a whole-entry supersession would not. Stated, reported and refused as <see cref="Disputes"/> is.</summary>
     public IReadOnlyList<MemoryRef>? Amends { get; init; }
 
+    /// <summary>Links this write declares to entries of its own engine and task — "this reminded me of X" — written by the
+    /// engine the moment the entry is stored, from it to each target (and back, where one says <c>Symmetric</c>). A kind is the
+    /// app's own and reads as a verb from the write to the target (<c>reminds-of</c>); one the engine writes itself
+    /// (<see cref="MemoryEdgeKinds.IsReserved"/>), a target of another engine or task, a missing one, or the write itself is
+    /// refused before anything is written. A repeat of the write restamps them rather than adding weight. An engine that
+    /// holds no edges ignores them.</summary>
+    public IReadOnlyList<MemoryDeclaredLink>? Links { get; init; }
+
     /// <summary>An opaque text the HOST understands and the library never reads: what to run to check that this fact still holds. At
     /// most <see cref="MemoryLimits.MaxRecheckChars"/> characters. Null is "no opinion" — a re-remember that names none keeps the stored
     /// one. A store that cannot hold it makes the engine refuse the write (<see cref="IConfirmableMemoryGraphStore"/>).</summary>

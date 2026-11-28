@@ -29,7 +29,11 @@ public class MemoryReceiptTests
     {
         clock ??= new Clock();
         return new(name, store ?? new InMemoryMemoryGraphStore(), options,
-            new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()], Clock = () => clock.Now });
+            new GraphMemorySeams
+            {
+                AgePolicies = [new PerWriteAgePolicy()], Clock = () => clock.Now,
+                Linking = TestLinking.WithoutSequence,   // receipts are about the write's own edges, not its neighbours'
+            });
     }
 
     private static MemoryWrite Fact(string content, string key, string task = "t") => new(task, "s", content) { OperationKey = key };

@@ -70,16 +70,16 @@ public sealed class GraphMemoryEngine(
     private readonly SemaphoreSlim _removals = new(1, 1);
     private readonly IReadOnlyList<IMemorySeedSource> _seedSources = NormalizeSeedSources(seams?.SeedSources);
     private readonly IMemoryTraversalPolicy _traversal =
-        seams?.Traversal ?? new KindWeightedTraversal();
+        seams?.Traversal ?? KindWeightedTraversal.Default;
     private readonly IReadOnlyDictionary<string, MemoryLens> _lenses = NormalizeLenses(seams?.Lenses);
     private readonly IReadOnlyList<IMemoryLinkingPolicy> _linking = NormalizeLinking(seams?.Linking, name);
 
-    /// <summary>The policies a write is linked by: null takes the similarity and subject policies at their defaults, as a
-    /// container-built engine does; an empty set links nothing. Two policies claiming one edge kind are refused.</summary>
+    /// <summary>The policies a write is linked by: null takes the similarity, subject and sequence policies at their defaults,
+    /// as a container-built engine does; an empty set links nothing. Two policies claiming one edge kind are refused.</summary>
     private static IReadOnlyList<IMemoryLinkingPolicy> NormalizeLinking(IEnumerable<IMemoryLinkingPolicy>? linking, string engine)
     {
         List<IMemoryLinkingPolicy> list = linking is null
-            ? [new SimilarityLinkingPolicy(), new SubjectLinkingPolicy()]
+            ? [new SimilarityLinkingPolicy(), new SubjectLinkingPolicy(), new SequenceLinkingPolicy()]
             : [.. linking];
         var owners = new Dictionary<string, IMemoryLinkingPolicy>(StringComparer.Ordinal);
         foreach (var policy in list)
@@ -327,6 +327,7 @@ public sealed class GraphMemoryEngine(
         // Valid time is checked FIRST, before any embed or annotation call: a refused write has cost nothing.
         var predecessors = await ResolvePredecessorsAsync(write, ct).ConfigureAwait(false);
         var relations = await ResolveRelationsAsync(write, ct).ConfigureAwait(false);
+        var declared = await ResolveDeclaredLinksAsync(write, ct).ConfigureAwait(false);
         CheckRecheck(write);
 
         // A repeat of a keyed write answers its receipt BEFORE the embed and the annotation, which are the costly steps
@@ -352,7 +353,7 @@ public sealed class GraphMemoryEngine(
         foreach (var (other, kind) in relations)
             await store.LinkAsync(Name, id, other, kind, 1, false, ct).ConfigureAwait(false);
 
-        var (indexed, recorded) = await AfterStoreAsync(id, write, search, annotated, ct).ConfigureAwait(false);
+        var (indexed, recorded) = await AfterStoreAsync(id, write, search, annotated, declared, ct).ConfigureAwait(false);
         return new MemoryWriteResult(new MemoryRef(Name, id.ToString(CultureInfo.InvariantCulture)),
             MemorySources.Graph
             | (indexed ? MemorySources.Similarity : MemorySources.None)
@@ -699,6 +700,7 @@ public sealed class GraphMemoryEngine(
                 "The successor states no supersession, relation or key of its own: the predecessors and the key belong to the " +
                 $"{nameof(MemorySupersession)}. Nothing was written.", nameof(supersession));
 
+        var declared = await ResolveDeclaredLinksAsync(write, ct).ConfigureAwait(false);
         var expected = new Dictionary<long, long>();
         var ids = new List<long>(supersession.Predecessors.Count);
         foreach (var named in supersession.Predecessors)
@@ -775,7 +777,7 @@ public sealed class GraphMemoryEngine(
                 predecessors) { Receipt = receipt };
 
         var successorId = applied.SuccessorId!.Value;
-        var (indexed, recorded) = await AfterStoreAsync(successorId, write, prepared.Search, prepared.Annotation, ct)
+        var (indexed, recorded) = await AfterStoreAsync(successorId, write, prepared.Search, prepared.Annotation, declared, ct)
             .ConfigureAwait(false);
         return new MemorySupersessionResult(true, Ref(successorId), applied.SuccessorRevision?.ToString(CultureInfo.InvariantCulture), predecessors)
         {
@@ -1208,22 +1210,46 @@ public sealed class GraphMemoryEngine(
     /// indexed, its subjects recorded, then the links every linking policy asks for. Returns whether the vector was indexed
     /// and whether the subjects were recorded.</summary>
     private async Task<(bool Indexed, bool Recorded)> AfterStoreAsync(long id, MemoryWrite write,
-        (float[] Vector, IReadOnlyList<VectorMatch> Near)? search, MemoryAnnotation annotated, CancellationToken ct)
+        (float[] Vector, IReadOnlyList<VectorMatch> Near)? search, MemoryAnnotation annotated,
+        IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
     {
         var indexed = await EnrichAsync(id, write, search, ct).ConfigureAwait(false);
         // recorded BEFORE the policies run, so the first entry under a subject and the second link alike whatever the order
         var (recorded, subjects) = await RecordAnnotatedSubjectsAsync(id, annotated, ct).ConfigureAwait(false);
-        await LinkWriteAsync(id, write, search, subjects, ct).ConfigureAwait(false);
+        await LinkWriteAsync(id, write, search, subjects, declared, ct).ConfigureAwait(false);
         return (indexed, recorded);
+    }
+
+    /// <summary>The links a write declares, each checked against this engine and task before anything is stored, so a refused
+    /// write has cost nothing.</summary>
+    private async Task<IReadOnlyList<(long To, string Kind, bool Symmetric)>> ResolveDeclaredLinksAsync(MemoryWrite write,
+        CancellationToken ct)
+    {
+        if (write.Links is not { Count: > 0 } links) return [];
+        var resolved = new List<(long, string, bool)>(links.Count);
+        foreach (var link in links)
+        {
+            if (link.Kind is null)
+                throw new ArgumentException("A declared link names its kind; use \"\" for an untyped one.", nameof(write));
+            if (MemoryEdgeKinds.IsReserved(link.Kind))
+                throw new ArgumentException(
+                    $"Memory engine '{Name}' writes edges of kind '{link.Kind}' itself, so a write may not declare one. Name a kind " +
+                    "of your own, a verb from the write to its target (such as 'reminds-of'). Nothing was written.", nameof(write));
+            var node = await ReadOwnAsync(link.To, write.TaskKey, ct, "links").ConfigureAwait(false);
+            if (IsThisWrite(node, write))
+                throw new ArgumentException($"Entry '{link.To.Id}' cannot be linked to itself.", nameof(write));
+            resolved.Add((node.Id, link.Kind, link.Symmetric));
+        }
+        return resolved;
     }
 
     /// <summary>Asks every linking policy for its links and writes their union in ONE batch that restamps rather than adds, so a
     /// repeated write leaves its edges' weights as they were. A link to the entry itself, or of a kind its policy does not own,
     /// is dropped; a failing policy costs its own links, a failing batch costs the links, and neither costs the write.</summary>
     private async Task LinkWriteAsync(long id, MemoryWrite write, (float[] Vector, IReadOnlyList<VectorMatch> Near)? search,
-        IReadOnlyList<string> subjects, CancellationToken ct)
+        IReadOnlyList<string> subjects, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
     {
-        if (_linking.Count == 0) return;
+        if (_linking.Count == 0 && declared.Count == 0) return;
         var self = id.ToString(CultureInfo.InvariantCulture);
         // BOTH checks: a backend that echoes back a trimmed or normalized payload slips a self-match past the content test
         IReadOnlyList<VectorMatch> nearest = search is { } found
@@ -1232,7 +1258,10 @@ public sealed class GraphMemoryEngine(
             : [];
         var context = new MemoryLinkingContext(Name, id, write, nearest, subjects, new LinkingReader(store, Name, write));
 
-        var edges = new List<GraphEdgeWrite>();
+        // the write's own statement first, then every policy's: one batch, one position stamping them all
+        var edges = declared
+            .Select(d => new GraphEdgeWrite(id, d.To, d.Kind, 1, d.Symmetric) { Accumulate = false })
+            .ToList();
         foreach (var policy in _linking)
         {
             try
@@ -1246,7 +1275,8 @@ public sealed class GraphMemoryEngine(
                             policy.GetType().Name, link.Kind, Name);
                         continue;
                     }
-                    edges.Add(new GraphEdgeWrite(id, link.To, link.Kind, link.Weight, link.Symmetric)
+                    edges.Add(new GraphEdgeWrite(link.Inbound ? link.To : id, link.Inbound ? id : link.To, link.Kind,
+                        link.Weight, link.Symmetric)
                     {
                         Connects = link.Connects,
                         Accumulate = false,

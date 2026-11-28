@@ -25,6 +25,7 @@ public class MemoryLensTests
             Clock = () => Now,
             Lenses = lenses,
             SeedSources = seeds,
+            Linking = TestLinking.WithoutSequence,   // each test builds the graph it reads; write order adds none
         });
 
     private static async Task<MemoryRef> WriteAsync(GraphMemoryEngine engine, string text) =>

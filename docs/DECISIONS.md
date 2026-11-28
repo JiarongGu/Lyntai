@@ -463,8 +463,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D391](#d391--one-graph-engine-reads-through-a-lens-chosen-per-call-lookup-and-wander-are-built-in-2026-11-28) | 2026-11-28 | one graph engine reads through a lens chosen per call; lookup and wander are built in |
 | [D392](#d392--only-an-expansion-a-caller-chose-teaches-the-engine-2026-11-28) | 2026-11-28 | only an expansion a caller chose teaches the engine |
 | [D393](#d393--the-edges-a-write-makes-are-a-set-of-linking-policies-and-a-repeated-write-restamps-them-2026-11-28) | 2026-11-28 | the edges a write makes are a set of linking policies, and a repeated write restamps them |
+| [D394](#d394--writes-are-linked-in-sequence-by-default-and-the-engines-own-read-does-not-walk-those-edges-2026-11-28) | 2026-11-28 | writes are linked in sequence by default, and the engine's own read does not walk those edges |
 
-**388 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**389 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9242,3 +9243,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** A singular linking policy (every replacement would re-implement the shipped kinds it did not mean to change). Options switches per kind on the engine (a new kind edits the engine). Keeping accumulation on linking edges (a write's count would still buy retention; an explicit `LinkAsync` keeps adding, as an app's act).
 
 **Re-opens** when a policy must see another policy's links before choosing its own.
+
+## D394 — writes are linked in sequence by default, and the engine's own read does not walk those edges (2026-11-28)
+
+**Standing.** As D393; the owner's evidence, from an adopter's own data, is that walks over its app edges landed on time-adjacent material rather than hubs; the shape is the working agent's, which the owner may reverse.
+
+**Decided.** `SequenceLinkingPolicy` joins the default set: a write and the entry written just before it in its scope are linked `precedes`/`follows` (an inbound and an outbound `MemoryLink`), `Connects = false` by default, so neither slows forgetting. The engine's own read walks every kind but `MemoryEdgeKinds.Adjacency` (`KindWeightedTraversal.Default`, the engine's and the container's default traversal); `wander` and any traversal a caller gives walk them. A write may declare its own links (`MemoryWrite.Links`), resolved before anything is stored and written in the same restamping batch; a reserved kind, another task's or engine's entry, or the write itself is refused.
+
+**Why.** Time adjacency is the association a trash-can read most needs and the cheapest to write; but nearly every entry has it, so an ordinary recall walking it filled its hop candidates with neighbours in time — the shipped recall-quality and golden-order tests moved when the default set gained the policy and the own read still walked every kind.
+
+**Rejected.** The sequence policy off by default (the associative read would start empty on every deployment). The own read walking adjacency (the measured drop above). Declared links as a policy (a write's own statement must hold whatever set a deployment chose).
+
+**Re-opens** when a measurement shows an ordinary recall gains from walking adjacency.

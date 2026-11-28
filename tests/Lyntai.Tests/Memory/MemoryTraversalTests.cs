@@ -15,6 +15,7 @@ public class MemoryTraversalTests
         {
             AgePolicies = [new PerWriteAgePolicy()],
             Traversal = traversal,
+            Linking = TestLinking.WithoutSequence,   // the fan below is the only graph a traversal sees
         });
 
     private static async Task<(MemoryRef A, MemoryRef B, MemoryRef C)> FanAsync(GraphMemoryEngine engine)

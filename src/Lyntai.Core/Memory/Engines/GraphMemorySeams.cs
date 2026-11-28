@@ -81,7 +81,8 @@ public sealed record GraphMemorySeams
     public IEnumerable<IMemorySeedSource>? SeedSources { get; init; }
 
     /// <summary>Which edges a traversal walks and how they are weighed; null takes
-    /// <see cref="Lyntai.Memory.Traversal.KindWeightedTraversal"/> with no weights — every kind, by decayed weight.</summary>
+    /// <see cref="Lyntai.Memory.Traversal.KindWeightedTraversal.Default"/> — every kind by decayed weight but the write-order
+    /// ones (<see cref="MemoryEdgeKinds.Adjacency"/>).</summary>
     public Lyntai.Memory.Traversal.IMemoryTraversalPolicy? Traversal { get; init; }
 
     /// <summary>The policies deciding which edges a write makes (PLURAL, D48), composed by union; null takes the similarity and

@@ -39,6 +39,7 @@ public sealed class GraphMemoryUnmatchedRelevanceTests
         var engine = new GraphMemoryEngine("e", store, seams: new GraphMemorySeams
             {
                 Ranking = ranking,
+                Linking = TestLinking.WithoutSequence,   // the walked entry is reached by the one link below, and by nothing else
             });
 
         await engine.RememberAsync(new MemoryWrite(Task, Scope, "alpha migration rollout begins"));

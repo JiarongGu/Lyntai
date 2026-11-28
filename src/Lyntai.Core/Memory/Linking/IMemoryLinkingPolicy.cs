@@ -17,7 +17,7 @@ public interface IMemoryLinkingPolicy
     ValueTask<IReadOnlyList<MemoryLink>> LinksAsync(MemoryLinkingContext context, CancellationToken ct);
 }
 
-/// <summary>One edge a linking policy asks for, from the written entry.</summary>
+/// <summary>One edge a linking policy asks for, from the written entry unless <see cref="Inbound"/>.</summary>
 /// <param name="To">The existing entry's id.</param>
 /// <param name="Kind">One of the policy's <see cref="IMemoryLinkingPolicy.EdgeKinds"/>.</param>
 /// <param name="Symmetric">Whether the edge is also written from <paramref name="To"/> back to the written entry.</param>
@@ -29,6 +29,10 @@ public readonly record struct MemoryLink(long To, string Kind, bool Symmetric = 
     /// <summary>Whether the edge counts toward the entry's connections, and so toward how slowly it is forgotten
     /// (<see cref="GraphEdgeWrite.Connects"/>).</summary>
     public bool Connects { get; init; } = true;
+
+    /// <summary>Whether the edge runs the other way, from <see cref="To"/> into the written entry, so a pair of kinds can read
+    /// as verbs from each end ("A precedes the write", "the write follows A").</summary>
+    public bool Inbound { get; init; }
 }
 
 /// <summary>What a linking policy reads a write from.</summary>
