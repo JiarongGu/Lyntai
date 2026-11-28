@@ -14,9 +14,9 @@ renaming anything: a rename sweep breaks these without failing anything. The sha
 - `Lyntai.Generation` (+ `.Jobs` / `.Tools`): what RUNS a generation. The media backends are the separate
   `Lyntai.Generation` package, namespace `Lyntai.Generation.Providers`.
 - `Lyntai.Memory`: the engines (`.Engines`), semantic memory, the vector store.
-  The graph-memory DOMAINS are EIGHT: `.Interference` / `.Forgetting` / `.Modulation` / `.Salience` /
-  `.Ranking` / `.Annotation` / `.Verification` / `.Traversal`, each an `IMemory*Policy` seam with its implementations
-  and options, placed by OWNERSHIP.
+  The graph-memory DOMAINS are NINE: `.Interference` / `.Forgetting` / `.Modulation` / `.Salience` /
+  `.Ranking` / `.Annotation` / `.Verification` / `.Traversal` / `.Linking`, each an `IMemory*Policy` seam with its
+  implementations and options, placed by OWNERSHIP.
   `.Seeding` (it produces candidates) and `IMemoryRemovalPolicy` (a blend concern, **D72**) are not domains,
   and a root-level `IMemory*Policy` without a recorded reason fails `check-counts`.
 - `Lyntai.Prompts` · `Lyntai.Cortex` (+ `.Scorers`) · `Lyntai.Agents` · `Lyntai.Jobs` · `Lyntai.Guards` ·
@@ -51,6 +51,9 @@ renaming anything: a rename sweep breaks these without failing anything. The sha
   of an app's own should read the same way (`reminds-of`). The kinds Lyntai writes are RESERVED: an app link may not take
   one. "Recalled together" is the edge a recall writes between what it returned (`CoRecallCap`); "co-activation" is that
   mechanism's name in records of its day.
+- A LINKING POLICY is named for the aspect of a write it reads (`SimilarityLinkingPolicy`, `SubjectLinkingPolicy`), is
+  configured by `AddMemory<Aspect>Linking(options)`, and owns the edge kinds it writes (`IMemoryLinkingPolicy.EdgeKinds`).
+  A LENS (`MemoryLens`) is one reading of the shared store, named for what a reader does: `lookup`, `wander`.
 - A VIEW (`IMemoryView`, from `IViewableMemory.ViewOf`) is a read-only reading of one task another host owns: it recalls and expands
   with nothing written back, and its results are references into the owner's engine. It is not a member of a blend (it has no
   `Supported` and no write); a blend holds it in `Views`. STANDING (`MemoryStanding`) is whether an entry holds at the read.

@@ -17,12 +17,13 @@ public class MemoryWriteResultTests
 
     private static GraphMemoryEngine Graph(IModelProvider? provider, IVectorStore? vectors,
         IMemoryGraphStore? store = null, GraphMemoryOptions? options = null,
-        ILogger<GraphMemoryEngine>? logger = null) =>
+        ILogger<GraphMemoryEngine>? logger = null, double? linkFloor = null) =>
         new(GraphName, store ?? new InMemoryMemoryGraphStore(), options, seams: new GraphMemorySeams
             {
                 AgePolicies = [new PerWriteAgePolicy()],
                 Providers = provider is null ? null : [provider],
                 Vectors = vectors,
+                Linking = TestLinking.SimilarAbove(linkFloor),
             }, logger: logger);
 
     /// <summary>Every id indexed in the graph engine's collection. A zero vector is a legal probe and a search
@@ -140,7 +141,7 @@ public class MemoryWriteResultTests
         var vectors = new InMemoryVectorStore();
         var store = new TimingOutGraphStore(nameof(IMemoryGraphStore.LinkManyAsync));
         var engine = Graph(new FakeVectorProvider(), vectors, store,
-            options: new GraphMemoryOptions { MinSimilarity = 0.1 });
+            linkFloor: 0.1);
         await engine.RememberAsync(new MemoryWrite("t", "s", "you can cancel your subscription anytime"));
 
         var result = await engine.RememberAsync(new MemoryWrite("t", "s", "cancel your subscription from settings"));

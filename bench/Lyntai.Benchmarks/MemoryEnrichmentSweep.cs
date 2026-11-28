@@ -62,9 +62,6 @@ internal static class MemoryEnrichmentSweep
     private const string NoveltyOnly = "novelty-only";
     private const string Both = "both";
 
-    /// <summary>Above any cosine, so enrichment links nothing while still embedding and searching.</summary>
-    private const double NoLinking = 1.01;
-
     private sealed record Shape(string Label, CorpusShape Value);
 
     private sealed record Row(int Seed, string Shape, string Class, string Arm, double MissRate, double PollutionRate);
@@ -112,9 +109,10 @@ internal static class MemoryEnrichmentSweep
             var linking = arm is LinkOnly or Both;
             var novelty = arm is NoveltyOnly or Both;
 
-            // MinSimilarity is the ONLY difference between a linking and a non-linking enriched arm: both
-            // embed, both search, both index. That is what makes this attributable to the EDGES.
-            var options = new GraphMemoryOptions { MinSimilarity = linking ? 0.6 : NoLinking };
+            // the linking set is the ONLY difference between a linking and a non-linking enriched arm: both
+            // embed, both search, both index, and both report the same novelty. That is what makes this
+            // attributable to the EDGES.
+            var options = new GraphMemoryOptions();
 
             var counting = new SweepDoubles.CountingSaliencePolicy();
             using var db = new MemoryPolicySweep.SweepDb();
@@ -130,6 +128,7 @@ internal static class MemoryEnrichmentSweep
                     // off without touching the embed at all.
                     SaliencePolicies = novelty ? [counting] : [new NeutralSaliencePolicy()],
                     Ranking = rrf,
+                    Linking = linking ? null : [],
                 });
 
             var replay = await MemoryPolicySweep.ReplayAsync(corpus, engine, QueryLimit);

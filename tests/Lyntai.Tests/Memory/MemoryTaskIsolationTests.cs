@@ -20,12 +20,14 @@ public class MemoryTaskIsolationTests
     private const string Engine = "isolation";
 
     private static GraphMemoryEngine NewEngine(IMemoryGraphStore store,
-        IModelProvider? vectorProvider = null, IVectorStore? vectors = null, GraphMemoryOptions? options = null) =>
+        IModelProvider? vectorProvider = null, IVectorStore? vectors = null, GraphMemoryOptions? options = null,
+        double? linkFloor = null) =>
         new(Engine, store, options, seams: new GraphMemorySeams
             {
                 AgePolicies = [new PerWriteAgePolicy()],
                 Providers = vectorProvider is null ? null : [vectorProvider],
                 Vectors = vectors,
+                Linking = TestLinking.SimilarAbove(linkFloor),
             });
 
     [Fact]
@@ -57,7 +59,7 @@ public class MemoryTaskIsolationTests
         // own task. This exercises the first two together and requires zero degree across the boundary.
         var store = new InMemoryMemoryGraphStore();
         var engine = NewEngine(store, new FakeVectorProvider(), new InMemoryVectorStore(),
-            new GraphMemoryOptions { MinSimilarity = 0.1 });   // link freely — the point is that it still cannot cross
+            linkFloor: 0.1);   // link freely — the point is that it still cannot cross
 
         foreach (var task in new[] { "mine", "theirs" })
         {

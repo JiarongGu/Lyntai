@@ -203,11 +203,10 @@ Two properties of that pipeline are easy to get wrong and are worth stating:
   positive when there is a lot of noise to discriminate against.
   <br>So the question to ask of your own corpus is not "is an embedder worth it" but **"is my important
   material clustered or isolated?"** If the facts that matter most are the ones nothing else resembles, the
-  linking half is working against you, and `MinSimilarity` is the knob — it is the link floor, and a value
-  above `1` keeps novelty and indexing while writing no similarity edge at all.
-  <br>**That recipe also zeroes `SalienceContext.SimilarCount`**, which counts against the same floor: a
-  registered `IMemorySaliencePolicy` then reads `0` on every write and cannot tell that from a store nothing
-  resembles. Novelty is unaffected — it reads the probe's top score, not this floor.
+  linking half is working against you, and the similarity linking policy is the knob: raise its floor
+  (`AddMemorySimilarityLinking(new SimilarityLinkingOptions { MinSimilarity = … })`), or leave it out
+  (`UseGraph(linking: sp => sp.GetServices<IMemoryLinkingPolicy>().Where(p => p is not SimilarityLinkingPolicy))`),
+  which keeps novelty, indexing and `SalienceContext.SimilarCount` while writing no similarity edge at all (**D393**).
 - **A SUBJECT is readable, not just writable.** `AddMemoryAnnotation` records what each fact is *about*;
   a recall matches its query against the handles in use and seeds the entries recorded under whichever ones
   it names, so a query for `配偶` reaches the fact whose text says `太太`. **On by default**

@@ -320,7 +320,7 @@ internal static class MemoryDensitySweep
     private static void PrintNotSwept()
     {
         Console.WriteLine("What this does NOT settle");
-        Console.WriteLine("  - SimilarityK = 5 and MinSimilarity = 0.6 bound and define the count and are both");
+        Console.WriteLine("  - SimilarityK = 5 and SimilarCountFloor = 0.6 bound and define the count and are both");
         Console.WriteLine("    unmeasured (\"a starting point, not a tuned value\" — GraphMemoryOptions' own doc),");
         Console.WriteLine("    so a ceiling effect and a floor effect are both possible.");
         Console.WriteLine("  - Fixtures are authored, which caps what an absolute number is worth.");

@@ -14,19 +14,20 @@ namespace Lyntai.Tests.Memory;
 public class GraphSimilarityTests
 {
     private static GraphMemoryEngine Engine(IModelProvider? provider, IVectorStore? vectors,
-        GraphMemoryOptions? options = null) =>
+        GraphMemoryOptions? options = null, double? linkFloor = null) =>
         new("project/graph", new InMemoryMemoryGraphStore(), options, seams: new GraphMemorySeams
             {
                 AgePolicies = [new PerWriteAgePolicy()],
                 Providers = provider is null ? null : [provider],
                 Vectors = vectors,
+                Linking = TestLinking.SimilarAbove(linkFloor),
             });
 
     [Fact]
     public async Task A_new_entry_is_linked_to_a_similar_existing_one()
     {
         var engine = Engine(new FakeVectorProvider(), new InMemoryVectorStore(),
-            new GraphMemoryOptions { MinSimilarity = 0.1 });
+            linkFloor: 0.1);
 
         await engine.RememberAsync(new MemoryWrite("t", "s", "you can cancel your subscription anytime"));
         await engine.RememberAsync(new MemoryWrite("t", "s", "cancel your subscription from settings"));
@@ -140,7 +141,7 @@ public class GraphSimilarityTests
         // without a floor a new entry links to its k nearest however unrelated, which in a young graph
         // means linking to nearly everything
         var engine = Engine(new FakeVectorProvider(), new InMemoryVectorStore(),
-            new GraphMemoryOptions { MinSimilarity = 0.99 });
+            linkFloor: 0.99);
 
         await engine.RememberAsync(new MemoryWrite("t", "s", "the deploy pipeline needs approval"));
         await engine.RememberAsync(new MemoryWrite("t", "s", "kittens are small"));

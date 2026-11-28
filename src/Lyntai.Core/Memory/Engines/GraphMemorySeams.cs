@@ -84,6 +84,11 @@ public sealed record GraphMemorySeams
     /// <see cref="Lyntai.Memory.Traversal.KindWeightedTraversal"/> with no weights — every kind, by decayed weight.</summary>
     public Lyntai.Memory.Traversal.IMemoryTraversalPolicy? Traversal { get; init; }
 
+    /// <summary>The policies deciding which edges a write makes (PLURAL, D48), composed by union; null takes the similarity and
+    /// subject policies at their defaults, as a container-built engine does, and an empty set links nothing. Two policies
+    /// claiming one edge kind throw.</summary>
+    public IEnumerable<Lyntai.Memory.Linking.IMemoryLinkingPolicy>? Linking { get; init; }
+
     /// <summary>Lenses a call may read through by name, beside the built-in <see cref="MemoryLenses"/>; one of a built-in's
     /// name replaces it. Compared ordinally.</summary>
     public IReadOnlyDictionary<string, MemoryLens>? Lenses { get; init; }

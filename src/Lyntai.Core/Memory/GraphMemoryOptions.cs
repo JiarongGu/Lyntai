@@ -106,12 +106,6 @@ public sealed record GraphMemoryOptions
     /// <exception cref="ArgumentOutOfRangeException">Set below zero.</exception>
     public int AnnotationContext { get; init => field = MemoryOption.Require(value, 0, nameof(GraphMemoryOptions), ZeroIsOff); } = 8;
 
-    /// <summary>How many existing entries each annotated SUBJECT links the new one to. Bounds the write:
-    /// subjects × this many edges, so a fact about three entities cannot quietly become a hub. Reasoned, not
-    /// measured — the constant is a starting point. Zero records subjects and links nothing.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">Set below zero.</exception>
-    public int AnnotationLinkK { get; init => field = MemoryOption.Require(value, 0, nameof(GraphMemoryOptions), ZeroIsOff); } = 3;
-
     /// <summary>How many already-used subjects an annotator is shown as REUSE candidates, most-used first.
     /// Zero shows none, which measurably degrades consistency: real models answered three facts about one
     /// person with three different-but-defensible handles, and nothing linked. Costs one grouped read per
@@ -192,21 +186,20 @@ public sealed record GraphMemoryOptions
     /// <exception cref="ArgumentOutOfRangeException">Set below zero.</exception>
     public int SimilarityK { get; init => field = MemoryOption.Require(value, 0, nameof(GraphMemoryOptions), ZeroIsOff); } = 5;
 
-    /// <summary>Cosine similarity below which enrichment does not link. Without a floor a new entry links
-    /// to its <see cref="SimilarityK"/> nearest neighbours however unrelated they are, which in a small or
-    /// young graph means linking to nearly everything. <b>A starting point, not a tuned value</b> — chosen
-    /// against a synthetic corpus, never against production usage.
-    /// <para><b>It has a SECOND job: it is also the floor
-    /// <see cref="Lyntai.Memory.Salience.SalienceContext.SimilarCount"/> counts against</b>, so the two move
-    /// together and cannot be tuned apart. Raising it beyond what any pair of entries reaches — a value above
-    /// <c>1</c> disables linking outright — therefore reports <c>0</c> to every registered
-    /// <c>IMemorySaliencePolicy</c> as well. That is exactly the documented way to isolate
-    /// <c>memory-enrichment</c>'s linking half from its novelty half (<c>docs/memory.md</c> §4), and it stays
-    /// correct for <c>SalienceContext.Novelty</c>, which reads the probe's top score rather than this floor.
-    /// A policy reading the COUNT, though, sees "the store resembles nothing" rather than "this signal is
-    /// off" — the two are indistinguishable through that member, so turn the recipe off before trusting
-    /// it.</para></summary>
+    /// <summary>The cosine below which <see cref="Engines.GraphMemoryEngine.FindUpdatesAsync"/> does not offer an entry as one a write
+    /// may update. It no longer sets where a write links: that floor is the similarity linking policy's own
+    /// (<see cref="Lyntai.Memory.Linking.SimilarityLinkingOptions.MinSimilarity"/>). A starting point, not a tuned value.</summary>
     public double MinSimilarity
+    {
+        get;
+        init => field = MemoryOption.Require(value, MemoryOptionRange.Finite, nameof(GraphMemoryOptions), Disables);
+    } = 0.6;
+
+    /// <summary>The cosine a neighbour must reach to count in <see cref="Lyntai.Memory.Salience.SalienceContext.SimilarCount"/>,
+    /// how many of the write's probed neighbours resemble it. Its own floor, so tuning where a write links never moves what a
+    /// salience policy is told; above 1 counts nothing, which a policy reading the count cannot tell from a store that resembles
+    /// nothing. A starting point, not a tuned value.</summary>
+    public double SimilarCountFloor
     {
         get;
         init => field = MemoryOption.Require(value, MemoryOptionRange.Finite, nameof(GraphMemoryOptions), Disables);

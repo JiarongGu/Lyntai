@@ -101,6 +101,14 @@ export default {
         + 'of their day; maintained docs say CoRecallCap',
     },
     {
+      // D393: subject linking is a policy with its own options, so the engine's option for it is retired.
+      names: ['AnnotationLinkK'],
+      use: '`SubjectLinkingOptions.Links`, through `AddMemorySubjectLinking(new SubjectLinkingOptions { Links = … })`',
+      why: 'how many entries a subject links to belongs to the subject linking policy, which a caller may replace',
+      proseExempt: 'the decisions, measurements, archive and released changelog sections record the option under its name '
+        + 'of their day; maintained docs say SubjectLinkingOptions.Links',
+    },
+    {
       // D390: an expansion is one request record, so the task bound is a field every expandable engine is handed.
       names: ['ITaskExpandableMemory', 'ExpandInTaskAsync'],
       use: '`IExpandableMemory.ExpandAsync(new MemoryExpansion(reference) { TaskKey = … })`',

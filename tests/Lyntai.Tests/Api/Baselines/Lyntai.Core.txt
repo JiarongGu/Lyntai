@@ -3316,6 +3316,7 @@ sealed class Lyntai.Memory.Engines.GraphMemorySeams
     Equals(Object obj) : Boolean
     GetHashCode() : Int32
     Lenses : IReadOnlyDictionary<String,MemoryLens> { get; init; }
+    Linking : IEnumerable<IMemoryLinkingPolicy> { get; init; }
     NamedRankingPolicies : IReadOnlyDictionary<String,IMemoryRankingPolicy> { get; init; }
     Providers : IEnumerable<IModelProvider> { get; init; }
     Ranking : IMemoryRankingPolicy { get; init; }
@@ -3483,7 +3484,6 @@ sealed class Lyntai.Memory.GraphMemoryOptions
     .ctor()
     AnnotationContext : Int32 { get; init; }
     AnnotationKnownSubjects : Int32 { get; init; }
-    AnnotationLinkK : Int32 { get; init; }
     AuthoritativeReserve : Nullable<Int32> { get; init; }
     CandidateMultiplier : Int32 { get; init; }
     CoRecallCap : Int32 { get; init; }
@@ -3507,6 +3507,7 @@ sealed class Lyntai.Memory.GraphMemoryOptions
     ReinforceOn : MemoryReinforcementActs { get; init; }
     Reinforcement : MemoryReinforcementEffects { get; init; }
     ReviewLogCap : Int32 { get; init; }
+    SimilarCountFloor : Double { get; init; }
     SimilarityK : Int32 { get; init; }
     SkipAnnotationWithoutVector : Boolean { get; init; }
     ToString() : String
@@ -3955,6 +3956,62 @@ sealed class Lyntai.Memory.Interference.SummedAgeCompositionPolicy
     .ctor()
     Advance(IReadOnlyList<MemoryTick> ticks) : MemoryTick
     Age(IReadOnlyList<Double> ages) : Double
+interface Lyntai.Memory.Linking.IMemoryLinkingPolicy
+    EdgeKinds : IReadOnlyCollection<String> { get; }
+    LinksAsync(MemoryLinkingContext context, CancellationToken ct) : ValueTask<IReadOnlyList<MemoryLink>>
+interface Lyntai.Memory.Linking.IMemoryLinkingReader
+    BySubjectAsync(String subject, Int32 limit, CancellationToken ct) : Task<IReadOnlyList<Int64>>
+    PrecedingAsync(GraphPrecedingRequest request, CancellationToken ct) : Task<GraphNode>
+struct Lyntai.Memory.Linking.MemoryLink
+    .ctor(Int64 To, String Kind, Boolean Symmetric = false)
+    Connects : Boolean { get; init; }
+    Deconstruct(Int64& To, String& Kind, Boolean& Symmetric) : Void
+    Equals(MemoryLink other) : Boolean
+    Equals(Object obj) : Boolean
+    GetHashCode() : Int32
+    Kind : String { get; init; }
+    Symmetric : Boolean { get; init; }
+    To : Int64 { get; init; }
+    ToString() : String
+    Weight : Double { get; init; }
+sealed class Lyntai.Memory.Linking.MemoryLinkingContext
+    .ctor(String Engine, Int64 Id, MemoryWrite Write, IReadOnlyList<VectorMatch> Nearest, IReadOnlyList<String> Subjects, IMemoryLinkingReader Reader)
+    Deconstruct(String& Engine, Int64& Id, MemoryWrite& Write, IReadOnlyList`1& Nearest, IReadOnlyList`1& Subjects, IMemoryLinkingReader& Reader) : Void
+    Engine : String { get; init; }
+    Equals(MemoryLinkingContext other) : Boolean
+    Equals(Object obj) : Boolean
+    GetHashCode() : Int32
+    Id : Int64 { get; init; }
+    Nearest : IReadOnlyList<VectorMatch> { get; init; }
+    Reader : IMemoryLinkingReader { get; init; }
+    Subjects : IReadOnlyList<String> { get; init; }
+    ToString() : String
+    Write : MemoryWrite { get; init; }
+sealed class Lyntai.Memory.Linking.SimilarityLinkingOptions
+    .ctor()
+    Connects : Boolean { get; init; }
+    Equals(Object obj) : Boolean
+    Equals(SimilarityLinkingOptions other) : Boolean
+    GetHashCode() : Int32
+    MaxLinks : Nullable<Int32> { get; init; }
+    MinSimilarity : Double { get; init; }
+    ToString() : String
+sealed class Lyntai.Memory.Linking.SimilarityLinkingPolicy
+    .ctor(SimilarityLinkingOptions options = null)
+    EdgeKinds : IReadOnlyCollection<String> { get; }
+    LinksAsync(MemoryLinkingContext context, CancellationToken ct) : ValueTask<IReadOnlyList<MemoryLink>>
+sealed class Lyntai.Memory.Linking.SubjectLinkingOptions
+    .ctor()
+    Connects : Boolean { get; init; }
+    Equals(Object obj) : Boolean
+    Equals(SubjectLinkingOptions other) : Boolean
+    GetHashCode() : Int32
+    Links : Int32 { get; init; }
+    ToString() : String
+sealed class Lyntai.Memory.Linking.SubjectLinkingPolicy
+    .ctor(SubjectLinkingOptions options = null)
+    EdgeKinds : IReadOnlyCollection<String> { get; }
+    LinksAsync(MemoryLinkingContext context, CancellationToken ct) : ValueTask<IReadOnlyList<MemoryLink>>
 enum Lyntai.Memory.MemoryCandidateOutcome
     CutByBudget : MemoryCandidateOutcome const
     CutByLimit : MemoryCandidateOutcome const
@@ -4154,8 +4211,8 @@ sealed class Lyntai.Memory.MemoryEngineBuilder
     StrictWiring() : MemoryEngineBuilder
     UseCurated(String kind = "memory", String label = null) : MemoryEngineBuilder
     UseCurated(String kind, Func<CuratedMemory,MemoryGrade> grade, String label = null) : MemoryEngineBuilder
-    UseGraph(Func<IServiceProvider,IEnumerable<IMemorySeedSource>> seedSources, GraphMemoryOptions options = null, String label = "graph", IMemoryRankingPolicy ranking = null, IReadOnlyDictionary<String,IMemoryRankingPolicy> namedRankingPolicies = null, IMemoryRetrievabilityPolicy retrievability = null, IMemoryAnnotationPolicy annotation = null, IMemoryVerificationPolicy verification = null, IReadOnlyDictionary<String,MemoryLens> lenses = null) : MemoryEngineBuilder
-    UseGraph(GraphMemoryOptions options = null, String label = "graph", IMemoryRankingPolicy ranking = null, IReadOnlyDictionary<String,IMemoryRankingPolicy> namedRankingPolicies = null, IMemoryRetrievabilityPolicy retrievability = null, IMemoryAnnotationPolicy annotation = null, IMemoryVerificationPolicy verification = null, IEnumerable<IMemorySeedSource> seedSources = null, IReadOnlyDictionary<String,MemoryLens> lenses = null) : MemoryEngineBuilder
+    UseGraph(Func<IServiceProvider,IEnumerable<IMemorySeedSource>> seedSources, GraphMemoryOptions options = null, String label = "graph", IMemoryRankingPolicy ranking = null, IReadOnlyDictionary<String,IMemoryRankingPolicy> namedRankingPolicies = null, IMemoryRetrievabilityPolicy retrievability = null, IMemoryAnnotationPolicy annotation = null, IMemoryVerificationPolicy verification = null, IReadOnlyDictionary<String,MemoryLens> lenses = null, Func<IServiceProvider,IEnumerable<IMemoryLinkingPolicy>> linking = null) : MemoryEngineBuilder
+    UseGraph(GraphMemoryOptions options = null, String label = "graph", IMemoryRankingPolicy ranking = null, IReadOnlyDictionary<String,IMemoryRankingPolicy> namedRankingPolicies = null, IMemoryRetrievabilityPolicy retrievability = null, IMemoryAnnotationPolicy annotation = null, IMemoryVerificationPolicy verification = null, IEnumerable<IMemorySeedSource> seedSources = null, IReadOnlyDictionary<String,MemoryLens> lenses = null, Func<IServiceProvider,IEnumerable<IMemoryLinkingPolicy>> linking = null) : MemoryEngineBuilder
     UseLexical(String label = "lexical") : MemoryEngineBuilder
     UseSemantic(String label = "semantic") : MemoryEngineBuilder
     UseView(Func<IServiceProvider,IMemoryView> view) : MemoryEngineBuilder
@@ -5097,6 +5154,10 @@ static class Lyntai.MemoryEngineBuilderExtensions
     static AddMemoryTools(LyntaiBuilder builder, String name, String taskKey, String scope = null, String prefix = null) : LyntaiBuilder
     static AddMemoryWriteTools(LyntaiBuilder builder, String name, String taskKey, String scope, String prefix = null, MemoryWriteToolOptions options = null) : LyntaiBuilder
     static UseMemoryComposer(LyntaiBuilder builder, String name) : LyntaiBuilder
+static class Lyntai.MemoryLinkingBuilderExtensions
+    static AddMemoryLinking<T>(LyntaiBuilder builder) : LyntaiBuilder
+    static AddMemorySimilarityLinking(LyntaiBuilder builder, SimilarityLinkingOptions options) : LyntaiBuilder
+    static AddMemorySubjectLinking(LyntaiBuilder builder, SubjectLinkingOptions options) : LyntaiBuilder
 static class Lyntai.MemorySeedBuilderExtensions
     static AddMemoryIdentifierSeeds(LyntaiBuilder builder, IdentifierSeedOptions options = null) : LyntaiBuilder
     static AddMemorySemanticSeeds(LyntaiBuilder builder, SemanticSeedOptions options = null) : LyntaiBuilder

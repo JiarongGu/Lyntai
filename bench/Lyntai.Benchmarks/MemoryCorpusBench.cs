@@ -180,7 +180,7 @@ internal static class MemoryCorpusBench
         yield return new Arm("semantic-sqlite", true, e => new SemanticMemoryEngine(Task,
             new SemanticMemory([e.VectorProvider], new SqliteVectorStore(e.Db.Factory)), Limit));
         yield return new Arm("graph-ro+seed20", true, e => Seeded(e, ReadOnly, 20));
-        yield return new Arm("graph-ro+seed20-nolink", true, e => Seeded(e, ReadOnly with { MinSimilarity = 1.01 }, 20));
+        yield return new Arm("graph-ro+seed20-nolink", true, e => Seeded(e, ReadOnly, 20, link: false));
         yield return new Arm("graph+seed20", true, e => Seeded(e, new GraphMemoryOptions(), 20));
         yield return new Arm("graph-ro+seed20+relevance", true, e => Seeded(e, ReadOnly, 20,
             new ReciprocalRankFusionPolicy(new ReciprocalRankFusionOptions { RetrievabilityWeight = 0, HopWeight = 0 })));
@@ -193,7 +193,8 @@ internal static class MemoryCorpusBench
         LogReviews = false,
     };
 
-    private static GraphMemoryEngine Seeded(ArmEnv e, GraphMemoryOptions options, int k, IMemoryRankingPolicy? ranking = null)
+    private static GraphMemoryEngine Seeded(ArmEnv e, GraphMemoryOptions options, int k, IMemoryRankingPolicy? ranking = null,
+        bool link = true)
     {
         var vectors = new InMemoryVectorStore();
         return new GraphMemoryEngine(Task, new SqliteMemoryGraphStore(e.Db.Factory), options: options, seams: new GraphMemorySeams
@@ -201,6 +202,7 @@ internal static class MemoryCorpusBench
             Providers = [e.VectorProvider],
             Vectors = vectors,
             Ranking = ranking,
+            Linking = link ? null : [],
             SeedSources = [new LexicalSeedSource(), new SubjectSeedSource(),
                 new SemanticSeedSource([e.VectorProvider], vectors, new SemanticSeedOptions { K = k })],
         });

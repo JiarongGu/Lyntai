@@ -3,6 +3,7 @@ using Lyntai.Inference;
 using Lyntai.Memory.Annotation;
 using Lyntai.Memory.Forgetting;
 using Lyntai.Memory.Interference;
+using Lyntai.Memory.Linking;
 using Lyntai.Memory.Modulation;
 using Lyntai.Memory.Ranking;
 using Lyntai.Memory.Salience;
@@ -71,6 +72,29 @@ public sealed class GraphMemoryEngine(
     private readonly IMemoryTraversalPolicy _traversal =
         seams?.Traversal ?? new KindWeightedTraversal();
     private readonly IReadOnlyDictionary<string, MemoryLens> _lenses = NormalizeLenses(seams?.Lenses);
+    private readonly IReadOnlyList<IMemoryLinkingPolicy> _linking = NormalizeLinking(seams?.Linking, name);
+
+    /// <summary>The policies a write is linked by: null takes the similarity and subject policies at their defaults, as a
+    /// container-built engine does; an empty set links nothing. Two policies claiming one edge kind are refused.</summary>
+    private static IReadOnlyList<IMemoryLinkingPolicy> NormalizeLinking(IEnumerable<IMemoryLinkingPolicy>? linking, string engine)
+    {
+        List<IMemoryLinkingPolicy> list = linking is null
+            ? [new SimilarityLinkingPolicy(), new SubjectLinkingPolicy()]
+            : [.. linking];
+        var owners = new Dictionary<string, IMemoryLinkingPolicy>(StringComparer.Ordinal);
+        foreach (var policy in list)
+        {
+            if (policy is null)
+                throw new ArgumentException($"Memory engine '{engine}' was given a null linking policy.", nameof(GraphMemorySeams.Linking));
+            foreach (var kind in policy.EdgeKinds)
+                if (!owners.TryAdd(kind, policy))
+                    throw new ArgumentException(
+                        $"Memory engine '{engine}' has two linking policies writing edges of kind '{kind}': " +
+                        $"{owners[kind].GetType().Name} and {policy.GetType().Name}. Each kind has one writer, so a " +
+                        "replaced policy is the only one writing it; choose one of the two.", nameof(GraphMemorySeams.Linking));
+        }
+        return list;
+    }
     private readonly IMemoryAnnotationPolicy? _annotation = seams?.Annotation;
     private readonly IMemoryVerificationPolicy? _verification = seams?.Verification;
 
@@ -328,8 +352,7 @@ public sealed class GraphMemoryEngine(
         foreach (var (other, kind) in relations)
             await store.LinkAsync(Name, id, other, kind, 1, false, ct).ConfigureAwait(false);
 
-        var indexed = await EnrichAsync(id, write, search, ct).ConfigureAwait(false);
-        var recorded = await LinkBySubjectAsync(id, write, annotated, ct).ConfigureAwait(false);
+        var (indexed, recorded) = await AfterStoreAsync(id, write, search, annotated, ct).ConfigureAwait(false);
         return new MemoryWriteResult(new MemoryRef(Name, id.ToString(CultureInfo.InvariantCulture)),
             MemorySources.Graph
             | (indexed ? MemorySources.Similarity : MemorySources.None)
@@ -379,7 +402,7 @@ public sealed class GraphMemoryEngine(
 
         var tick = _age.Advance(write, Name);
 
-        var (signals, salienceProvenance) = CollectSignals(write, Probe(write, search, _options.MinSimilarity));
+        var (signals, salienceProvenance) = CollectSignals(write, Probe(write, search, _options.SimilarCountFloor));
 
         var node = new GraphNodeWrite(Name, write.TaskKey, write.Scope, headline, write.Content, grade,
             StoredStability(tick.Encoding), Ordinary(tick.Position),
@@ -752,8 +775,8 @@ public sealed class GraphMemoryEngine(
                 predecessors) { Receipt = receipt };
 
         var successorId = applied.SuccessorId!.Value;
-        var indexed = await EnrichAsync(successorId, write, prepared.Search, ct).ConfigureAwait(false);
-        var recorded = await LinkBySubjectAsync(successorId, write, prepared.Annotation, ct).ConfigureAwait(false);
+        var (indexed, recorded) = await AfterStoreAsync(successorId, write, prepared.Search, prepared.Annotation, ct)
+            .ConfigureAwait(false);
         return new MemorySupersessionResult(true, Ref(successorId), applied.SuccessorRevision?.ToString(CultureInfo.InvariantCulture), predecessors)
         {
             Receipt = receipt,
@@ -1161,39 +1184,103 @@ public sealed class GraphMemoryEngine(
     /// self-links are skipped — a node propping up its own Degree and Strength would prop up its own
     /// retrievability forever.</para>
     /// </summary>
-    private async Task<bool> LinkBySubjectAsync(long id, MemoryWrite write, MemoryAnnotation annotated,
-        CancellationToken ct)
+    private async Task<(bool Recorded, IReadOnlyList<string> Subjects)> RecordAnnotatedSubjectsAsync(long id,
+        MemoryAnnotation annotated, CancellationToken ct)
     {
-        // canonical first: the store records "Alice" and " alice " as one handle, so looking both up would link
-        // the same pair twice — and duplicate links ADD weight
+        // canonical first: the store records "Alice" and " alice " as one handle, so a policy looking both up would find the
+        // same entries twice
         var subjects = MemorySubject.Canonicalize(annotated.Subjects);
-        if (subjects.Count == 0) return true;
+        if (subjects.Count == 0) return (true, []);
         try
         {
             await store.RecordSubjectsAsync(Name, id, subjects, ct).ConfigureAwait(false);
-            if (_options.AnnotationLinkK <= 0) return true;
-
-            // one batch for the write: the edges come from one event, so one position stamps them all
-            var edges = new List<GraphEdgeWrite>();
-            foreach (var subject in subjects)
-            {
-                // +1 because this node is now recorded under the subject too and is filtered out below —
-                // without it a K of 1 would find only itself and link nothing
-                var found = await store.NodesBySubjectAsync(Name, write.TaskKey, write.Scope, subject,
-                    _options.AnnotationLinkK + 1, ct).ConfigureAwait(false);
-
-                foreach (var other in found)
-                    if (other != id) edges.Add(new GraphEdgeWrite(id, other, MemoryEdgeKinds.SharesSubject, 1, Symmetric: true));
-            }
-            if (edges.Count > 0) await store.LinkManyAsync(Name, edges, ct).ConfigureAwait(false);
-            return true;
+            return (true, [.. subjects]);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "subject linking failed for {Engine}; the entry is stored unlinked", Name);
-            return false;
+            _logger.LogWarning(ex, "subject recording failed for {Engine}; the entry is stored without its subjects", Name);
+            return (false, []);
         }
+    }
+
+    /// <summary>Everything a stored write is owed after the store call, for a remember and a supersession alike: its vector
+    /// indexed, its subjects recorded, then the links every linking policy asks for. Returns whether the vector was indexed
+    /// and whether the subjects were recorded.</summary>
+    private async Task<(bool Indexed, bool Recorded)> AfterStoreAsync(long id, MemoryWrite write,
+        (float[] Vector, IReadOnlyList<VectorMatch> Near)? search, MemoryAnnotation annotated, CancellationToken ct)
+    {
+        var indexed = await EnrichAsync(id, write, search, ct).ConfigureAwait(false);
+        // recorded BEFORE the policies run, so the first entry under a subject and the second link alike whatever the order
+        var (recorded, subjects) = await RecordAnnotatedSubjectsAsync(id, annotated, ct).ConfigureAwait(false);
+        await LinkWriteAsync(id, write, search, subjects, ct).ConfigureAwait(false);
+        return (indexed, recorded);
+    }
+
+    /// <summary>Asks every linking policy for its links and writes their union in ONE batch that restamps rather than adds, so a
+    /// repeated write leaves its edges' weights as they were. A link to the entry itself, or of a kind its policy does not own,
+    /// is dropped; a failing policy costs its own links, a failing batch costs the links, and neither costs the write.</summary>
+    private async Task LinkWriteAsync(long id, MemoryWrite write, (float[] Vector, IReadOnlyList<VectorMatch> Near)? search,
+        IReadOnlyList<string> subjects, CancellationToken ct)
+    {
+        if (_linking.Count == 0) return;
+        var self = id.ToString(CultureInfo.InvariantCulture);
+        // BOTH checks: a backend that echoes back a trimmed or normalized payload slips a self-match past the content test
+        IReadOnlyList<VectorMatch> nearest = search is { } found
+            ? [.. found.Near.Where(m => !string.Equals(m.Payload, write.Content, StringComparison.Ordinal)
+                && !string.Equals(m.Id, self, StringComparison.Ordinal))]
+            : [];
+        var context = new MemoryLinkingContext(Name, id, write, nearest, subjects, new LinkingReader(store, Name, write));
+
+        var edges = new List<GraphEdgeWrite>();
+        foreach (var policy in _linking)
+        {
+            try
+            {
+                foreach (var link in await policy.LinksAsync(context, ct).ConfigureAwait(false))
+                {
+                    if (link.To == id) continue;   // an entry linked to itself props up its own retrievability forever
+                    if (!policy.EdgeKinds.Contains(link.Kind))
+                    {
+                        _logger.LogWarning("linking policy {Policy} asked for an edge of kind '{Kind}' it does not own on {Engine}; dropped",
+                            policy.GetType().Name, link.Kind, Name);
+                        continue;
+                    }
+                    edges.Add(new GraphEdgeWrite(id, link.To, link.Kind, link.Weight, link.Symmetric)
+                    {
+                        Connects = link.Connects,
+                        Accumulate = false,
+                    });
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "linking policy {Policy} failed for {Engine}; the entry is stored without its links",
+                    policy.GetType().Name, Name);
+            }
+        }
+        if (edges.Count == 0) return;
+
+        try
+        {
+            await store.LinkManyAsync(Name, edges, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "linking failed for {Engine}; the entry is stored with fewer links", Name);
+        }
+    }
+
+    /// <summary>The store reads a linking policy may make, bounded to the write's engine and task.</summary>
+    private sealed class LinkingReader(IMemoryGraphStore store, string engine, MemoryWrite write) : IMemoryLinkingReader
+    {
+        public Task<GraphNode?> PrecedingAsync(GraphPrecedingRequest request, CancellationToken ct) =>
+            store.PrecedingAsync(engine, write.TaskKey, request, ct);
+
+        public Task<IReadOnlyList<long>> BySubjectAsync(string subject, int limit, CancellationToken ct) =>
+            store.NodesBySubjectAsync(engine, write.TaskKey, write.Scope, subject, limit, ct);
     }
 
     /// <summary>What this write can be judged against, from the write's one similarity search —
@@ -1269,52 +1356,15 @@ public sealed class GraphMemoryEngine(
         }
     }
 
-    /// <summary>Index a newly stored entry's own vector, then link it to its nearest existing neighbours, from
-    /// the similarity search <see cref="RememberAsync"/> already ran to judge it — no second embed or
-    /// search. Returns whether the vector was indexed.
-    /// <para>BEST-EFFORT, deliberately: enrichment sits on top of a model-free floor, so a failing vector backend
-    /// or vector store must not fail the write. The entry is already stored by the time this runs — it
-    /// simply has fewer connections than it might have had (none when the shared search failed), and no
-    /// vector only when the embed or the upsert itself failed, or a removal took the entry first. The index and
-    /// the links are separate blocks, so a failed link costs links and never the vector.</para></summary>
+    /// <summary>Index a newly stored entry's own vector, from the similarity search the write already ran — no second embed.
+    /// Returns whether the vector was indexed.
+    /// <para>BEST-EFFORT, deliberately: enrichment sits on top of a model-free floor, so a failing vector backend or vector
+    /// store must not fail the write. No vector only when the shared search, the embed or the upsert failed, or a removal
+    /// took the entry first. Linking is the policies' (<see cref="LinkWriteAsync"/>), so a failed link never costs the vector
+    /// (D175).</para></summary>
     private async Task<bool> EnrichAsync(long id, MemoryWrite write,
-        (float[] Vector, IReadOnlyList<VectorMatch> Near)? search, CancellationToken ct)
-    {
-        if (search is null) return false;
-        var (vector, near) = search.Value;
-        // the index first, in its own block: a failed link must cost links, never the vector (D175)
-        var indexed = await IndexUnlessRemovedAsync(id, write, vector, ct).ConfigureAwait(false);
-
-        try
-        {
-            var edges = new List<GraphEdgeWrite>(near.Count);
-            foreach (var match in near)
-            {
-                // this write's own PRIOR vector, from an earlier remember of identical content — never a
-                // neighbour of itself (the search asked for one extra slot for it)
-                if (string.Equals(match.Payload, write.Content, StringComparison.Ordinal)) continue;
-                if (match.Score < _options.MinSimilarity) continue;
-                if (!long.TryParse(match.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var other))
-                    continue;
-                // BOTH checks, not either: the content test above is sound for the in-process vector store,
-                // but IVectorStore is a BYO seam and a backend that truncates, trims or normalizes the payload
-                // it echoes back would slip a self-match past it. A self-edge inflates this node's own Degree
-                // and Strength, and both feed retrievability — so the entry would prop itself up forever.
-                // The store rejects one too; catching it here also skips a pointless round trip.
-                if (other == id) continue;
-                edges.Add(new GraphEdgeWrite(id, other, MemoryEdgeKinds.Resembles, 1, Symmetric: true));
-            }
-            if (edges.Count > 0) await store.LinkManyAsync(Name, edges, ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex,
-                "similarity linking failed for {Engine}; the entry is stored with fewer links", Name);
-        }
-
-        return indexed;
-    }
+        (float[] Vector, IReadOnlyList<VectorMatch> Near)? search, CancellationToken ct) =>
+        search is { } found && await IndexUnlessRemovedAsync(id, write, found.Vector, ct).ConfigureAwait(false);
 
     /// <summary>Index the node's vector under the removal lock, and only while the node still exists: a forget
     /// that landed since the upsert has already cleared the index, so indexing after it would leave the forgotten

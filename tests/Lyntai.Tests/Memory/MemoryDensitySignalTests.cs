@@ -20,7 +20,7 @@ public class MemoryDensitySignalTests
         IReadOnlyDictionary<string, float[]> map)
     {
         var salience = new CapturingSalience();
-        var engine = new GraphMemoryEngine("e", new InMemoryMemoryGraphStore(), options: new GraphMemoryOptions { SimilarityK = 8, MinSimilarity = 0.6 }, seams: new GraphMemorySeams
+        var engine = new GraphMemoryEngine("e", new InMemoryMemoryGraphStore(), options: new GraphMemoryOptions { SimilarityK = 8, SimilarCountFloor = 0.6 }, seams: new GraphMemorySeams
             {
                 // exact cosine control: a bag-of-words fake rates a correction maximally similar to what it
                 // corrects, and the fixture would pass for the wrong reason

@@ -21,6 +21,15 @@ every addition.
 
 ### Breaking
 
+- **The edges a write makes are a set of linking policies, and a repeated write no longer thickens them** (**D393**).
+  `IMemoryLinkingPolicy` (`Lyntai.Memory.Linking`) decides which edges a write makes; `SimilarityLinkingPolicy` and
+  `SubjectLinkingPolicy` ship and are registered by default, `AddMemorySimilarityLinking`, `AddMemorySubjectLinking` and
+  `AddMemoryLinking<T>` configure or add one, and `UseGraph(linking:)` chooses per engine. Through 3.5.3 re-remembering an entry
+  added weight to its similarity and subject edges, lengthening its half-life; it now restamps them. **`AnnotationLinkK` is
+  `SubjectLinkingOptions.Links`; `GraphMemoryOptions.MinSimilarity` no longer sets where a write links (that is
+  `SimilarityLinkingOptions.MinSimilarity`) nor what `SalienceContext.SimilarCount` counts (that is `SimilarCountFloor`), and
+  keeps only the update-candidate floor. A host that set `MinSimilarity` above 1 to stop linking leaves the similarity policy out
+  instead.**
 - **An expansion is one request record** (**D390**). `IExpandableMemory.ExpandAsync(MemoryExpansion)` is the member an engine
   implements; the positional overloads build one, and a blend, a view, the memory tools and a walk forward the whole record, so a
   field added to it (`TaskKey`, `Lens`, `Chosen`) reaches the owner. **A host's own expandable engine must implement the record

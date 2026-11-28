@@ -462,8 +462,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D390](#d390--an-expansion-is-one-request-record-that-every-door-forwards-whole-2026-11-28) | 2026-11-28 | an expansion is one request record that every door forwards whole |
 | [D391](#d391--one-graph-engine-reads-through-a-lens-chosen-per-call-lookup-and-wander-are-built-in-2026-11-28) | 2026-11-28 | one graph engine reads through a lens chosen per call; lookup and wander are built in |
 | [D392](#d392--only-an-expansion-a-caller-chose-teaches-the-engine-2026-11-28) | 2026-11-28 | only an expansion a caller chose teaches the engine |
+| [D393](#d393--the-edges-a-write-makes-are-a-set-of-linking-policies-and-a-repeated-write-restamps-them-2026-11-28) | 2026-11-28 | the edges a write makes are a set of linking policies, and a repeated write restamps them |
 
-**387 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**388 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -2191,7 +2192,7 @@ because the spelling IS the dialect.
 
 **The decision.** One function guards every option domain in the memory subsystem:
 `MemoryOption.Require(value, MemoryOptionRange, owner, why)`, with an integer twin taking a floor, is the
-sole `ArgumentOutOfRangeException` guard at all 61 sites across twelve files. It replaced 31 hand-rolled copies
+sole `ArgumentOutOfRangeException` guard at all 64 sites across fourteen files. It replaced 31 hand-rolled copies
 across five when it landed — `DsrOptions`, `GraphMemoryOptions` and the three ranking options records — and
 every option guarded since has gone through it. `MemoryOptionRange` both TESTS the value and DESCRIBES
 itself, so the message's domain phrase and the comparison that rejected the caller come from one place.
@@ -9229,3 +9230,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** Every expansion learns, as before (a walk deepens the ruts it was led into). No expansion learns under `wander` (a caller's deliberate opening is the one signal an associative read has).
 
 **Re-opens** when a measurement shows a default walk's expansions predict later use.
+
+## D393 — the edges a write makes are a set of linking policies, and a repeated write restamps them (2026-11-28)
+
+**Standing.** As D384, `TASKS.md` Part 538; the owner asked that the associative edges be written by a replaceable interface with a Lyntai default; the shape is the working agent's, which the owner may reverse.
+
+**Decided.** `IMemoryLinkingPolicy` (`Lyntai.Memory.Linking`, the ninth domain) is PLURAL: after a write is stored the engine asks every policy for links and writes their union in one `LinkManyAsync` with `Accumulate = false`, so a repeated write restamps its edges at their weight. Each policy owns its `EdgeKinds`, and two claiming one kind throw where the engine is built. The engine keeps the vector probe, the index, novelty and subject recording, so removing the similarity policy removes only `resembles` edges. A hand-built engine's null seam and `AddMemoryEngine`'s container defaults are the same set, similarity and subject; `UseGraph(linking: sp => …)` chooses per engine, an empty choice linking nothing. The similarity floor and the subject fan-out are the policies' options (`SimilarityLinkingOptions.MinSimilarity`, `SubjectLinkingOptions.Links`); salience's similar-count floor is `GraphMemoryOptions.SimilarCountFloor`.
+
+**Why.** Each kind of association is a judgement a deployment may want to make differently or not at all, and a repeat write thickening its own edges lengthened its half-life through the connection boost — the owner's "input counts weigh too much".
+
+**Rejected.** A singular linking policy (every replacement would re-implement the shipped kinds it did not mean to change). Options switches per kind on the engine (a new kind edits the engine). Keeping accumulation on linking edges (a write's count would still buy retention; an explicit `LinkAsync` keeps adding, as an app's act).
+
+**Re-opens** when a policy must see another policy's links before choosing its own.

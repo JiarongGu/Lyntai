@@ -18,7 +18,7 @@ public class MemoryEdgeKindTests
     }
 
     private static (GraphMemoryEngine Engine, InMemoryMemoryGraphStore Store) Build(GraphMemoryOptions? options = null,
-        IMemoryAnnotationPolicy? annotator = null, bool vectors = false)
+        IMemoryAnnotationPolicy? annotator = null, bool vectors = false, double? linkFloor = null)
     {
         var store = new InMemoryMemoryGraphStore();
         return (new GraphMemoryEngine("kinds", store, options, seams: new GraphMemorySeams
@@ -27,6 +27,7 @@ public class MemoryEdgeKindTests
             Annotation = annotator,
             Providers = vectors ? [new FakeVectorProvider()] : null,
             Vectors = vectors ? new InMemoryVectorStore() : null,
+            Linking = TestLinking.SimilarAbove(linkFloor),
         }), store);
     }
 
@@ -49,7 +50,7 @@ public class MemoryEdgeKindTests
     [Fact]
     public async Task A_similarity_edge_is_written_as_resembles()
     {
-        var (engine, store) = Build(new GraphMemoryOptions { MinSimilarity = 0.1 }, vectors: true);
+        var (engine, store) = Build(vectors: true, linkFloor: 0.1);
         var a = (await engine.RememberAsync(new MemoryWrite("t", "s", "you can cancel your subscription anytime"))).Reference;
         await engine.RememberAsync(new MemoryWrite("t", "s", "cancel your subscription from settings"));
 

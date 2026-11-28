@@ -135,6 +135,9 @@ public sealed class MemoryEngineBuilder
     /// overload taking a factory.</param>
     /// <param name="lenses">Lenses a call may read through by name (<see cref="MemoryQuery.Lens"/>), beside the built-in
     /// <see cref="MemoryLenses"/>; one of a built-in's name replaces it.</param>
+    /// <param name="linking">Chooses THIS engine's linking policies from the container when the engine is built, such as
+    /// <c>sp =&gt; sp.GetServices&lt;IMemoryLinkingPolicy&gt;().Where(p =&gt; !p.EdgeKinds.Contains(MemoryEdgeKinds.Resembles))</c>;
+    /// an empty choice links nothing. Null takes every registered policy.</param>
     public MemoryEngineBuilder UseGraph(GraphMemoryOptions? options = null, string label = "graph",
         IMemoryRankingPolicy? ranking = null,
         IReadOnlyDictionary<string, IMemoryRankingPolicy>? namedRankingPolicies = null,
@@ -142,11 +145,12 @@ public sealed class MemoryEngineBuilder
         Lyntai.Memory.Annotation.IMemoryAnnotationPolicy? annotation = null,
         Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification = null,
         IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>? seedSources = null,
-        IReadOnlyDictionary<string, MemoryLens>? lenses = null) =>
+        IReadOnlyDictionary<string, MemoryLens>? lenses = null,
+        Func<IServiceProvider, IEnumerable<Lyntai.Memory.Linking.IMemoryLinkingPolicy>>? linking = null) =>
         AddGraph(options, label, Seams(ranking, namedRankingPolicies, retrievability, annotation, verification, lenses) with
         {
             SeedSources = seedSources,
-        }, seedsFrom: null);
+        }, seedsFrom: null, linking);
 
     /// <summary>Draw on the graph store, with THIS engine's retrieval channels built from the container when the
     /// engine is — so an engine can choose a channel the container builds, such as the vector one, whose embedders
@@ -164,6 +168,7 @@ public sealed class MemoryEngineBuilder
     /// <param name="annotation">This engine's own annotator; null keeps the container registration.</param>
     /// <param name="verification">This engine's own verifier; null keeps the container registration.</param>
     /// <param name="lenses">Lenses a call may read through by name, beside the built-in <see cref="MemoryLenses"/>.</param>
+    /// <param name="linking">Chooses this engine's linking policies from the container; null takes every registered one.</param>
     /// <exception cref="InvalidOperationException">Raised when the engine is built: <paramref name="seedSources"/>
     /// returned null or no channel.</exception>
     public MemoryEngineBuilder UseGraph(
@@ -174,11 +179,12 @@ public sealed class MemoryEngineBuilder
         IMemoryRetrievabilityPolicy? retrievability = null,
         Lyntai.Memory.Annotation.IMemoryAnnotationPolicy? annotation = null,
         Lyntai.Memory.Verification.IMemoryVerificationPolicy? verification = null,
-        IReadOnlyDictionary<string, MemoryLens>? lenses = null)
+        IReadOnlyDictionary<string, MemoryLens>? lenses = null,
+        Func<IServiceProvider, IEnumerable<Lyntai.Memory.Linking.IMemoryLinkingPolicy>>? linking = null)
     {
         ArgumentNullException.ThrowIfNull(seedSources);
         return AddGraph(options, label, Seams(ranking, namedRankingPolicies, retrievability, annotation, verification, lenses),
-            seedSources);
+            seedSources, linking);
     }
 
     private static GraphMemorySeams Seams(IMemoryRankingPolicy? ranking,
@@ -196,12 +202,17 @@ public sealed class MemoryEngineBuilder
     };
 
     private MemoryEngineBuilder AddGraph(GraphMemoryOptions? options, string label, GraphMemorySeams chosen,
-        Func<IServiceProvider, IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>>? seedsFrom)
+        Func<IServiceProvider, IEnumerable<Lyntai.Memory.Seeding.IMemorySeedSource>>? seedsFrom,
+        Func<IServiceProvider, IEnumerable<Lyntai.Memory.Linking.IMemoryLinkingPolicy>>? linkingFrom = null)
     {
         var resolved = options ?? new GraphMemoryOptions();
         _members.Add(new MemberSpec(label, (sp, full) =>
             BuildGraph(sp, full, Required<IMemoryGraphStore>(sp), resolved,
-                seedsFrom is null ? chosen : chosen with { SeedSources = Chosen(seedsFrom(sp), full) })));
+                (seedsFrom is null ? chosen : chosen with { SeedSources = Chosen(seedsFrom(sp), full) }) with
+                {
+                    Linking = linkingFrom is null ? null : [.. linkingFrom(sp) ?? throw new InvalidOperationException(
+                        $"The linking choice of memory engine '{full}' returned null; return the policies it should use, or none.")],
+                })));
         return this;
     }
 
@@ -243,6 +254,8 @@ public sealed class MemoryEngineBuilder
             Ranking = chosen?.Ranking ?? sp.GetService<IMemoryRankingPolicy>(),
             Traversal = chosen?.Traversal ?? sp.GetService<Lyntai.Memory.Traversal.IMemoryTraversalPolicy>(),
             Lenses = chosen?.Lenses,
+            // a container-built engine takes every registered linking policy unless its UseGraph chose
+            Linking = chosen?.Linking ?? sp.GetServices<Lyntai.Memory.Linking.IMemoryLinkingPolicy>(),
             NamedRankingPolicies = chosen?.NamedRankingPolicies,
             // absent from the container AND unnamed here: no annotation, no subject links (the model-free floor)
             Annotation = chosen?.Annotation ?? sp.GetService<Lyntai.Memory.Annotation.IMemoryAnnotationPolicy>(),

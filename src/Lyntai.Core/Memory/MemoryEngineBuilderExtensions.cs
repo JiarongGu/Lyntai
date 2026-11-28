@@ -102,6 +102,13 @@ public static class MemoryEngineBuilderExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IMemorySeedSource, LexicalSeedSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IMemorySeedSource, SubjectSeedSource>());
 
+        // The default linking policies, the same two a hand-built engine takes, so there is one answer to "what does a
+        // write link"; AddMemorySimilarityLinking and AddMemorySubjectLinking configure them by value.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Lyntai.Memory.Linking.IMemoryLinkingPolicy,
+            Lyntai.Memory.Linking.SimilarityLinkingPolicy>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Lyntai.Memory.Linking.IMemoryLinkingPolicy,
+            Lyntai.Memory.Linking.SubjectLinkingPolicy>());
+
         // The wiring check runs over the CONTAINER rather than in Build, because two of its findings are about
         // it — a policy registered and consulted by no engine. The report is its own service so a host reads it
         // without the factory; building the factory logs it and, under StrictWiring, throws.
