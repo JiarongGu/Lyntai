@@ -71,6 +71,7 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
                         case TotalsLine t: totals[t.Engine] = t.Totals; files.Engine ??= t.Engine; keys.Add("t" + t.Engine); break;
                         case NodeLine n: states[(files, n.Id)] = (n, raw); keys.Add("n" + n.Id); break;
                         case EdgeLine e: edges[e.Key] = (e, raw, files); keys.Add($"e{e.Key}"); break;
+                        case EdgeRemovedLine u: edges.Remove(u.Key); keys.Add($"e{u.Key}"); break;
                         case SubjectsLine s: subjects[(s.Engine, s.NodeId)] = (s, raw, files); keys.Add($"s{s.Engine}\n{s.NodeId}"); break;
                         case ReceiptLine r:
                             receipts[(r.Engine, r.Receipt.TaskKey, r.Receipt.Key)] = (r.Engine, r.Receipt);
@@ -254,6 +255,7 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
         foreach (var (e, totals) in change.Totals) Add(e, GraphLines.Totals(e, totals));
         foreach (var (_, row) in change.Nodes) Add(row.Record.Engine, GraphLines.Node(row.Id, row.State));
         foreach (var (key, edge) in change.Edges) Add(_graph.Row(key.From)?.Record.Engine ?? engine, GraphLines.Edge(key, edge));
+        foreach (var key in change.RemovedEdges) Add(_graph.Row(key.From)?.Record.Engine ?? engine, GraphLines.EdgeRemoved(key));
         foreach (var (e, id, subjects) in change.Subjects) Add(e, GraphLines.Subjects(e, id, subjects));
         // the receipt is the LAST line of the append: a torn tail cuts it first, so it never outlives the effect lines before it
         foreach (var (e, receipt) in change.Receipts) Add(e, GraphLines.Receipt(e, receipt));
@@ -630,6 +632,33 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
             Commit(_graph.PlanLink(engine, edges), engine);
         }
         return Task.CompletedTask;
+    }
+
+    public Task<int> RemoveEdgesAsync(string engine, string taskKey, string? scope, IReadOnlyCollection<string> kinds,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ct.ThrowIfCancellationRequested();
+        lock (_lock)
+        {
+            Load();
+            var change = _graph.PlanRemoveEdges(engine, taskKey, scope, kinds);
+            if (change.RemovedEdges.Count > 0) Commit(change, engine);
+            return Task.FromResult(change.RemovedEdges.Count);
+        }
+    }
+
+    public Task<GraphNode?> PrecedingAsync(string engine, string taskKey, GraphPrecedingRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        request.ThrowIfIncoherent();
+        ct.ThrowIfCancellationRequested();
+        lock (_lock)
+        {
+            Load();
+            return Task.FromResult(_graph.Preceding(engine, taskKey, request));
+        }
     }
 
     public Task WriteBackAsync(string engine, GraphWriteBack work, CancellationToken ct = default)

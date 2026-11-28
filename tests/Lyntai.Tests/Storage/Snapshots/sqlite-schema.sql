@@ -19,6 +19,9 @@ CREATE INDEX ix_lyntai_memory_edge_to ON lyntai_memory_edge(to_id);
 -- index ix_lyntai_memory_expiry
 CREATE INDEX ix_lyntai_memory_expiry ON lyntai_memory_entry(task_key, scope, expires_at);
 
+-- index ix_lyntai_memory_node_meta_kv
+CREATE INDEX ix_lyntai_memory_node_meta_kv ON lyntai_memory_node_meta(key, value, node_id);
+
 -- index ix_lyntai_memory_node_salience
 CREATE INDEX ix_lyntai_memory_node_salience
 ON lyntai_memory_node(engine, task_key, scope, salience DESC);
@@ -204,6 +207,14 @@ CREATE TABLE 'lyntai_memory_node_fts_docsize'(id INTEGER PRIMARY KEY, sz BLOB);
 
 -- table lyntai_memory_node_fts_idx
 CREATE TABLE 'lyntai_memory_node_fts_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID;
+
+-- table lyntai_memory_node_meta
+CREATE TABLE lyntai_memory_node_meta (
+    node_id INTEGER NOT NULL REFERENCES lyntai_memory_node(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (node_id, key)
+);
 
 -- table lyntai_memory_position
 CREATE TABLE lyntai_memory_position (
@@ -413,5 +424,23 @@ CREATE TRIGGER lyntai_memory_node_au AFTER UPDATE OF headline, content ON lyntai
     VALUES ('delete', old.id, old.headline, old.content);
     INSERT INTO lyntai_memory_node_fts(rowid, headline, content)
     VALUES (new.id, new.headline, new.content);
+END;
+
+-- trigger lyntai_memory_node_meta_ai
+CREATE TRIGGER lyntai_memory_node_meta_ai AFTER INSERT ON lyntai_memory_node
+WHEN NEW.metadata IS NOT NULL
+BEGIN
+    INSERT INTO lyntai_memory_node_meta (node_id, key, value)
+    SELECT NEW.id, j.key, CAST(j.value AS TEXT)
+    FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j;
+END;
+
+-- trigger lyntai_memory_node_meta_au
+CREATE TRIGGER lyntai_memory_node_meta_au AFTER UPDATE OF metadata ON lyntai_memory_node
+BEGIN
+    DELETE FROM lyntai_memory_node_meta WHERE node_id = OLD.id;
+    INSERT INTO lyntai_memory_node_meta (node_id, key, value)
+    SELECT NEW.id, j.key, CAST(j.value AS TEXT)
+    FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j;
 END;
 

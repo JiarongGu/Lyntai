@@ -455,8 +455,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D383](#d383--a-spaceless-run-is-read-to-the-querys-own-cap-so-a-long-cjk-cues-last-words-reach-the-text-index-2026-11-28) | 2026-11-28 | a spaceless run is read to the query's own cap, so a long CJK cue's last words reach the text index |
 | [D384](#d384--a-neighbour-read-returns-one-row-per-reached-entry-and-edge-kind-with-its-origin-cut-per-kind-2026-11-28) | 2026-11-28 | a neighbour read returns one row per reached entry and edge kind, with its origin, cut per kind |
 | [D385](#d385--an-edge-says-whether-it-counts-as-a-connection-and-whether-a-repeat-adds-weight-the-batched-link-is-required-2026-11-28) | 2026-11-28 | an edge says whether it counts as a connection and whether a repeat adds weight; the batched link… |
+| [D386](#d386--a-store-removes-edges-by-kind-and-finds-the-entry-written-before-another-by-scope-or-by-a-metadata-pair-2026-11-28) | 2026-11-28 | a store removes edges by kind and finds the entry written before another, by scope or by a metada… |
 
-**380 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**381 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9138,3 +9139,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** A per-engine list of counting kinds (the shared SQL would take it at nine sites). A boolean column on Postgres (the shared columns would need a second spelling, D187). Keeping the default body of `LinkManyAsync` (its loop over `LinkAsync` drops both flags silently, and the in-memory store took exactly that path).
 
 **Re-opens** when an edge needs a weight towards strength other than all or nothing.
+
+## D386 — a store removes edges by kind and finds the entry written before another, by scope or by a metadata pair (2026-11-28)
+
+**Standing.** As D384, `TASKS.md` Part 538; the working agent's reading, which the owner may reverse — not the owner's words.
+
+**Decided.** `IMemoryGraphStore` gains `RemoveEdgesAsync` (the edges of named kinds leaving a task's entries, optionally one scope's) and `PrecedingAsync` (the highest id below another in the task, matching a scope and a metadata key and value as far as stated). Both SQL backends hold each node's metadata as rows of `lyntai_memory_node_meta`, indexed on key and value (Postgres on the value's first 256 characters) and kept by triggers on the node table, so every write path keeps it; a malformed cell indexes nothing. The file-system journal gains an edge-removal line.
+
+**Why.** Linking an entry to the one written before it, overall or in the same thread of a caller's own key, must cost one index seek per write; and re-deriving edges after a configuration change needs a removal no store had. Ids are issued in write order, so "before" needs no clock.
+
+**Rejected.** An expression index on the metadata JSON (the key is chosen at run time, and Postgres stores the column as text). A scan back from the entry (a long thread gap costs a long scan on every write). Writing the side rows from each store's write paths (four paths per backend that would each have to remember it; the triggers cannot forget).
+
+**Re-opens** when a caller needs entries by a metadata pair beyond the one written just before.

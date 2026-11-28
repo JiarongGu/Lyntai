@@ -1281,6 +1281,80 @@ public static class MemoryGraphStoreContract
         Assert.Equal([inside], rows.Select(r => r.Node.Id));
     }
 
+    public static async Task Removing_edges_by_kind_leaves_the_other_kinds(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var b = await store.UpsertAsync(Write("e", key, "beta"));
+        var c = await store.UpsertAsync(Write("e", key, "gamma"));
+        await store.LinkAsync("e", a, b, "k1", 1, symmetric: false);
+        await store.LinkAsync("e", a, b, "k2", 1, symmetric: false);
+        await store.LinkAsync("e", a, c, "k1", 1, symmetric: true);
+
+        var removed = await store.RemoveEdgesAsync("e", key, null, ["k1"]);
+
+        Assert.Equal(3, removed);   // a→b, a→c and c→a
+        Assert.Equal([("k2", b)], (await store.NeighboursAsync("e", key, [a, c], 10)).Select(r => (r.Kind, r.Node.Id)));
+    }
+
+    public static async Task Removing_edges_never_crosses_a_task(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var b = await store.UpsertAsync(Write("e", key, "beta"));
+        var x = await store.UpsertAsync(Write("e", key + "-other", "alpha"));
+        var y = await store.UpsertAsync(Write("e", key + "-other", "beta"));
+        await store.LinkAsync("e", a, b, "k", 1, symmetric: false);
+        await store.LinkAsync("e", x, y, "k", 1, symmetric: false);
+
+        Assert.Equal(1, await store.RemoveEdgesAsync("e", key, null, ["k"]));
+        Assert.Equal([y], (await store.NeighboursAsync("e", key + "-other", [x], 10)).Select(r => r.Node.Id));
+    }
+
+    public static async Task The_preceding_entry_is_the_highest_id_below_in_scope(IMemoryGraphStore store, string key)
+    {
+        var first = await store.UpsertAsync(Write("e", key, "first"));
+        await store.UpsertAsync(new GraphNodeWrite("e", key, "other", "elsewhere", "elsewhere", MemoryGrade.Associative, Stability, 1, null));
+        var third = await store.UpsertAsync(Write("e", key, "third"));
+        var fourth = await store.UpsertAsync(Write("e", key, "fourth"));
+
+        Assert.Equal(third, (await store.PrecedingAsync("e", key, new GraphPrecedingRequest(fourth) { Scope = "s" }))?.Id);
+        Assert.Equal(first, (await store.PrecedingAsync("e", key, new GraphPrecedingRequest(third) { Scope = "s" }))?.Id);
+        Assert.Null(await store.PrecedingAsync("e", key, new GraphPrecedingRequest(first) { Scope = "s" }));
+        Assert.Null(await store.PrecedingAsync("e", key + "-other", new GraphPrecedingRequest(fourth)));
+    }
+
+    public static async Task The_preceding_entry_by_metadata_skips_other_values(IMemoryGraphStore store, string key)
+    {
+        var (a1, b1, a2, b2) = (await Threaded(store, key, "a1", "a"), await Threaded(store, key, "b1", "b"),
+            await Threaded(store, key, "a2", "a"), await Threaded(store, key, "b2", "b"));
+
+        Assert.Equal(b1, (await store.PrecedingAsync("e", key, Thread(b2, "b")))?.Id);
+        Assert.Equal(a1, (await store.PrecedingAsync("e", key, Thread(a2, "a")))?.Id);
+        Assert.Null(await store.PrecedingAsync("e", key, Thread(a1, "a")));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            store.PrecedingAsync("e", key, new GraphPrecedingRequest(b2) { MetadataKey = "thread" }));
+    }
+
+    /// <summary>The side index follows the entry: a refresh that moves an entry to another thread takes it out of the
+    /// first thread's order and into the second's.</summary>
+    public static async Task A_refreshed_metadata_value_moves_the_entry_between_threads(IMemoryGraphStore store, string key)
+    {
+        var x = await Threaded(store, key, "x", "a");
+        var y = await Threaded(store, key, "y", "b");
+        var z = await Threaded(store, key, "z", "a");
+
+        Assert.Equal(x, await Threaded(store, key, "x", "b"));   // the same content: a refresh of the same entry
+
+        Assert.Null(await store.PrecedingAsync("e", key, Thread(z, "a")));
+        Assert.Equal(x, (await store.PrecedingAsync("e", key, Thread(y, "b")))?.Id);
+    }
+
+    private static Task<long> Threaded(IMemoryGraphStore store, string key, string content, string thread) =>
+        store.UpsertAsync(new GraphNodeWrite("e", key, "s", content, content, MemoryGrade.Associative, Stability, 1,
+            new Dictionary<string, string> { ["thread"] = thread }));
+
+    private static GraphPrecedingRequest Thread(long before, string value) =>
+        new(before) { MetadataKey = "thread", MetadataValue = value };
+
     public static async Task The_untyped_kind_reads_as_empty(IMemoryGraphStore store, string key)
     {
         var a = await store.UpsertAsync(Write("e", key, "alpha"));

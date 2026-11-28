@@ -303,6 +303,14 @@ internal class DelegatingGraphStore : IMemoryGraphStore
     public virtual Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges, CancellationToken ct = default)
     { OnCall(nameof(LinkManyAsync)); return Inner.LinkManyAsync(engine, edges, ct); }
 
+    public virtual Task<GraphNode?> PrecedingAsync(string engine, string taskKey, GraphPrecedingRequest request,
+        CancellationToken ct = default)
+    { OnCall(nameof(PrecedingAsync)); return Inner.PrecedingAsync(engine, taskKey, request, ct); }
+
+    public virtual Task<int> RemoveEdgesAsync(string engine, string taskKey, string? scope, IReadOnlyCollection<string> kinds,
+        CancellationToken ct = default)
+    { OnCall(nameof(RemoveEdgesAsync)); return Inner.RemoveEdgesAsync(engine, taskKey, scope, kinds, ct); }
+
     public virtual Task<int> PruneAsync(string engine, string taskKey, string? scope,
         double? maxAgeOverStability, TimeSpan? olderThan, CancellationToken ct = default)
     { OnCall(nameof(PruneAsync)); return Inner.PruneAsync(engine, taskKey, scope, maxAgeOverStability, olderThan, ct); }

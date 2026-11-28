@@ -441,6 +441,52 @@ public sealed class PostgresMemoryGraphStore(
     }
 
     /// <inheritdoc />
+    public async Task<GraphNode?> PrecedingAsync(string engine, string taskKey, GraphPrecedingRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        request.ThrowIfIncoherent();
+        ct.ThrowIfCancellationRequested();
+        await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
+        var totals = await TotalsAsync(conn, engine, ct).ConfigureAwait(false);
+        // by metadata, driven from the side index's (key, left(value, 256), node_id) order; by scope, from the scope index
+        var pick = request.MetadataKey is null
+            ? """
+              SELECT MAX(x.id) FROM lyntai_memory_node x
+              WHERE x.engine = @engine AND x.task_key = @taskKey AND x.id < @beforeId AND (@scope IS NULL OR x.scope = @scope)
+              """
+            : """
+              SELECT MAX(m.node_id) FROM lyntai_memory_node_meta m JOIN lyntai_memory_node x ON x.id = m.node_id
+              WHERE m.key = @key AND left(m.value, 256) = left(@value, 256) AND m.value = @value AND m.node_id < @beforeId
+                AND x.engine = @engine AND x.task_key = @taskKey AND (@scope IS NULL OR x.scope = @scope)
+              """;
+        var row = await conn.QuerySingleOrDefaultAsync<MemoryNodeRow>(new CommandDefinition($"""
+            SELECT {MemoryGraphSql.NodeColumns} FROM lyntai_memory_node n WHERE n.id = ({pick})
+            """, new
+            {
+                engine, taskKey, beforeId = request.BeforeId, scope = request.Scope, key = request.MetadataKey,
+                value = request.MetadataValue, position = totals.Position, ordinal = totals.Ordinal, chars = totals.Chars,
+            }, cancellationToken: ct)).ConfigureAwait(false);
+        return row?.ToNode(totals.EncodedAt);
+    }
+
+    /// <inheritdoc />
+    public async Task<int> RemoveEdgesAsync(string engine, string taskKey, string? scope, IReadOnlyCollection<string> kinds,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ct.ThrowIfCancellationRequested();
+        if (kinds.Count == 0) return 0;
+        await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
+        return await conn.ExecuteAsync(new CommandDefinition("""
+            DELETE FROM lyntai_memory_edge
+            WHERE kind = ANY(@kinds)
+              AND from_id IN (SELECT id FROM lyntai_memory_node
+                              WHERE engine = @engine AND task_key = @taskKey AND (@scope IS NULL OR scope = @scope))
+            """, new { engine, taskKey, scope, kinds = kinds.ToArray() }, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task TouchAsync(string engine, IReadOnlyCollection<GraphTouch> touches,
         CancellationToken ct = default)
     {

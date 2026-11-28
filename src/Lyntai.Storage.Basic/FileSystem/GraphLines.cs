@@ -15,6 +15,9 @@ internal sealed record NodeLine(long Id, GraphNodeState State) : GraphLine;
 
 internal sealed record EdgeLine(GraphEdgeKey Key, GraphEdgeState Edge) : GraphLine;
 
+/// <summary>An edge removed by kind; replay drops the key, and compaction never writes it back.</summary>
+internal sealed record EdgeRemovedLine(GraphEdgeKey Key) : GraphLine;
+
 internal sealed record SubjectsLine(string Engine, long NodeId, IReadOnlyList<string> Subjects) : GraphLine;
 
 internal sealed record ReviewLine(MemoryReview Review) : GraphLine;
@@ -88,6 +91,15 @@ internal static class GraphLines
         w.WriteNumber("chars", e.Chars);
         Time(w, "at", e.At);
         if (!e.Connects) w.WriteBoolean("connects", false);   // written only when false, so an older line reads as connecting
+    });
+
+    public static string EdgeRemoved(GraphEdgeKey key) => Encode(w =>
+    {
+        w.WriteStartArray("unedge");
+        w.WriteNumberValue(key.From);
+        w.WriteNumberValue(key.To);
+        w.WriteStringValue(key.Kind);
+        w.WriteEndArray();
     });
 
     public static string Subjects(string engine, long nodeId, IReadOnlyList<string> subjects) => Encode(w =>
@@ -170,6 +182,8 @@ internal static class GraphLines
             if (e.TryGetProperty("totals", out var engine))
                 return new TotalsLine(engine.GetString()!, new GraphTotals(Number(e, "position"), Long(e, "ordinal"),
                     Long(e, "chars"), Time(e, "at")));
+            if (e.TryGetProperty("unedge", out var unedge))
+                return new EdgeRemovedLine(new GraphEdgeKey(unedge[0].GetInt64(), unedge[1].GetInt64(), unedge[2].GetString()!));
             if (e.TryGetProperty("edge", out var edge))
                 return new EdgeLine(new GraphEdgeKey(edge[0].GetInt64(), edge[1].GetInt64(), edge[2].GetString()!),
                     new GraphEdgeState(Number(e, "weight"), Number(e, "position"), Long(e, "ordinal"), Long(e, "chars"),

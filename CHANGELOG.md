@@ -33,6 +33,11 @@ every addition.
   adds the `connects` column on both SQL backends (every existing edge connects). `IMemoryGraphStore.LinkManyAsync` no longer
   has a default body. **A host's own `IMemoryGraphStore` must implement `LinkManyAsync`, storing both flags; a host that
   migrates its own schema adds `connects INTEGER NOT NULL DEFAULT 1` to its edge table.**
+- **A graph store removes edges by kind and finds the entry written before another** (**D386**). `IMemoryGraphStore` gains
+  `RemoveEdgesAsync` and `PrecedingAsync` (with `GraphPrecedingRequest`: a scope and a metadata key and value), both required.
+  `M202611281851_MemoryNodeMeta` adds `lyntai_memory_node_meta`, one row per metadata pair, kept by triggers on the node table
+  and backfilled. **A host's own `IMemoryGraphStore` must implement both members; a host that migrates its own schema adds the
+  table, its index and the triggers.**
 - **Model2Vec leaves the unknown token out of the mean, as the reference `model2vec` does** (**D367**). Through 3.5.3 `Model2VecProvider`
   averaged the `[UNK]` row in for every word its vocabulary could not piece, so such a text embedded differently from the reference, and a
   text of only such words was that row rather than the zero vector. `Model2VecProviderOptions.IncludeUnknownToken` keeps the old mean, and

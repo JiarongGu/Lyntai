@@ -3665,6 +3665,18 @@ sealed class Lyntai.Memory.GraphOperationKey
     Kind : MemoryOperationKind { get; init; }
     TaskKey : String { get; init; }
     ToString() : String
+sealed class Lyntai.Memory.GraphPrecedingRequest
+    .ctor(Int64 BeforeId)
+    BeforeId : Int64 { get; init; }
+    Deconstruct(Int64& BeforeId) : Void
+    Equals(GraphPrecedingRequest other) : Boolean
+    Equals(Object obj) : Boolean
+    GetHashCode() : Int32
+    MetadataKey : String { get; init; }
+    MetadataValue : String { get; init; }
+    Scope : String { get; init; }
+    ThrowIfIncoherent() : Void
+    ToString() : String
 sealed class Lyntai.Memory.GraphPredecessor
     .ctor(Int64 Id, Int64 ExpectedRevision)
     Deconstruct(Int64& Id, Int64& ExpectedRevision) : Void
@@ -3817,9 +3829,11 @@ interface Lyntai.Memory.IMemoryGraphStore
     LinkManyAsync(String engine, IReadOnlyList<GraphEdgeWrite> edges, CancellationToken ct = default) : Task
     NeighboursAsync(String engine, String taskKey, GraphNeighbourRequest request, CancellationToken ct = default) : Task<IReadOnlyList<GraphNeighbour>>
     NodesBySubjectAsync(String engine, String taskKey, String scope, String subject, Int32 limit, CancellationToken ct = default) : Task<IReadOnlyList<Int64>>
+    PrecedingAsync(String engine, String taskKey, GraphPrecedingRequest request, CancellationToken ct = default) : Task<GraphNode>
     PruneAsync(String engine, String taskKey, String scope, Nullable<Double> maxAgeOverStability, Nullable<TimeSpan> olderThan, CancellationToken ct = default) : Task<Int32>
     RecordReviewsAsync(String engine, IReadOnlyCollection<MemoryReviewWrite> reviews, Int32 cap, CancellationToken ct = default) : Task
     RecordSubjectsAsync(String engine, Int64 nodeId, IReadOnlyCollection<String> subjects, CancellationToken ct = default) : Task
+    RemoveEdgesAsync(String engine, String taskKey, String scope, IReadOnlyCollection<String> kinds, CancellationToken ct = default) : Task<Int32>
     ReviewsAsync(String engine, CancellationToken ct = default) : Task<IReadOnlyList<MemoryReview>>
     SeedAsync(String engine, String taskKey, String scope, String query, Int32 limit, CancellationToken ct = default) : Task<IReadOnlyList<GraphNode>>
     TouchAsync(String engine, IReadOnlyCollection<GraphTouch> touches, CancellationToken ct = default) : Task

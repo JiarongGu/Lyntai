@@ -215,6 +215,22 @@ public class FileSystemGraphRestartTests : IDisposable
     }
 
     [Fact]
+    public async Task Removing_edges_survives_a_restart()
+    {
+        var store = Open(_temp.Root);
+        var a = await store.UpsertAsync(Write("alpha"));
+        var b = await store.UpsertAsync(Write("beta"));
+        await store.LinkAsync("e", a, b, "gone", 1, symmetric: false);
+        await store.LinkAsync("e", a, b, "kept", 1, symmetric: false);
+        Assert.Equal(1, await store.RemoveEdgesAsync("e", "task", null, ["gone"]));
+        _temp.Root.Dispose();
+
+        var reopened = Open(_temp.Reopen());
+
+        Assert.Equal(["kept"], (await reopened.NeighboursAsync("e", "task", [a], 10)).Select(r => r.Kind));
+    }
+
+    [Fact]
     public async Task A_memory_file_with_no_journal_state_is_skipped_left_alone_and_keeps_its_id()
     {
         await Open(_temp.Root).UpsertAsync(Write("alpha"));

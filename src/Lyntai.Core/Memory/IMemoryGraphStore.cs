@@ -510,6 +510,27 @@ public interface IMemoryGraphStore
     /// <param name="ct">Cancellation.</param>
     Task<GraphNode?> GetAsync(string engine, long id, CancellationToken ct = default);
 
+    /// <summary>The entry written just before <see cref="GraphPrecedingRequest.BeforeId"/> in the task, as
+    /// <see cref="GetAsync"/> returns one (<c>Relevance 0</c>, <c>Matched</c> null), or null when there is none. Ended
+    /// entries are not skipped: the order is the order of writing, and a read applies its own validity.</summary>
+    /// <param name="engine">The owning engine's name.</param>
+    /// <param name="taskKey">The task the entry must be in.</param>
+    /// <param name="request">The entry to look before, and the scope and metadata pair to match.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <exception cref="ArgumentException">The request names a metadata key without a value, or a value without a key.</exception>
+    Task<GraphNode?> PrecedingAsync(string engine, string taskKey, GraphPrecedingRequest request, CancellationToken ct = default);
+
+    /// <summary>Removes the edges of the named kinds that leave an entry of the task (and of <paramref name="scope"/>,
+    /// when one is named), whichever direction they were written in, and returns how many were removed. Entries are
+    /// untouched: an edge is derived, and this is how a caller re-derives it.</summary>
+    /// <param name="engine">The owning engine's name.</param>
+    /// <param name="taskKey">The task whose entries' edges are removed; no other task's edges move.</param>
+    /// <param name="scope">Only entries in this scope, or null for every scope of the task.</param>
+    /// <param name="kinds">The kinds to remove; empty removes none. The untyped kind is <c>""</c>.</param>
+    /// <param name="ct">Cancellation.</param>
+    Task<int> RemoveEdgesAsync(string engine, string taskKey, string? scope, IReadOnlyCollection<string> kinds,
+        CancellationToken ct = default);
+
     /// <summary>Record reinforcement for the nodes a recall actually returned, stamping the current
     /// position AND the current <see cref="GraphNode.OrdinalAge"/>/<see cref="GraphNode.VolumeAge"/>/
     /// <see cref="GraphNode.ElapsedAge"/> primitives — a touch resets a node's age on every scale at once,

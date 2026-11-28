@@ -48,6 +48,9 @@ internal sealed class GraphChange
 
     public List<(GraphEdgeKey Key, GraphEdgeState Edge)> Edges { get; } = [];
 
+    /// <summary>Edges removed by kind (<see cref="IMemoryGraphStore.RemoveEdgesAsync"/>); applied after <see cref="Edges"/>.</summary>
+    public List<GraphEdgeKey> RemovedEdges { get; } = [];
+
     /// <summary>A memory's subjects as one engine recorded them; an empty list clears them.</summary>
     public List<(string Engine, long NodeId, IReadOnlyList<string> Subjects)> Subjects { get; } = [];
 

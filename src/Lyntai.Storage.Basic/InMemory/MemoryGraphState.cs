@@ -655,6 +655,14 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             if (!_in.TryGetValue(key.To, out var sources)) _in[key.To] = sources = [];
             sources.Add(key.From);
         }
+        foreach (var key in change.RemovedEdges)
+        {
+            if (!_out.TryGetValue(key.From, out var outs) || !outs.Remove((key.To, key.Kind))) continue;
+            // the reverse index holds a source while ANY kind of edge from it still reaches the target
+            if (!outs.Keys.Any(k => k.To == key.To) && _in.TryGetValue(key.To, out var sources)
+                && sources.Remove(key.From) && sources.Count == 0) _in.Remove(key.To);
+            if (outs.Count == 0) _out.Remove(key.From);
+        }
         foreach (var (engine, nodeId, subjects) in change.Subjects)
         {
             if (!_subjects.TryGetValue(nodeId, out var byEngine)) _subjects[nodeId] = byEngine = new(StringComparer.Ordinal);
@@ -789,6 +797,36 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
 
     public GraphNode? Get(string engine, long id) =>
         _nodes.TryGetValue(id, out var node) && node.Record.Engine == engine ? ToNode(node, Totals(engine)) : null;
+
+    // a scan rather than an index: the in-process stores hold what fits in memory, and ids are issued in write order
+    public GraphNode? Preceding(string engine, string taskKey, GraphPrecedingRequest request)
+    {
+        GraphRow? best = null;
+        foreach (var row in _nodes.Values)
+        {
+            var r = row.Record;
+            if (row.Id >= request.BeforeId || r.Engine != engine || r.TaskKey != taskKey) continue;
+            if (request.Scope is not null && r.Scope != request.Scope) continue;
+            if (request.MetadataKey is not null
+                && !(r.Metadata?.TryGetValue(request.MetadataKey, out var held) == true
+                     && string.Equals(held, request.MetadataValue, StringComparison.Ordinal))) continue;
+            if (best is null || row.Id > best.Id) best = row;
+        }
+        return best is null ? null : ToNode(best, Totals(engine));
+    }
+
+    public GraphChange PlanRemoveEdges(string engine, string taskKey, string? scope, IReadOnlyCollection<string> kinds)
+    {
+        var change = new GraphChange();
+        var wanted = kinds.ToHashSet(StringComparer.Ordinal);
+        foreach (var (from, outs) in _out)
+        {
+            if (!_nodes.TryGetValue(from, out var source) || source.Record.Engine != engine
+                || source.Record.TaskKey != taskKey || (scope is not null && source.Record.Scope != scope)) continue;
+            change.RemovedEdges.AddRange(outs.Keys.Where(k => wanted.Contains(k.Kind)).Select(k => new GraphEdgeKey(from, k.To, k.Kind)));
+        }
+        return change;
+    }
 
     public IReadOnlyList<MemoryReview> Reviews(string engine) => [.. ReviewsOf(engine)];
 

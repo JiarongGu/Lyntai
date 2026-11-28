@@ -225,6 +225,30 @@ public sealed class InMemoryMemoryGraphStore(Func<DateTimeOffset>? clock = null)
     }
 
     /// <inheritdoc />
+    public Task<GraphNode?> PrecedingAsync(string engine, string taskKey, GraphPrecedingRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        request.ThrowIfIncoherent();
+        ct.ThrowIfCancellationRequested();
+        lock (_lock) return Task.FromResult(_graph.Preceding(engine, taskKey, request));
+    }
+
+    /// <inheritdoc />
+    public Task<int> RemoveEdgesAsync(string engine, string taskKey, string? scope, IReadOnlyCollection<string> kinds,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ct.ThrowIfCancellationRequested();
+        lock (_lock)
+        {
+            var change = _graph.PlanRemoveEdges(engine, taskKey, scope, kinds);
+            _graph.Apply(change);
+            return Task.FromResult(change.RemovedEdges.Count);
+        }
+    }
+
+    /// <inheritdoc />
     public Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(edges);

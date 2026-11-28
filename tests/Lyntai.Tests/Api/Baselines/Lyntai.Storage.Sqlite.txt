@@ -99,10 +99,12 @@ sealed class Lyntai.Storage.Sqlite.SqliteMemoryGraphStore
     LinksAmongAsync(String engine, String taskKey, IReadOnlyCollection<Int64> ids, IReadOnlyCollection<String> kinds, CancellationToken ct = default) : Task<IReadOnlyList<GraphTypedLink>>
     NeighboursAsync(String engine, String taskKey, GraphNeighbourRequest request, CancellationToken ct = default) : Task<IReadOnlyList<GraphNeighbour>>
     NodesBySubjectAsync(String engine, String taskKey, String scope, String subject, Int32 limit, CancellationToken ct = default) : Task<IReadOnlyList<Int64>>
+    PrecedingAsync(String engine, String taskKey, GraphPrecedingRequest request, CancellationToken ct = default) : Task<GraphNode>
     PruneAsync(String engine, String taskKey, String scope, Nullable<Double> maxAgeOverStability, Nullable<TimeSpan> olderThan, CancellationToken ct = default) : Task<Int32>
     ReceiptAsync(String engine, String taskKey, String key, DateTimeOffset now, CancellationToken ct = default) : Task<GraphReceipt>
     RecordReviewsAsync(String engine, IReadOnlyCollection<MemoryReviewWrite> reviews, Int32 cap, CancellationToken ct = default) : Task
     RecordSubjectsAsync(String engine, Int64 nodeId, IReadOnlyCollection<String> subjects, CancellationToken ct = default) : Task
+    RemoveEdgesAsync(String engine, String taskKey, String scope, IReadOnlyCollection<String> kinds, CancellationToken ct = default) : Task<Int32>
     ReviewsAsync(String engine, CancellationToken ct = default) : Task<IReadOnlyList<MemoryReview>>
     SeedAsync(String engine, String taskKey, String scope, String query, Int32 limit, CancellationToken ct = default) : Task<IReadOnlyList<GraphNode>>
     SupersedeAsync(String engine, IReadOnlyList<GraphSupersession> supersessions, CancellationToken ct = default) : Task<Int32>
