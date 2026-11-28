@@ -225,6 +225,15 @@ public sealed class InMemoryMemoryGraphStore(Func<DateTimeOffset>? clock = null)
     }
 
     /// <inheritdoc />
+    public Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        ct.ThrowIfCancellationRequested();
+        lock (_lock) _graph.Apply(_graph.PlanLink(engine, edges));
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
     public Task<int> PruneAsync(string engine, string taskKey, string? scope,
         double? maxAgeOverStability, TimeSpan? olderThan, CancellationToken ct = default)
     {

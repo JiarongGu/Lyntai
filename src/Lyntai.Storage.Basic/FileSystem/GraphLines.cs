@@ -87,6 +87,7 @@ internal static class GraphLines
         w.WriteNumber("ordinal", e.Ordinal);
         w.WriteNumber("chars", e.Chars);
         Time(w, "at", e.At);
+        if (!e.Connects) w.WriteBoolean("connects", false);   // written only when false, so an older line reads as connecting
     });
 
     public static string Subjects(string engine, long nodeId, IReadOnlyList<string> subjects) => Encode(w =>
@@ -172,7 +173,7 @@ internal static class GraphLines
             if (e.TryGetProperty("edge", out var edge))
                 return new EdgeLine(new GraphEdgeKey(edge[0].GetInt64(), edge[1].GetInt64(), edge[2].GetString()!),
                     new GraphEdgeState(Number(e, "weight"), Number(e, "position"), Long(e, "ordinal"), Long(e, "chars"),
-                        Time(e, "at")));
+                        Time(e, "at"), !e.TryGetProperty("connects", out var connects) || connects.GetBoolean()));
             if (e.TryGetProperty("subjects", out var subjectsOf))
                 return new SubjectsLine(e.GetProperty("engine").GetString()!, subjectsOf.GetInt64(),
                     [.. e.GetProperty("list").EnumerateArray().Select(s => s.GetString()!)]);

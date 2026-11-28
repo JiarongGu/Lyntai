@@ -48,17 +48,17 @@ public static class MemoryGraphSql
         n.valid_from AS ValidFrom, n.valid_to AS ValidTo,
         n.superseded_by AS SupersededBy, n.superseded_at AS SupersededAt,
         n.ended_reason AS EndedReason, n.revision AS Revision, n.recheck AS Recheck, n.confirmed_at AS ConfirmedAt,
-        (SELECT COUNT(*) FROM lyntai_memory_edge e WHERE e.from_id = n.id) AS Degree,
+        (SELECT COUNT(*) FROM lyntai_memory_edge e WHERE e.from_id = n.id AND e.connects = 1) AS Degree,
         (SELECT CAST(COALESCE(SUM(e.weight), 0) AS DOUBLE PRECISION)
-         FROM lyntai_memory_edge e WHERE e.from_id = n.id) AS Strength,
+         FROM lyntai_memory_edge e WHERE e.from_id = n.id AND e.connects = 1) AS Strength,
         (SELECT CAST(COALESCE(@position - MAX(e.strengthened_position), 0) AS DOUBLE PRECISION)
-         FROM lyntai_memory_edge e WHERE e.from_id = n.id) AS StrengthAge,
+         FROM lyntai_memory_edge e WHERE e.from_id = n.id AND e.connects = 1) AS StrengthAge,
         (SELECT CAST(COALESCE(@ordinal - MAX(e.strengthened_ordinal), 0) AS DOUBLE PRECISION)
-         FROM lyntai_memory_edge e WHERE e.from_id = n.id) AS StrengthOrdinalAge,
+         FROM lyntai_memory_edge e WHERE e.from_id = n.id AND e.connects = 1) AS StrengthOrdinalAge,
         (SELECT CAST(COALESCE(@chars - MAX(e.strengthened_chars), 0) AS DOUBLE PRECISION)
-         FROM lyntai_memory_edge e WHERE e.from_id = n.id) AS StrengthVolumeAge,
+         FROM lyntai_memory_edge e WHERE e.from_id = n.id AND e.connects = 1) AS StrengthVolumeAge,
         (SELECT MAX(e.strengthened_at)
-         FROM lyntai_memory_edge e WHERE e.from_id = n.id) AS StrengthenedAt
+         FROM lyntai_memory_edge e WHERE e.from_id = n.id AND e.connects = 1) AS StrengthenedAt
         """;
 
     /// <summary>Where an engine stands on every scale — <see cref="MemoryPositionRow"/>, including why a
@@ -271,17 +271,18 @@ public static class MemoryGraphSql
         {StrengthenTail}
         """;
 
+    // @accumulate and @connects are 1 or 0: a repeat adds @weight × @accumulate, and the latest write decides connects
     private const string StrengthenHead = """
         INSERT INTO lyntai_memory_edge (from_id, to_id, kind, weight, strengthened_position,
-            strengthened_ordinal, strengthened_chars, strengthened_at)
-        SELECT @from, @to, @kind, @weight, @position, @ordinal, @chars, @at
+            strengthened_ordinal, strengthened_chars, strengthened_at, connects)
+        SELECT @from, @to, @kind, @weight, @position, @ordinal, @chars, @at, @connects
         """;
 
     private const string StrengthenTail = """
         ON CONFLICT (from_id, to_id, kind)
-            DO UPDATE SET weight = lyntai_memory_edge.weight + @weight,
+            DO UPDATE SET weight = lyntai_memory_edge.weight + @weight * @accumulate,
                           strengthened_position = @position, strengthened_ordinal = @ordinal,
-                          strengthened_chars = @chars, strengthened_at = @at
+                          strengthened_chars = @chars, strengthened_at = @at, connects = @connects
         """;
 
     /// <summary>Drop a whole task/scope. Edges follow by cascade, as in <see cref="Prune"/>.</summary>
@@ -336,7 +337,7 @@ public static class MemoryGraphSql
                CAST(@position - e.strengthened_position AS DOUBLE PRECISION) AS Age,
                CAST(@ordinal - e.strengthened_ordinal AS DOUBLE PRECISION) AS OrdinalAge,
                CAST(@chars - e.strengthened_chars AS DOUBLE PRECISION) AS VolumeAge,
-               e.strengthened_at AS StrengthenedAt
+               e.strengthened_at AS StrengthenedAt, e.connects AS Connects
         FROM lyntai_memory_edge e
         JOIN lyntai_memory_node n ON n.id = e.from_id
         JOIN lyntai_memory_node t ON t.id = e.to_id
@@ -356,8 +357,8 @@ public static class MemoryGraphSql
     /// <c>@engine</c> and never over a link already held — that one keeps its weight.</summary>
     public const string ImportLink = """
         INSERT INTO lyntai_memory_edge (from_id, to_id, kind, weight, strengthened_position,
-            strengthened_ordinal, strengthened_chars, strengthened_at)
-        SELECT @from, @to, @kind, @weight, @position, @ordinal, @chars, @at
+            strengthened_ordinal, strengthened_chars, strengthened_at, connects)
+        SELECT @from, @to, @kind, @weight, @position, @ordinal, @chars, @at, @connects
         WHERE EXISTS (SELECT 1 FROM lyntai_memory_node WHERE id = @from AND engine = @engine)
           AND EXISTS (SELECT 1 FROM lyntai_memory_node WHERE id = @to AND engine = @engine)
         ON CONFLICT (from_id, to_id, kind) DO NOTHING

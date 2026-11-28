@@ -27,6 +27,12 @@ every addition.
   untyped link). An entry reached by two kinds is two rows. **A host's own `IMemoryGraphStore` must implement the request form
   and return the kind and the source of the strongest edge of each kind; a caller of the old overload passes
   `new GraphNeighbourRequest(ids, limit)`.**
+- **An edge says whether it counts as a connection and whether writing it again adds weight; batched linking is
+  required** (**D385**). `GraphEdgeWrite` gains `Connects` and `Accumulate` (both default true) and `GraphLink` gains
+  `Connects`; `Degree`, `Strength` and the strength ages read only connecting edges, and `M202611281825_MemoryEdgeConnects`
+  adds the `connects` column on both SQL backends (every existing edge connects). `IMemoryGraphStore.LinkManyAsync` no longer
+  has a default body. **A host's own `IMemoryGraphStore` must implement `LinkManyAsync`, storing both flags; a host that
+  migrates its own schema adds `connects INTEGER NOT NULL DEFAULT 1` to its edge table.**
 - **Model2Vec leaves the unknown token out of the mean, as the reference `model2vec` does** (**D367**). Through 3.5.3 `Model2VecProvider`
   averaged the `[UNK]` row in for every word its vocabulary could not piece, so such a text embedded differently from the reference, and a
   text of only such words was that row rather than the zero vector. `Model2VecProviderOptions.IncludeUnknownToken` keeps the old mean, and

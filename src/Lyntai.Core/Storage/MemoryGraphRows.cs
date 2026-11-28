@@ -126,11 +126,15 @@ public sealed class MemoryLinkRow
     public double OrdinalAge { get; set; }
     public double VolumeAge { get; set; }
     public DateTimeOffset StrengthenedAt { get; set; }
+    public long Connects { get; set; } = 1;
 
     /// <summary>Project to the contract type.</summary>
     /// <param name="encodedAt">Where the engine's own elapsed-time primitive currently stands.</param>
     public GraphLink ToLink(DateTimeOffset encodedAt) =>
-        new(FromId, ToId, Kind, Weight, Age, OrdinalAge, VolumeAge, (encodedAt - StrengthenedAt).TotalDays);
+        new(FromId, ToId, Kind, Weight, Age, OrdinalAge, VolumeAge, (encodedAt - StrengthenedAt).TotalDays)
+        {
+            Connects = Connects != 0,
+        };
 }
 
 /// <summary>Where an engine currently stands, on every scale a store tracks: the <c>Advance</c>-driven

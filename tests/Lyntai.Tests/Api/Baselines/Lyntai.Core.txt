@@ -3411,6 +3411,8 @@ struct Lyntai.Memory.GraphConfirmResult
     ToString() : String
 struct Lyntai.Memory.GraphEdgeWrite
     .ctor(Int64 From, Int64 To, String Kind = null, Double Weight = 1, Boolean Symmetric = false)
+    Accumulate : Boolean { get; init; }
+    Connects : Boolean { get; init; }
     Deconstruct(Int64& From, Int64& To, String& Kind, Double& Weight, Boolean& Symmetric) : Void
     Equals(GraphEdgeWrite other) : Boolean
     Equals(Object obj) : Boolean
@@ -3462,6 +3464,7 @@ struct Lyntai.Memory.GraphKeyed`1
 sealed class Lyntai.Memory.GraphLink
     .ctor(Int64 From, Int64 To, String Kind, Double Weight, Double Age, Double OrdinalAge, Double VolumeAge, Double ElapsedAge)
     Age : Double { get; init; }
+    Connects : Boolean { get; init; }
     Deconstruct(Int64& From, Int64& To, String& Kind, Double& Weight, Double& Age, Double& OrdinalAge, Double& VolumeAge, Double& ElapsedAge) : Void
     ElapsedAge : Double { get; init; }
     Equals(GraphLink other) : Boolean
@@ -5497,6 +5500,7 @@ static class Lyntai.Storage.MemoryGraphSql
 sealed class Lyntai.Storage.MemoryLinkRow
     .ctor()
     Age : Double { get; set; }
+    Connects : Int64 { get; set; }
     FromId : Int64 { get; set; }
     Kind : String { get; set; }
     OrdinalAge : Double { get; set; }

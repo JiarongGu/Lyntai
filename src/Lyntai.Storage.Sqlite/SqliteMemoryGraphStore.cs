@@ -615,9 +615,9 @@ public sealed class SqliteMemoryGraphStore(
         {
             ct.ThrowIfCancellationRequested();
             if (e.From == e.To) continue;   // a self-edge is never useful and would skew Degree
-            await StrengthenAsync(conn, e.From, e.To, e.Kind ?? "", e.Weight, totals, ct, tx).ConfigureAwait(false);
+            await StrengthenAsync(conn, e, e.From, e.To, totals, ct, tx).ConfigureAwait(false);
             if (e.Symmetric)
-                await StrengthenAsync(conn, e.To, e.From, e.Kind ?? "", e.Weight, totals, ct, tx).ConfigureAwait(false);
+                await StrengthenAsync(conn, e, e.To, e.From, totals, ct, tx).ConfigureAwait(false);
         }
     }
 
@@ -651,12 +651,13 @@ public sealed class SqliteMemoryGraphStore(
             await RecordReviewsAsync(conn, engine, work.Reviews, work.ReviewLogCap, ct).ConfigureAwait(false);
     }
 
-    private static Task<int> StrengthenAsync(IDbConnection conn, long from, long to, string kind,
-        double weight, MemoryPositionRow totals, CancellationToken ct, IDbTransaction? tx = null) =>
+    private static Task<int> StrengthenAsync(IDbConnection conn, GraphEdgeWrite e, long from, long to,
+        MemoryPositionRow totals, CancellationToken ct, IDbTransaction? tx = null) =>
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.StrengthenEdge,
             new
             {
-                from, to, kind, weight, position = totals.Position, ordinal = totals.Ordinal,
+                from, to, kind = e.Kind ?? "", weight = e.Weight, accumulate = e.Accumulate ? 1 : 0,
+                connects = e.Connects ? 1 : 0, position = totals.Position, ordinal = totals.Ordinal,
                 chars = totals.Chars, at = totals.EncodedAt,
             }, transaction: tx, cancellationToken: ct));
 
@@ -665,8 +666,8 @@ public sealed class SqliteMemoryGraphStore(
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.StrengthenEdgeWithinEngine,
             new
             {
-                engine, from, to, kind, weight, position = totals.Position, ordinal = totals.Ordinal,
-                chars = totals.Chars, at = totals.EncodedAt,
+                engine, from, to, kind, weight, accumulate = 1, connects = 1, position = totals.Position,
+                ordinal = totals.Ordinal, chars = totals.Chars, at = totals.EncodedAt,
             }, transaction: tx, cancellationToken: ct));
 
     /// <inheritdoc />
@@ -901,7 +902,7 @@ public sealed class SqliteMemoryGraphStore(
         var written = await conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.ImportLink,
             links.Where(l => l.From != l.To).Select(l => new
             {
-                engine, from = l.From, to = l.To, kind = l.Kind ?? "", weight = l.Weight,
+                engine, from = l.From, to = l.To, kind = l.Kind ?? "", weight = l.Weight, connects = l.Connects ? 1 : 0,
                 position = MemoryGraphAnchor.Behind(head.Position, l.Age),
                 ordinal = MemoryGraphAnchor.Behind(head.Ordinal, l.OrdinalAge),
                 chars = MemoryGraphAnchor.Behind(head.Chars, l.VolumeAge),

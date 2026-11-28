@@ -215,18 +215,20 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             if (e.From == e.To) continue; // a self-edge is never useful and would skew Degree
             // an endpoint that no longer exists (deleted mid-write-back) is skipped — the SQL foreign key's rule
             if (!_nodes.ContainsKey(e.From) || !_nodes.ContainsKey(e.To)) continue;
-            Strengthen(e.From, e.To, e.Kind, e.Weight);
-            if (e.Symmetric) Strengthen(e.To, e.From, e.Kind, e.Weight);
+            Strengthen(e.From, e.To, e);
+            if (e.Symmetric) Strengthen(e.To, e.From, e);
         }
         return change;
 
-        void Strengthen(long from, long to, string? kind, double weight)
+        void Strengthen(long from, long to, GraphEdgeWrite e)
         {
-            var key = new GraphEdgeKey(from, to, kind ?? "");
+            var key = new GraphEdgeKey(from, to, e.Kind ?? "");
             var at = planned.TryGetValue(key, out var i) ? i : -1;
-            var current = at >= 0 ? change.Edges[at].Edge.Weight
-                : _out.TryGetValue(from, out var outs) && outs.TryGetValue((to, key.Kind), out var edge) ? edge.Weight : 0;
-            var next = new GraphEdgeState(current + weight, totals.Position, totals.Ordinal, totals.Chars, totals.EncodedAt);
+            double? current = at >= 0 ? change.Edges[at].Edge.Weight
+                : _out.TryGetValue(from, out var outs) && outs.TryGetValue((to, key.Kind), out var edge) ? edge.Weight : null;
+            // a repeat adds the weight only when it accumulates; a first write is the weight either way
+            var weight = current is { } held ? (e.Accumulate ? held + e.Weight : held) : e.Weight;
+            var next = new GraphEdgeState(weight, totals.Position, totals.Ordinal, totals.Chars, totals.EncodedAt, e.Connects);
             if (at >= 0) change.Edges[at] = (key, next);
             else
             {
@@ -596,7 +598,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             if (!planned.Add(key)) continue;
             change.Edges.Add((key, new GraphEdgeState(link.Weight, MemoryGraphAnchor.Behind(head.Position, link.Age),
                 MemoryGraphAnchor.Behind(head.Ordinal, link.OrdinalAge), MemoryGraphAnchor.Behind(head.Chars, link.VolumeAge),
-                MemoryGraphAnchor.Behind(head.EncodedAt, link.ElapsedAge))));
+                MemoryGraphAnchor.Behind(head.EncodedAt, link.ElapsedAge), link.Connects)));
         }
         return change;
     }
@@ -799,7 +801,10 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             .Where(e => _nodes.TryGetValue(e.Key.To, out var to) && to.Record.Engine == engine && to.Record.TaskKey == taskKey)
             .OrderBy(e => e.Key.From).ThenBy(e => e.Key.To).ThenBy(e => e.Key.Kind, StringComparer.Ordinal)
             .Select(e => new GraphLink(e.Key.From, e.Key.To, e.Key.Kind, e.Edge.Weight, totals.Position - e.Edge.Position,
-                totals.Ordinal - e.Edge.Ordinal, totals.Chars - e.Edge.Chars, (totals.EncodedAt - e.Edge.At).TotalDays));
+                totals.Ordinal - e.Edge.Ordinal, totals.Chars - e.Edge.Chars, (totals.EncodedAt - e.Edge.At).TotalDays)
+            {
+                Connects = e.Edge.Connects,
+            });
         var subjects = new Dictionary<long, IReadOnlyList<string>>();
         foreach (var row in rows)
             if (_subjects.TryGetValue(row.Id, out var byEngine) && byEngine.TryGetValue(engine, out var mine))
@@ -852,7 +857,9 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     private GraphNode ToNode(GraphRow row, GraphTotals totals)
     {
         var (r, s) = (row.Record, row.State);
-        IReadOnlyCollection<GraphEdgeState> edges = _out.TryGetValue(row.Id, out var outs) ? outs.Values : [];
+        // only an edge that connects says how connected its source is — the SQL node columns' `connects = 1`
+        IReadOnlyCollection<GraphEdgeState> edges = _out.TryGetValue(row.Id, out var outs)
+            ? [.. outs.Values.Where(e => e.Connects)] : [];
         return new GraphNode(
             r.Id, r.Engine, r.TaskKey, r.Scope, r.Headline, r.Content, r.Grade, r.CreatedAt, s.RecallCount,
             s.Stability, totals.Position - s.LastRecalledPosition,

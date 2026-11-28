@@ -519,22 +519,23 @@ public sealed class PostgresMemoryGraphStore(
     {
         var directed = edges.Where(e => e.From != e.To)   // a self-edge is never useful and would skew Degree
             .SelectMany(e => e.Symmetric
-                ? new[] { (From: e.From, To: e.To, Kind: e.Kind ?? "", e.Weight), (From: e.To, To: e.From, Kind: e.Kind ?? "", e.Weight) }
-                : [(From: e.From, To: e.To, Kind: e.Kind ?? "", e.Weight)])
+                ? new[] { (From: e.From, To: e.To, Kind: e.Kind ?? "", Edge: e), (From: e.To, To: e.From, Kind: e.Kind ?? "", Edge: e) }
+                : [(From: e.From, To: e.To, Kind: e.Kind ?? "", Edge: e)])
             .OrderBy(e => e.From).ThenBy(e => e.To).ThenBy(e => e.Kind, StringComparer.Ordinal);
-        foreach (var (from, to, kind, weight) in directed)
+        foreach (var (from, to, _, edge) in directed)
         {
             ct.ThrowIfCancellationRequested();
-            await StrengthenAsync(conn, from, to, kind, weight, totals, ct, tx).ConfigureAwait(false);
+            await StrengthenAsync(conn, edge, from, to, totals, ct, tx).ConfigureAwait(false);
         }
     }
 
-    private static Task<int> StrengthenAsync(IDbConnection conn, long from, long to, string kind,
-        double weight, MemoryPositionRow totals, CancellationToken ct, IDbTransaction? tx = null) =>
+    private static Task<int> StrengthenAsync(IDbConnection conn, GraphEdgeWrite e, long from, long to,
+        MemoryPositionRow totals, CancellationToken ct, IDbTransaction? tx = null) =>
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.StrengthenEdge,
             new
             {
-                from, to, kind, weight, position = totals.Position, ordinal = totals.Ordinal,
+                from, to, kind = e.Kind ?? "", weight = e.Weight, accumulate = e.Accumulate ? 1 : 0,
+                connects = e.Connects ? 1 : 0, position = totals.Position, ordinal = totals.Ordinal,
                 chars = totals.Chars, at = totals.EncodedAt,
             }, transaction: tx, cancellationToken: ct));
 
@@ -543,8 +544,8 @@ public sealed class PostgresMemoryGraphStore(
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.StrengthenEdgeWithinEngine,
             new
             {
-                engine, from, to, kind, weight, position = totals.Position, ordinal = totals.Ordinal,
-                chars = totals.Chars, at = totals.EncodedAt,
+                engine, from, to, kind, weight, accumulate = 1, connects = 1, position = totals.Position,
+                ordinal = totals.Ordinal, chars = totals.Chars, at = totals.EncodedAt,
             }, transaction: tx, cancellationToken: ct));
 
     /// <inheritdoc />
@@ -849,7 +850,7 @@ public sealed class PostgresMemoryGraphStore(
         var written = await conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.ImportLink,
             links.Where(l => l.From != l.To).Select(l => new
             {
-                engine, from = l.From, to = l.To, kind = l.Kind ?? "", weight = l.Weight,
+                engine, from = l.From, to = l.To, kind = l.Kind ?? "", weight = l.Weight, connects = l.Connects ? 1 : 0,
                 position = MemoryGraphAnchor.Behind(head.Position, l.Age),
                 ordinal = MemoryGraphAnchor.Behind(head.Ordinal, l.OrdinalAge),
                 chars = MemoryGraphAnchor.Behind(head.Chars, l.VolumeAge),

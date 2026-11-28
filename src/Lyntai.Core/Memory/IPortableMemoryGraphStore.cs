@@ -65,7 +65,12 @@ public sealed record MemoryGraphExport(
 /// <param name="VolumeAge">Characters written since then.</param>
 /// <param name="ElapsedAge">Real days since then, as of the engine's most recent write.</param>
 public sealed record GraphLink(long From, long To, string Kind, double Weight,
-    double Age, double OrdinalAge, double VolumeAge, double ElapsedAge);
+    double Age, double OrdinalAge, double VolumeAge, double ElapsedAge)
+{
+    /// <summary>Whether the link counts as a connection of its source (<see cref="GraphEdgeWrite.Connects"/>); true for
+    /// an export that predates the flag.</summary>
+    public bool Connects { get; init; } = true;
+}
 
 /// <summary>A node to insert WITH its state, for <see cref="IPortableMemoryGraphStore.ImportNodesAsync"/>. Every field
 /// means what the same-named <see cref="GraphNode"/> member means; each age is relative to the head of the engine the

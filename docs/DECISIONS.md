@@ -454,8 +454,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D382](#d382--a-seed-rank-carries-the-value-its-channel-ranked-by-so-a-hit-found-by-meaning-reads-on-its-own-scale-2026-11-28) | 2026-11-28 | a seed rank carries the value its channel ranked by, so a hit found by meaning reads on its own s… |
 | [D383](#d383--a-spaceless-run-is-read-to-the-querys-own-cap-so-a-long-cjk-cues-last-words-reach-the-text-index-2026-11-28) | 2026-11-28 | a spaceless run is read to the query's own cap, so a long CJK cue's last words reach the text index |
 | [D384](#d384--a-neighbour-read-returns-one-row-per-reached-entry-and-edge-kind-with-its-origin-cut-per-kind-2026-11-28) | 2026-11-28 | a neighbour read returns one row per reached entry and edge kind, with its origin, cut per kind |
+| [D385](#d385--an-edge-says-whether-it-counts-as-a-connection-and-whether-a-repeat-adds-weight-the-batched-link-is-required-2026-11-28) | 2026-11-28 | an edge says whether it counts as a connection and whether a repeat adds weight; the batched link… |
 
-**379 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**380 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9125,3 +9126,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** Filtering in the engine after an over-fetch (the store's cut has already dropped the rarer kind). An optional capability interface beside the old member (a permanent second path on which kinds silently do nothing). One overall limit with kinds attached (the majority kind still fills it).
 
 **Re-opens** when a store must return more than the strongest edge per entry and kind.
+
+## D385 — an edge says whether it counts as a connection and whether a repeat adds weight; the batched link is required (2026-11-28)
+
+**Standing.** As D384, `TASKS.md` Part 538; the working agent's reading, which the owner may reverse — not the owner's words.
+
+**Decided.** `GraphEdgeWrite` carries `Connects` (default true) and `Accumulate` (default true), stored as a `connects` integer on both SQL backends (`M202611281825`), in the shared core and the file-system journal, and on `GraphLink` for a carry between stores. `Degree`, `Strength` and the strength ages read only connecting edges. A non-accumulating write keeps the stored weight and restamps the marks. `IMemoryGraphStore.LinkManyAsync` is required, since it is the one path that carries both flags; `LinkAsync` stays an accumulating, connecting link.
+
+**Why.** An edge every entry has (to the entry written before it) would otherwise slow every entry's forgetting by the same amount and say nothing, and a write repeated would thicken the edges it derives, which is how write count came to weigh too much. A per-engine list of kinds that count would have made the node columns both backends share take a parameter at every use.
+
+**Rejected.** A per-engine list of counting kinds (the shared SQL would take it at nine sites). A boolean column on Postgres (the shared columns would need a second spelling, D187). Keeping the default body of `LinkManyAsync` (its loop over `LinkAsync` drops both flags silently, and the in-memory store took exactly that path).
+
+**Re-opens** when an edge needs a weight towards strength other than all or nothing.

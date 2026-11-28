@@ -265,11 +265,10 @@ internal static class StoreFault
 
 /// <summary>An <see cref="IMemoryGraphStore"/> forwarding every member to a real in-process store, so a
 /// double overrides only the members that differ; every forward calls <see cref="OnCall"/> first.
-/// <para><b>It deliberately does not declare the two default-body members</b>, <c>LinkManyAsync</c> and
-/// <c>WriteBackAsync</c>: the interface's own bodies then route through THIS double's <c>LinkAsync</c>,
-/// <c>TouchAsync</c> and <c>RecordReviewsAsync</c>, so a hostile or counting override still sees the
-/// write-back. A double that must intercept those two re-lists <see cref="IMemoryGraphStore"/> and declares
-/// them itself.</para></summary>
+/// <para><b>It deliberately does not declare <c>WriteBackAsync</c></b>, the one default-body member: the interface's
+/// own body then routes through THIS double's <c>TouchAsync</c>, <c>LinkManyAsync</c> and <c>RecordReviewsAsync</c>,
+/// so a hostile or counting override still sees the write-back. A double that must intercept it re-lists
+/// <see cref="IMemoryGraphStore"/> and declares it itself.</para></summary>
 internal class DelegatingGraphStore : IMemoryGraphStore
 {
     /// <summary>The real store. Typed as the INTERFACE, because the in-process store takes the two
@@ -300,6 +299,9 @@ internal class DelegatingGraphStore : IMemoryGraphStore
     public virtual Task LinkAsync(string engine, long from, long to, string? kind, double weight, bool symmetric,
         CancellationToken ct = default)
     { OnCall(nameof(LinkAsync)); return Inner.LinkAsync(engine, from, to, kind, weight, symmetric, ct); }
+
+    public virtual Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges, CancellationToken ct = default)
+    { OnCall(nameof(LinkManyAsync)); return Inner.LinkManyAsync(engine, edges, ct); }
 
     public virtual Task<int> PruneAsync(string engine, string taskKey, string? scope,
         double? maxAgeOverStability, TimeSpan? olderThan, CancellationToken ct = default)
@@ -356,7 +358,7 @@ internal sealed class TimingOutGraphStore(params string[] timesOutOn) : Delegati
 
     // Declared, so they can be gated by name too: the interface's bodies would route through the members
     // above and never observe these two names.
-    public Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges, CancellationToken ct = default)
+    public override Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges, CancellationToken ct = default)
     { OnCall(nameof(LinkManyAsync)); return Inner.LinkManyAsync(engine, edges, ct); }
 
     public Task WriteBackAsync(string engine, GraphWriteBack work, CancellationToken ct = default)
@@ -670,7 +672,7 @@ internal sealed class WriteBackCountingGraphStore : DelegatingGraphStore, IMemor
         }
     }
 
-    public Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges,
+    public override Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges,
         CancellationToken ct = default)
     {
         DirectBatchedLinks++;
@@ -702,14 +704,12 @@ internal sealed class LinkCountingGraphStore : DelegatingGraphStore, IMemoryGrap
         EdgesWritten++;
     }
 
-    // Declared rather than left to the interface's default body, which would loop LinkAsync and make the
-    // two counters indistinguishable — the whole point is telling one call from ten.
-    public async Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges,
+    // Counted apart from LinkAsync — the whole point is telling one call from ten.
+    public override Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges,
         CancellationToken ct = default)
     {
         BatchedLinks++;
         EdgesWritten += edges.Count;
-        foreach (var e in edges)
-            await Inner.LinkAsync(engine, e.From, e.To, e.Kind, e.Weight, e.Symmetric, ct);
+        return Inner.LinkManyAsync(engine, edges, ct);
     }
 }

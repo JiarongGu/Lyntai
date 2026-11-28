@@ -30,7 +30,8 @@ internal sealed record GraphRow(GraphNodeRecord Record, GraphNodeState State)
 internal readonly record struct GraphEdgeKey(long From, long To, string Kind);
 
 /// <summary>An edge's RAW weight, which only grows, and the four marks of when it was last strengthened.</summary>
-internal readonly record struct GraphEdgeState(double Weight, double Position, long Ordinal, long Chars, DateTimeOffset At);
+internal readonly record struct GraphEdgeState(double Weight, double Position, long Ordinal, long Chars, DateTimeOffset At,
+    bool Connects = true);
 
 /// <summary>One engine's position on every scale: the <c>Advance</c>-driven one and the three primitives that
 /// advance unconditionally. Frozen between writes — a recall moves none of them.</summary>

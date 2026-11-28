@@ -144,7 +144,7 @@ CREATE TABLE lyntai_memory_edge (
     to_id INTEGER NOT NULL REFERENCES lyntai_memory_node(id) ON DELETE CASCADE,
     kind TEXT NOT NULL DEFAULT '',
     weight REAL NOT NULL,
-    strengthened_position REAL NOT NULL, strengthened_ordinal INTEGER NOT NULL DEFAULT 0, strengthened_chars INTEGER NOT NULL DEFAULT 0, strengthened_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.0000000+00:00',
+    strengthened_position REAL NOT NULL, strengthened_ordinal INTEGER NOT NULL DEFAULT 0, strengthened_chars INTEGER NOT NULL DEFAULT 0, strengthened_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.0000000+00:00', connects INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (from_id, to_id, kind)
 );
 

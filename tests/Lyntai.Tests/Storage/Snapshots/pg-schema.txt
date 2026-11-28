@@ -41,6 +41,7 @@ lyntai_job_slot|worker_id|text|YES|
 lyntai_kv|key|text|NO|
 lyntai_kv|updated_at|timestamp with time zone|NO|
 lyntai_kv|value|text|NO|
+lyntai_memory_edge|connects|integer|NO|1
 lyntai_memory_edge|from_id|bigint|NO|
 lyntai_memory_edge|kind|text|NO|''::text
 lyntai_memory_edge|strengthened_at|timestamp with time zone|NO|'1970-01-01 00:00:00+00'::timestamp with time zone

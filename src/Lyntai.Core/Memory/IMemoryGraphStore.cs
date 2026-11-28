@@ -168,10 +168,21 @@ public sealed record GraphNode(
 /// <param name="From">Source node id.</param>
 /// <param name="To">Target node id.</param>
 /// <param name="Kind">Optional relation name; null is an untyped association.</param>
-/// <param name="Weight">How much to add to the edge.</param>
+/// <param name="Weight">How much to add to the edge, or its weight when <see cref="Accumulate"/> is false.</param>
 /// <param name="Symmetric">Write the reverse edge too.</param>
 public readonly record struct GraphEdgeWrite(
-    long From, long To, string? Kind = null, double Weight = 1, bool Symmetric = false);
+    long From, long To, string? Kind = null, double Weight = 1, bool Symmetric = false)
+{
+    /// <summary>Whether the edge counts as a connection of its source — toward <see cref="GraphNode.Degree"/>,
+    /// <see cref="GraphNode.Strength"/> and the strength ages retention reads. True by default; an edge every entry has
+    /// (to the entry written before it) passes false, so it is walked without slowing anyone's forgetting
+    /// (<c>docs/DECISIONS.md</c> D385). The latest write of an edge decides it.</summary>
+    public bool Connects { get; init; } = true;
+
+    /// <summary>Whether writing the edge again adds <see cref="Weight"/> to it. True by default, as an explicit link
+    /// always has; false keeps the stored weight and restamps the edge's marks.</summary>
+    public bool Accumulate { get; init; } = true;
+}
 
 /// <summary>Everything one recall writes back, for <see cref="IMemoryGraphStore.WriteBackAsync"/>. Each part
 /// carries exactly the arguments its own member takes, so the combined path can make no promise the three
@@ -537,16 +548,15 @@ public interface IMemoryGraphStore
     /// <see cref="GraphMemoryOptions.CoActivationCap"/> hits — C(5,2) = ten edges at the shipped cap — and
     /// doing that through <see cref="LinkAsync"/> costs ten connection opens and ten position-totals reads
     /// for twenty upserts. On <c>memory-scale</c> the whole write-back was <b>81% of a 1k recall's p50</b>.
-    /// A relational store overrides this to pay the fixed costs once.</para>
+    /// A relational store pays the fixed costs once.</para>
     ///
-    /// <para><b>It has a DEFAULT BODY on purpose.</b> Every other member added to this interface since 3.0
-    /// was required, and a BYO store must not break for a performance change it gains nothing from — the
-    /// loop below is exactly what the engine used to do inline, so a store that ignores this is correct and
-    /// merely no faster. Overriding is an optimization, never a contract.</para>
+    /// <para><b>Required, because it is the one link path that carries <see cref="GraphEdgeWrite.Connects"/> and
+    /// <see cref="GraphEdgeWrite.Accumulate"/></b> (<c>docs/DECISIONS.md</c> D385): a loop over
+    /// <see cref="LinkAsync"/> would drop both and write every edge as a connecting, accumulating one.</para>
     ///
-    /// <para><b>Order is not significant and duplicates are additive</b>, matching
+    /// <para><b>Order is not significant and an accumulating duplicate is additive</b>, matching
     /// <see cref="LinkAsync"/>: two writes of the same pair strengthen it twice, whether they arrive in one
-    /// call or two.</para>
+    /// call or two; a non-accumulating one restamps it.</para>
     ///
     /// <para><b>One position snapshot for the whole batch is more CORRECT, not merely faster.</b> Every edge
     /// in a recall's co-activation set was strengthened by the SAME retrieval, so stamping them all at one
@@ -556,13 +566,7 @@ public interface IMemoryGraphStore
     /// <param name="engine">The owning engine's name.</param>
     /// <param name="edges">The edges to write; an empty list is a no-op.</param>
     /// <param name="ct">Cancellation.</param>
-    async Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(edges);
-        foreach (var e in edges)
-            await LinkAsync(engine, e.From, e.To, e.Kind, e.Weight, e.Symmetric, ct).ConfigureAwait(false);
-    }
+    Task LinkManyAsync(string engine, IReadOnlyList<GraphEdgeWrite> edges, CancellationToken ct = default);
 
     /// <summary>The whole of one recall's write-back as a single call — the touch, the co-activation edges
     /// and the review-log rows — each part keeping its own member's semantics exactly.

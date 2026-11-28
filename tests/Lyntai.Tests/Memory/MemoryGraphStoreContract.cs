@@ -1413,6 +1413,52 @@ public static class MemoryGraphStoreContract
         Assert.Equal(3, node!.Degree);
     }
 
+    /// <summary>An edge written as not connecting is walked but says nothing about how connected its source is: no
+    /// degree, no strength, no strength age — so an edge every entry has, such as one to the entry written before it,
+    /// slows nobody's forgetting.</summary>
+    public static async Task An_edge_that_does_not_connect_adds_no_degree_or_strength(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var b = await store.UpsertAsync(Write("e", key, "beta"));
+        await store.LinkManyAsync("e", [new GraphEdgeWrite(a, b, "seq", 1) { Connects = false }]);
+
+        var node = await store.GetAsync("e", a);
+
+        Assert.Equal((0, 0.0), (node!.Degree, node.Strength));
+        Assert.Equal(b, Assert.Single(await store.NeighboursAsync("e", key, [a], 10)).Node.Id);
+    }
+
+    /// <summary>A non-accumulating edge written again keeps its weight and restamps its marks: a write repeated says
+    /// nothing new about how strongly two entries belong together.</summary>
+    public static async Task A_non_accumulating_edge_written_twice_keeps_its_weight(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var b = await store.UpsertAsync(Write("e", key, "beta"));
+        await store.LinkManyAsync("e", [new GraphEdgeWrite(a, b, "k", 1) { Accumulate = false }]);
+        await Crowd(store, "e", key, 3);
+        await store.LinkManyAsync("e", [new GraphEdgeWrite(a, b, "k", 1) { Accumulate = false }]);
+
+        var edge = Assert.Single(await store.NeighboursAsync("e", key, [a], 10));
+
+        Assert.Equal((1.0, 0.0), (edge.EdgeWeight, edge.EdgeOrdinalAge));
+    }
+
+    public static async Task A_portable_link_carries_whether_it_connects(IMemoryGraphStore store, string key)
+    {
+        var portable = Assert.IsAssignableFrom<IPortableMemoryGraphStore>(store);
+        var a = await store.UpsertAsync(Write("port-c", key, "alpha"));
+        var b = await store.UpsertAsync(Write("port-c", key, "beta"));
+        await store.LinkManyAsync("port-c", [new GraphEdgeWrite(a, b, "seq", 1) { Connects = false }]);
+
+        var exported = await portable.ExportAsync("port-c", key, "s");
+        var results = await portable.ImportNodesAsync("port-c-to", key, [.. exported.Nodes.Select(n => Carried(n, exported.Subjects))]);
+        var map = exported.Nodes.Select((n, i) => (n.Id, results[i].Id)).ToDictionary(p => p.Item1, p => p.Item2);
+        await portable.ImportLinksAsync("port-c-to", [.. exported.Links.Select(l => l with { From = map[l.From], To = map[l.To] })]);
+
+        Assert.False(Assert.Single(exported.Links).Connects);
+        Assert.Equal(0, (await store.GetAsync("port-c-to", map[a]))!.Degree);
+    }
+
     public static async Task A_node_reports_its_connection_strength_and_freshness(
         IMemoryGraphStore store, string key)
     {

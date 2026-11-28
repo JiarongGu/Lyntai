@@ -71,6 +71,7 @@ internal static class GraphPortableLines
                 w.WriteString("kind", link.Kind);
                 w.WriteNumber("weight", link.Weight);
                 Ages(w, link.Age, link.OrdinalAge, link.VolumeAge, link.ElapsedAge);
+                if (!link.Connects) w.WriteBoolean("connects", false);   // absent reads as connecting, as older files do
             }, ct).ConfigureAwait(false);
         }
     }
@@ -119,7 +120,10 @@ internal static class GraphPortableLines
                 links.Add(new GraphLink(MemoryPortableFormat.Whole(line, "from"), MemoryPortableFormat.Whole(line, "to"),
                     MemoryPortableFormat.OptionalString(line, "kind") ?? "",MemoryPortableFormat.Number(line, "weight", nonNegative: true),
                     MemoryPortableFormat.Number(line, "age", nonNegative: true), MemoryPortableFormat.Number(line, "ordinalAge", nonNegative: true),
-                    MemoryPortableFormat.Number(line, "volumeAge", nonNegative: true), MemoryPortableFormat.Number(line, "elapsedAge")));
+                    MemoryPortableFormat.Number(line, "volumeAge", nonNegative: true), MemoryPortableFormat.Number(line, "elapsedAge"))
+                {
+                    Connects = MemoryPortableFormat.OptionalBool(line, "connects", absent: true),
+                });
                 continue;
             }
             if (line.Record != MemoryPortableFormat.Graph)

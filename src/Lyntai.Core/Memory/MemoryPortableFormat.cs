@@ -98,6 +98,13 @@ internal static class MemoryPortableFormat
         : value.ValueKind == JsonValueKind.String ? value.GetString()
         : throw Refuse(line.Number, $"carries a \"{name}\" that is not a string");
 
+    /// <summary>An optional boolean property: <paramref name="absent"/> when absent or JSON null, refused when present and
+    /// not a boolean.</summary>
+    public static bool OptionalBool(MemoryPortableLine line, string name, bool absent) =>
+        !line.Body.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null ? absent
+        : value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean()
+        : throw Refuse(line.Number, $"carries a \"{name}\" that is not a boolean");
+
     /// <summary>An optional string→string map, null when absent, JSON null or empty.</summary>
     public static Dictionary<string, string>? Map(MemoryPortableLine line, string name)
     {
