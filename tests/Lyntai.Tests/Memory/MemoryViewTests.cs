@@ -237,8 +237,8 @@ public class MemoryViewTests
         await Assert.ThrowsAsync<NotSupportedException>(() => blend.ConfirmAsync("owned", paris, MemoryCheckOutcome.Held));
         await Assert.ThrowsAsync<ArgumentException>(() => blend.RememberAsync(   // names no member that holds the entry
             new MemoryWrite("owned", "s", "lives in Rome") { Supersedes = [paris] }));
-        Assert.Empty((await blend.ExpandInTaskAsync(paris, "mine", 1, null, MemoryDetail.Full, default)).Items);
-        Assert.NotEmpty((await blend.ExpandInTaskAsync(paris, "owned", 1, null, MemoryDetail.Full, default)).Items);
+        Assert.Empty((await blend.ExpandAsync(new MemoryExpansion(paris) { TaskKey = "mine", Detail = MemoryDetail.Full })).Items);
+        Assert.NotEmpty((await blend.ExpandAsync(new MemoryExpansion(paris) { TaskKey = "owned", Detail = MemoryDetail.Full })).Items);
     }
 
     [Fact]

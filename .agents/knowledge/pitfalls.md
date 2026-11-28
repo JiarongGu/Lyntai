@@ -1650,8 +1650,8 @@ benched tenant, an unbounded engine or a render nobody cancelled.
   A `MemoryRef` is (engine, id) and ids are sequential, so `ExpandAsync` read the node and took its task FROM the node:
   a tool pinned to one task expanded a reference of another, and reinforced it (**D92**'s boundary held for every search
   and not for this door). **Ask of every read that takes a reference rather than a query where the task comes from**;
-  `ITaskExpandableMemory` keeps the check inside the engine, before any read or reinforcement, and a refusal looks
-  like a missing entry (`MemoryToolsTests`).
+  `MemoryExpansion.TaskKey` keeps the check inside the engine, before any read or reinforcement, and a refusal looks
+  like a missing entry (`MemoryExpansionRequestTests`).
 
 ## Refactoring & namespace moves
 

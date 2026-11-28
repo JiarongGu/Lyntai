@@ -136,8 +136,10 @@ public static class MemoryWalk
                 {
                     // the query's own detail and valid-time reading, so a caller states each ONCE and every step
                     // honours it
-                    near = await expandable.ExpandAsync(seed.Reference, opts.Hops, null, query.Detail, query.Validity, ct)
-                        .ConfigureAwait(false);
+                    near = await expandable.ExpandAsync(new MemoryExpansion(seed.Reference)
+                    {
+                        Hops = opts.Hops, Detail = query.Detail, Validity = query.Validity,
+                    }, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception ex) when (!MemoryCallerMistake.Is(ex))

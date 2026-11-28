@@ -42,7 +42,7 @@ public enum MemoryWriteRouting
 /// default; fanning out is what fills a blend whose members index the same material differently.</para>
 /// </summary>
 public sealed class CompositeMemoryEngine
-    : IMemoryEngine, IExpandableMemory, ITaskExpandableMemory, ILinkableMemory, IForgettableMemory, IPrunableMemory,
+    : IMemoryEngine, IExpandableMemory, ILinkableMemory, IForgettableMemory, IPrunableMemory,
         IReindexableMemory, IPortableMemory, ITemporalMemory, IEndableMemory, IMemoryCandidates, IRelatableMemory, IConfirmableMemory,
         IKeyedMemory, ISupersedingMemory, IViewableMemory
 {
@@ -433,43 +433,35 @@ public sealed class CompositeMemoryEngine
     }
 
     /// <inheritdoc />
-    public async Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-        MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default)
+    /// <remarks>The whole request goes to the owning member. Where that member cannot expand, it fails OPEN, with no
+    /// neighbours rather than an error, as every recall-shaped read here degrades. A reference into a view expands
+    /// through the view, and only for the view's own task when <see cref="MemoryExpansion.TaskKey"/> names one.</remarks>
+    public async Task<MemoryRecall> ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(expansion);
+        var reference = expansion.Reference;
         if (ViewFor(reference) is { } view)
-            return ToRecall(await view.ExpandAsync(reference, hops, charBudget, detail, default, ct).ConfigureAwait(false));
-        var owner = Owner(reference);
-        // fail OPEN: a member that cannot expand yields no neighbours rather than an error, because every
-        // recall-shaped read in this library degrades rather than throwing
-        return owner is IExpandableMemory expandable
-            ? await expandable.ExpandAsync(reference, hops, charBudget, detail, ct).ConfigureAwait(false)
+            return expansion.TaskKey is null || string.Equals(view.TaskKey, expansion.TaskKey, StringComparison.Ordinal)
+                ? ToRecall(await view.ExpandAsync(reference, expansion.Hops, expansion.CharBudget, expansion.Detail,
+                    expansion.Validity, ct).ConfigureAwait(false))
+                : MemoryRecall.Empty;
+        return Owner(reference) is IExpandableMemory expandable
+            ? await expandable.ExpandAsync(expansion, ct).ConfigureAwait(false)
             : MemoryRecall.Empty;
     }
 
     /// <inheritdoc />
-    public async Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops, int? charBudget, MemoryDetail detail,
-        MemoryValidityReading validity, CancellationToken ct = default)
-    {
-        if (ViewFor(reference) is { } view)
-            return ToRecall(await view.ExpandAsync(reference, hops, charBudget, detail, validity, ct).ConfigureAwait(false));
-        var owner = Owner(reference);
-        return owner is IExpandableMemory expandable
-            ? await expandable.ExpandAsync(reference, hops, charBudget, detail, validity, ct).ConfigureAwait(false)
-            : MemoryRecall.Empty;
-    }
+    public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
+        MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) =>
+        ExpandAsync(new MemoryExpansion(reference) { Hops = hops, CharBudget = charBudget, Detail = detail }, ct);
 
     /// <inheritdoc />
-    /// <remarks>Fails CLOSED where the owning member cannot expand inside a task: it cannot say which task the entry
-    /// is in, and the caller asked for a boundary. A reference into a view expands only for the view's own task.</remarks>
-    public async Task<MemoryRecall> ExpandInTaskAsync(MemoryRef reference, string taskKey, int hops, int? charBudget,
-        MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct = default) =>
-        ViewFor(reference) is { } view
-            ? string.Equals(view.TaskKey, taskKey, StringComparison.Ordinal)
-                ? ToRecall(await view.ExpandAsync(reference, hops, charBudget, detail, validity, ct).ConfigureAwait(false))
-                : MemoryRecall.Empty
-        : Owner(reference) is ITaskExpandableMemory scoped
-            ? await scoped.ExpandInTaskAsync(reference, taskKey, hops, charBudget, detail, validity, ct).ConfigureAwait(false)
-            : MemoryRecall.Empty;
+    public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops, int? charBudget, MemoryDetail detail,
+        MemoryValidityReading validity, CancellationToken ct = default) =>
+        ExpandAsync(new MemoryExpansion(reference)
+        {
+            Hops = hops, CharBudget = charBudget, Detail = detail, Validity = validity,
+        }, ct);
 
     /// <inheritdoc />
     /// <remarks>Asked of the first member that can offer candidates and store the write's grade — the one a write would

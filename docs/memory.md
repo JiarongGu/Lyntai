@@ -1138,7 +1138,7 @@ expansion or a `RevisionOfAsync` reads anything**, and a refusal returns nothing
 and an expansion's neighbours are not asked about, so an entry the check refuses by name can come back as a neighbour of one it
 permits. The view is of a task the host already chose to share; a host that must hide an entry keeps it in another task. `CompositeMemoryEngine.Views` recalls from views beside its members (each in its own task, no scope) and routes `ExpandAsync`
 by `MemoryRef.Engine`; `LinkAsync`, `RelateAsync`, `EndAsync`, `ConfirmAsync` on a view's reference throw `NotSupportedException`, and the
-views are not members, so removal, re-embedding and export never visit them. `ExpandInTaskAsync` reaches a view only for the view's own
+views are not members, so removal, re-embedding and export never visit them. An expansion naming a `MemoryExpansion.TaskKey` reaches a view only for the view's own
 task. A reader that relies on a shared fact stores a citation with a `Recheck` (MC5) and adds no cross-task link (**D92**). An engine with no
 graph member, or a store without revisions (`IEndableMemoryGraphStore`), reports `HoldsView` false and `ViewOf` throws.
 

@@ -459,8 +459,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D387](#d387--the-edge-kinds-lyntai-writes-read-as-verbs-from-source-to-target-and-an-app-link-may-not-take-one-2026-11-28) | 2026-11-28 | the edge kinds Lyntai writes read as verbs from source to target, and an app link may not take one |
 | [D388](#d388--traversal-is-a-singular-policy-that-chooses-the-edge-kinds-a-read-asks-for-and-weighs-what-comes-back-2026-11-28) | 2026-11-28 | traversal is a singular policy that chooses the edge kinds a read asks for and weighs what comes… |
 | [D389](#d389--an-item-reached-by-traversal-carries-its-reach-steps-from-the-nearest-hit-that-hit-and-the-last-edge-2026-11-28) | 2026-11-28 | an item reached by traversal carries its reach: steps from the nearest hit, that hit, and the las… |
+| [D390](#d390--an-expansion-is-one-request-record-that-every-door-forwards-whole-2026-11-28) | 2026-11-28 | an expansion is one request record that every door forwards whole |
 
-**384 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**385 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9190,3 +9191,15 @@ recall and its write-back is already a silent skip).
 **Rejected.** The whole path (a list per item, unbounded, when the middle of a chain is already in the result or one expansion away). A hop count alone (says how far, not along what). The decayed edge weight (it changes with every write, so two reads of one edge disagree; decay is a traversal input, D388).
 
 **Re-opens** when a consumer must render or check the full path rather than its last edge.
+
+## D390 — an expansion is one request record that every door forwards whole (2026-11-28)
+
+**Standing.** As D384, `TASKS.md` Part 538; the shape is the working agent's, which the owner may reverse.
+
+**Decided.** `IExpandableMemory.ExpandAsync(MemoryExpansion)` is the one member an engine implements; the positional overloads are default methods that build the record, and a blend, a view, the memory tools and `MemoryWalk` pass the whole record on. The task bound is `MemoryExpansion.TaskKey`, which an engine must honour, so the separate in-task interface D241 added is gone. A walk sets no task: a blend's view items live in the view's task.
+
+**Why.** Each field an expansion gained (valid time, then the task, now a lens and whether the caller chose it) was another overload, and a door that forwarded the old shape dropped the new field silently, the composite's five-argument form among them.
+
+**Rejected.** Another overload per field (the silent drop above). Keeping the in-task interface beside the record (two ways to say one field). Refusing a BYO engine the expand tool unless it declares task support, as D241 did: the record hands every engine the task, so the declaration would only restate it — the cost is that an engine ignoring `TaskKey` now reads across tasks where it was refused.
+
+**Re-opens** when an expansion needs something a single read of one entry cannot carry, such as several entries at once.

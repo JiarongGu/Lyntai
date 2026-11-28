@@ -411,8 +411,7 @@ public class MemoryWalkLaterStepFaultTests
                 [new MemoryItem(new MemoryRef(Name, "1"), "a fact", null, MemoryGrade.Associative, 1, 1, 0)],
                 MemorySources.Graph));
 
-        public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-            MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) =>
+        public Task<MemoryRecall> ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default) =>
             throw fault;
     }
 }

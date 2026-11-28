@@ -122,30 +122,31 @@ public class MemoryToolsTests
     }
 
     [Fact]
-    public async Task Expand_on_an_engine_that_cannot_say_its_task_expands_nothing()
+    public async Task Expand_hands_the_engine_the_task_the_tool_is_pinned_to()
     {
-        // fails CLOSED: a BYO engine that is expandable but not task-expandable cannot prove the boundary
-        var tool = MemoryTools.Expand(new ExpandOnlyEngine(), "x", "t", null);
+        // an id is engine-wide, so the boundary travels in the request; a BYO engine is told the task and must keep to it
+        var engine = new ExpandOnlyEngine();
+        var tool = MemoryTools.Expand(engine, "x", "t", null);
 
-        var result = await tool.InvokeAsync("""{"ref":"x::1"}""");
+        await tool.InvokeAsync("""{"ref":"x::1","hops":2}""");
 
-        Assert.Contains("error", result, StringComparison.Ordinal);
-        Assert.DoesNotContain("leaked", result, StringComparison.Ordinal);
+        Assert.Equal(new MemoryExpansion(new MemoryRef("x", "1")) { Hops = 2, TaskKey = "t" }, Assert.Single(engine.Seen));
     }
 
     private sealed class ExpandOnlyEngine : IMemoryEngine, IExpandableMemory
     {
+        public List<MemoryExpansion> Seen { get; } = [];
         public string Name => "x";
         public MemoryGrades Supported => MemoryGrades.Associative;
         public Task<MemoryWriteResult> RememberAsync(MemoryWrite write, CancellationToken ct = default) =>
             throw new NotSupportedException();
         public Task<MemoryRecall> RecallAsync(MemoryQuery query, CancellationToken ct = default) =>
             Task.FromResult(MemoryRecall.Empty);
-        public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-            MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) =>
-            Task.FromResult(new MemoryRecall(
-                [new MemoryItem(reference, "leaked", "leaked", MemoryGrade.Associative, 1, 1, 0, null)],
-                MemorySources.None));
+        public Task<MemoryRecall> ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default)
+        {
+            Seen.Add(expansion);
+            return Task.FromResult(MemoryRecall.Empty);
+        }
     }
 
     [Fact]

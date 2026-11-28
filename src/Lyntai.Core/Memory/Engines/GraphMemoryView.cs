@@ -28,7 +28,10 @@ internal sealed class GraphMemoryView(GraphMemoryEngine engine, string taskKey, 
         // asked BEFORE the store is touched: a refusal reads nothing, and a reference the host will not name is not looked up
         if (check is not null && !await check.PermitsAsync(reference, ct).ConfigureAwait(false))
             return MemoryViewRecall.Empty;
-        return Wrap(await engine.ReadExpansionAsync(reference, taskKey, hops, charBudget, detail, validity, ct).ConfigureAwait(false));
+        return Wrap(await engine.ReadExpansionAsync(new MemoryExpansion(reference)
+        {
+            Hops = hops, CharBudget = charBudget, Detail = detail, Validity = validity, TaskKey = taskKey,
+        }, ct).ConfigureAwait(false));
     }
 
     /// <inheritdoc />

@@ -7,27 +7,26 @@ namespace Lyntai.Memory;
 /// neighbours, matching how every other recall-shaped read in this library degrades.</para></summary>
 public interface IExpandableMemory
 {
-    /// <summary>The entry's full content plus its neighbours, ordered by connection strength. A reference
-    /// whose <see cref="MemoryRef.Engine"/> names another engine expands to nothing: its id addresses another
-    /// store.</summary>
+    /// <summary>The entry's full content plus its neighbours, ordered by connection strength, as
+    /// <paramref name="expansion"/> says. An engine must honour every field it can, and
+    /// <see cref="MemoryExpansion.TaskKey"/> always.</summary>
+    /// <param name="expansion">The entry and how to open it.</param>
+    /// <param name="ct">Cancellation, which is never swallowed.</param>
+    Task<MemoryRecall> ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default);
+
+    /// <summary>Expand as <see cref="ExpandAsync(MemoryExpansion, CancellationToken)"/> does, with the request's other
+    /// fields at their defaults.</summary>
     /// <param name="reference">The entry to expand.</param>
     /// <param name="hops">How far to walk from it.</param>
     /// <param name="charBudget">Maximum characters to return; null takes the engine's configured budget.</param>
-    /// <param name="detail">How much of each NEIGHBOUR to return. The named entry always comes back whole —
-    /// that is what expansion means — while its neighbours default to headlines for the same reason a recall
-    /// does: they are the next things you might expand, not the thing you asked for.
-    /// <para><see cref="MemoryDetail.Full"/> returns them whole too, which is what a caller walking to
-    /// ANSWER wants (<c>docs/DECISIONS.md</c> D104). A walk passes its query's own value through, so asking
-    /// once on the query is enough.</para></param>
+    /// <param name="detail">How much of each neighbour to return.</param>
     /// <param name="ct">Cancellation, which is never swallowed.</param>
     Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-        MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default);
+        MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) =>
+        ExpandAsync(new MemoryExpansion(reference) { Hops = hops, CharBudget = charBudget, Detail = detail }, ct);
 
-    /// <summary>Expand, admitting NEIGHBOURS by valid time as a recall admits its entries. The named entry always
-    /// comes back, ended or not: asking for it by reference is how history is read.
-    /// <para><b>It has a DEFAULT BODY on purpose.</b> An engine that holds no valid time has only untimed
-    /// entries, which every reading admits, so ignoring <paramref name="validity"/> is correct there and a BYO
-    /// engine breaks on nothing. <see cref="MemoryWalk"/> passes its query's reading here.</para></summary>
+    /// <summary>Expand as <see cref="ExpandAsync(MemoryExpansion, CancellationToken)"/> does, admitting neighbours by
+    /// <paramref name="validity"/>.</summary>
     /// <param name="reference">The entry to expand.</param>
     /// <param name="hops">How far to walk from it.</param>
     /// <param name="charBudget">Maximum characters to return; null takes the engine's configured budget.</param>
@@ -36,29 +35,10 @@ public interface IExpandableMemory
     /// <param name="ct">Cancellation, which is never swallowed.</param>
     Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops, int? charBudget, MemoryDetail detail,
         MemoryValidityReading validity, CancellationToken ct = default) =>
-        ExpandAsync(reference, hops, charBudget, detail, ct);
-}
-
-/// <summary>OPTIONAL half of <see cref="IExpandableMemory"/> that expands only inside one task. A reference names an
-/// engine and an id, and ids are sequential, so <see cref="IExpandableMemory.ExpandAsync(MemoryRef, int, int?, MemoryDetail, CancellationToken)"/>
-/// reads a node of ANY task of its engine; a caller pinned to one task (the memory tools) must not.
-/// <para>A reference whose entry is in another task, or in none, expands to <see cref="MemoryRecall.Empty"/> and
-/// reinforces nothing — the two cases are indistinguishable by design, so a refusal reveals nothing. A composite
-/// implements it and routes by <see cref="MemoryRef.Engine"/>; where the owning member does not, it refuses the
-/// same way, since it cannot say which task the entry is in.</para></summary>
-public interface ITaskExpandableMemory
-{
-    /// <summary>Expand <paramref name="reference"/> as <see cref="IExpandableMemory.ExpandAsync(MemoryRef, int, int?, MemoryDetail, MemoryValidityReading, CancellationToken)"/>
-    /// does, only if its entry belongs to <paramref name="taskKey"/>.</summary>
-    /// <param name="reference">The entry to expand.</param>
-    /// <param name="taskKey">The task the entry must belong to.</param>
-    /// <param name="hops">How far to walk from it.</param>
-    /// <param name="charBudget">Maximum characters to return; null takes the engine's configured budget.</param>
-    /// <param name="detail">How much of each neighbour to return.</param>
-    /// <param name="validity">Which neighbours to admit.</param>
-    /// <param name="ct">Cancellation, which is never swallowed.</param>
-    Task<MemoryRecall> ExpandInTaskAsync(MemoryRef reference, string taskKey, int hops, int? charBudget,
-        MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct = default);
+        ExpandAsync(new MemoryExpansion(reference)
+        {
+            Hops = hops, CharBudget = charBudget, Detail = detail, Validity = validity,
+        }, ct);
 }
 
 /// <summary>OPTIONAL capability: an engine that holds VALID TIME — a write may state when a fact held and which

@@ -107,11 +107,10 @@ internal sealed class TimingOutEngine(string name, bool onRecall = true, bool on
             ? throw new TaskCanceledException(Marker)
             : Task.FromResult(new MemoryRecall([Hit("recalled")], MemorySources.Lexical));
 
-    public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-        MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) =>
+    public Task<MemoryRecall> ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default) =>
         onExpand
             ? throw new TaskCanceledException(Marker)
-            : Task.FromResult(new MemoryRecall([Hit($"expanded {reference.Id}")], MemorySources.Graph));
+            : Task.FromResult(new MemoryRecall([Hit($"expanded {expansion.Reference.Id}")], MemorySources.Graph));
 }
 
 /// <summary>An engine that records what it was asked to store, and declares which grades it accepts.</summary>
@@ -168,9 +167,9 @@ internal sealed class ExpandableEngine(string name) : IMemoryEngine, IExpandable
         return Task.FromResult(MemoryRecall.Empty);
     }
 
-    public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-        MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default)
+    public Task<MemoryRecall> ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default)
     {
+        var reference = expansion.Reference;
         var expanded = new MemoryItem(reference, $"expanded {reference.Id}", $"expanded {reference.Id}",
             MemoryGrade.Associative, 1, 1, 1);
         return Task.FromResult(new MemoryRecall([expanded], MemorySources.Graph));

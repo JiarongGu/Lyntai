@@ -101,6 +101,14 @@ export default {
         + 'of their day; maintained docs say CoRecallCap',
     },
     {
+      // D390: an expansion is one request record, so the task bound is a field every expandable engine is handed.
+      names: ['ITaskExpandableMemory', 'ExpandInTaskAsync'],
+      use: '`IExpandableMemory.ExpandAsync(new MemoryExpansion(reference) { TaskKey = … })`',
+      why: 'a second interface for one field of an expansion was a door a blend or a BYO engine could drop',
+      proseExempt: 'the decisions, the archive and released changelog sections record the interface under its name '
+        + 'of their day; maintained docs say MemoryExpansion.TaskKey',
+    },
+    {
       // D154 NS-3a, NS-3b and NS-4, the SURFACE half of all three. Every one of these was a public type on
       // the frozen baseline, so a reintroduction is a break nothing else would name: the baseline reports
       // THAT a name changed, never that it should not have come back. `LlmConsumers` is here under a name

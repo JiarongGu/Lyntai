@@ -3234,9 +3234,9 @@ sealed class Lyntai.Memory.CompositeMemoryEngine
     ConfirmKeyedAsync(String taskKey, MemoryRef entry, MemoryCheckOutcome outcome, String operationKey, Nullable<DateTimeOffset> at = null, String note = null, String expectedRevision = null, CancellationToken ct = default) : Task<MemoryConfirmResult>
     DueAsync(String taskKey, String scope, DateTimeOffset notConfirmedSince, Int32 limit = 50, CancellationToken ct = default) : Task<IReadOnlyList<MemoryItem>>
     EndAsync(String taskKey, MemoryRef entry, MemoryEnding ending, CancellationToken ct = default) : Task<MemoryEndResult>
+    ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default) : Task<MemoryRecall>
     ExpandAsync(MemoryRef reference, Int32 hops = 1, Nullable<Int32> charBudget = null, MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) : Task<MemoryRecall>
     ExpandAsync(MemoryRef reference, Int32 hops, Nullable<Int32> charBudget, MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct = default) : Task<MemoryRecall>
-    ExpandInTaskAsync(MemoryRef reference, String taskKey, Int32 hops, Nullable<Int32> charBudget, MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct = default) : Task<MemoryRecall>
     ExportAsync(String taskKey, String scope, TextWriter destination, CancellationToken ct = default) : Task<MemoryExportResult>
     FindUpdatesAsync(MemoryWrite write, Int32 limit = 10, CancellationToken ct = default) : Task<IReadOnlyList<MemoryUpdateCandidate>>
     ForgetAsync(String taskKey, String scope = null, CancellationToken ct = default) : Task
@@ -3283,9 +3283,9 @@ sealed class Lyntai.Memory.Engines.GraphMemoryEngine
     CountAsync(String taskKey, String scope = null, Nullable<Double> minRetrievability = null, CancellationToken ct = default) : Task<MemoryGraphCounts>
     DueAsync(String taskKey, String scope, DateTimeOffset notConfirmedSince, Int32 limit = 50, CancellationToken ct = default) : Task<IReadOnlyList<MemoryItem>>
     EndAsync(String taskKey, MemoryRef entry, MemoryEnding ending, CancellationToken ct = default) : Task<MemoryEndResult>
+    ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default) : Task<MemoryRecall>
     ExpandAsync(MemoryRef reference, Int32 hops = 1, Nullable<Int32> charBudget = null, MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) : Task<MemoryRecall>
     ExpandAsync(MemoryRef reference, Int32 hops, Nullable<Int32> charBudget, MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct = default) : Task<MemoryRecall>
-    ExpandInTaskAsync(MemoryRef reference, String taskKey, Int32 hops, Nullable<Int32> charBudget, MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct = default) : Task<MemoryRecall>
     ExportAsync(String taskKey, String scope, TextWriter destination, CancellationToken ct = default) : Task<MemoryExportResult>
     FindUpdatesAsync(MemoryWrite write, Int32 limit = 10, CancellationToken ct = default) : Task<IReadOnlyList<MemoryUpdateCandidate>>
     ForgetAsync(String taskKey, String scope = null, CancellationToken ct = default) : Task
@@ -3788,6 +3788,7 @@ interface Lyntai.Memory.IEndableMemory
 interface Lyntai.Memory.IEndableMemoryGraphStore
     EndAsync(String engine, GraphEnd end, CancellationToken ct = default) : Task<GraphEndResult>
 interface Lyntai.Memory.IExpandableMemory
+    ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default) : Task<MemoryRecall>
     ExpandAsync(MemoryRef reference, Int32 hops = 1, Nullable<Int32> charBudget = null, MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) : Task<MemoryRecall>
     ExpandAsync(MemoryRef reference, Int32 hops, Nullable<Int32> charBudget, MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct = default) : Task<MemoryRecall>
 interface Lyntai.Memory.IForgettableMemory
@@ -3874,8 +3875,6 @@ interface Lyntai.Memory.ISupersedingMemory
     SupersedeAsync(MemorySupersession supersession, CancellationToken ct = default) : Task<MemorySupersessionResult>
 interface Lyntai.Memory.ISupersedingMemoryGraphStore
     SupersedeWithAsync(GraphNodeWrite successor, IReadOnlyList<GraphPredecessor> predecessors, String reason, DateTimeOffset at, GraphOperationKey key, CancellationToken ct = default) : Task<GraphSupersedeResult>
-interface Lyntai.Memory.ITaskExpandableMemory
-    ExpandInTaskAsync(MemoryRef reference, String taskKey, Int32 hops, Nullable<Int32> charBudget, MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct = default) : Task<MemoryRecall>
 interface Lyntai.Memory.ITemporalMemory
     HoldsValidity : Boolean { get; }
 interface Lyntai.Memory.ITemporalMemoryGraphStore
@@ -4166,6 +4165,21 @@ sealed class Lyntai.Memory.MemoryEngineFactory
     Get(String name) : IMemoryEngine
     Names : IReadOnlyList<String> { get; }
     TryGet(String name, IMemoryEngine& engine) : Boolean
+sealed class Lyntai.Memory.MemoryExpansion
+    .ctor(MemoryRef Reference)
+    CharBudget : Nullable<Int32> { get; init; }
+    Chosen : Boolean { get; init; }
+    Deconstruct(MemoryRef& Reference) : Void
+    Detail : MemoryDetail { get; init; }
+    Equals(MemoryExpansion other) : Boolean
+    Equals(Object obj) : Boolean
+    GetHashCode() : Int32
+    Hops : Int32 { get; init; }
+    Lens : String { get; init; }
+    Reference : MemoryRef { get; init; }
+    TaskKey : String { get; init; }
+    ToString() : String
+    Validity : MemoryValidityReading { get; init; }
 sealed class Lyntai.Memory.MemoryExportResult
     .ctor(Int32 Exported)
     Deconstruct(Int32& Exported) : Void

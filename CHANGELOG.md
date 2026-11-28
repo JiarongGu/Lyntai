@@ -21,6 +21,10 @@ every addition.
 
 ### Breaking
 
+- **An expansion is one request record** (**D390**). `IExpandableMemory.ExpandAsync(MemoryExpansion)` is the member an engine
+  implements; the positional overloads build one, and a blend, a view, the memory tools and a walk forward the whole record, so a
+  field added to it (`TaskKey`, `Lens`, `Chosen`) reaches the owner. **A host's own expandable engine must implement the record
+  form and honour `TaskKey`.**
 - **A graph store's neighbour read returns one row per reached entry and edge kind, and says where each came from**
   (**D384**). `IMemoryGraphStore.NeighboursAsync` takes a `GraphNeighbourRequest` (the frontier, a cut per kind, optional kinds
   to read or exclude, an optional total cap) in place of `(ids, limit)`, and `GraphNeighbour` gains `From` and `Kind` (`""` for an
@@ -70,9 +74,8 @@ every addition.
   `Sequence` must keep it within `int`'s range.**
 - **The memory tools' `<engine>_expand` expands only inside the task the host pinned** (**D241**). Through 3.5.3 it read the
   node a reference named in whichever task held it, so an agent could expand, and reinforce, an entry of another task. It now
-  asks the engine through the new optional `ITaskExpandableMemory`, which `GraphMemoryEngine` and the blend implement, and a
-  reference of another task reads as a missing one. **A host whose own `IMemoryEngine` implements only `IExpandableMemory` must
-  also implement `ITaskExpandableMemory`, or its expand tool answers an error rather than expanding.**
+  hands the engine the task in `MemoryExpansion.TaskKey` (**D390**), and a reference of another task reads as a missing one.
+  **A host whose own `IMemoryEngine` expands must honour `TaskKey`, or its expand tool reads across tasks.**
 - **A mistake the caller made now fails where it was made, in six places that used to hide it** (**D255**). Through 3.5.3 a blend or
   `MemoryWalk` logged and swallowed a member's `KeyNotFoundException` or `ArgumentException`, so an unknown `RankingPolicyName` or an
   incoherent validity read as an empty recall; `GraphMemoryEngine.PruneAsync` with a floor above 1 removed everything or nothing by

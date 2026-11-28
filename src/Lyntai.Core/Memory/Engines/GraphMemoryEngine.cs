@@ -41,7 +41,7 @@ public sealed class GraphMemoryEngine(
     GraphMemoryOptions? options = null,
     GraphMemorySeams? seams = null,
     ILogger<GraphMemoryEngine>? logger = null)
-    : IMemoryEngine, IExpandableMemory, ITaskExpandableMemory, ILinkableMemory, IForgettableMemory, IPrunableMemory,
+    : IMemoryEngine, IExpandableMemory, ILinkableMemory, IForgettableMemory, IPrunableMemory,
         IReindexableMemory, IPortableMemory, ITemporalMemory, IEndableMemory, IMemoryCandidates, IRelatableMemory, IConfirmableMemory,
         IKeyedMemory, ISupersedingMemory, IViewableMemory
 {
@@ -1624,30 +1624,33 @@ public sealed class GraphMemoryEngine(
         node.Grade == MemoryGrade.Authoritative || detail == MemoryDetail.Full ? node.Content : null;
 
     /// <inheritdoc />
-    /// <remarks>Reads the facts valid NOW, as a recall does by default.</remarks>
-    public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-        MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) =>
-        ExpandAsync(reference, hops, charBudget, detail, MemoryValidityReading.Current, ct);
-
-    /// <inheritdoc />
     /// <remarks>The named entry comes back whatever its validity. An ended NEIGHBOUR is left out of the result but
     /// still walked through, so the hops reach what it links to exactly as they did — the same rule a recall applies
     /// to its page.</remarks>
-    public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops, int? charBudget, MemoryDetail detail,
-        MemoryValidityReading validity, CancellationToken ct = default) =>
-        ExpandCoreAsync(reference, null, hops, charBudget, detail, validity, learn: true, ct);
-
-    /// <inheritdoc />
-    public Task<MemoryRecall> ExpandInTaskAsync(MemoryRef reference, string taskKey, int hops, int? charBudget,
-        MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct = default)
+    public Task<MemoryRecall> ExpandAsync(MemoryExpansion expansion, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(taskKey);
-        return ExpandCoreAsync(reference, taskKey, hops, charBudget, detail, validity, learn: true, ct);
+        ArgumentNullException.ThrowIfNull(expansion);
+        return ExpandCoreAsync(expansion, learn: true, ct);
     }
 
-    private async Task<MemoryRecall> ExpandCoreAsync(MemoryRef reference, string? onlyTask, int hops, int? charBudget,
-        MemoryDetail detail, MemoryValidityReading validity, bool learn, CancellationToken ct)
+    /// <inheritdoc />
+    /// <remarks>Reads the facts valid NOW, as a recall does by default.</remarks>
+    public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
+        MemoryDetail detail = MemoryDetail.Headline, CancellationToken ct = default) =>
+        ExpandAsync(new MemoryExpansion(reference) { Hops = hops, CharBudget = charBudget, Detail = detail }, ct);
+
+    /// <inheritdoc />
+    public Task<MemoryRecall> ExpandAsync(MemoryRef reference, int hops, int? charBudget, MemoryDetail detail,
+        MemoryValidityReading validity, CancellationToken ct = default) =>
+        ExpandAsync(new MemoryExpansion(reference)
+        {
+            Hops = hops, CharBudget = charBudget, Detail = detail, Validity = validity,
+        }, ct);
+
+    private async Task<MemoryRecall> ExpandCoreAsync(MemoryExpansion expansion, bool learn, CancellationToken ct)
     {
+        var (reference, onlyTask, hops, charBudget, detail, validity) = (expansion.Reference, expansion.TaskKey,
+            expansion.Hops, expansion.CharBudget, expansion.Detail, expansion.Validity);
         ct.ThrowIfCancellationRequested();
         validity.ThrowIfIncoherent();
         var now = _clock();
@@ -1732,9 +1735,8 @@ public sealed class GraphMemoryEngine(
         RecallCoreAsync(query, learn: false, ct);
 
     /// <summary>An in-task expansion that reinforces nothing.</summary>
-    internal Task<MemoryRecall> ReadExpansionAsync(MemoryRef reference, string taskKey, int hops, int? charBudget,
-        MemoryDetail detail, MemoryValidityReading validity, CancellationToken ct) =>
-        ExpandCoreAsync(reference, taskKey, hops, charBudget, detail, validity, learn: false, ct);
+    internal Task<MemoryRecall> ReadExpansionAsync(MemoryExpansion expansion, CancellationToken ct) =>
+        ExpandCoreAsync(expansion, learn: false, ct);
 
     /// <summary>One entry's revision by id: a single store read, task-checked like an expansion, null for a missing or foreign one.</summary>
     internal async Task<string?> ReadRevisionAsync(MemoryRef reference, string taskKey, CancellationToken ct)
