@@ -3265,7 +3265,7 @@ sealed class Lyntai.Memory.DefaultMemoryRemovalPolicy
     .ctor()
     Includes(IMemoryEngine member, MemoryRemovalKind kind) : Boolean
 sealed class Lyntai.Memory.EngineBackedPromptComposer
-    .ctor(IMemoryEngine engine, MemoryCompositionOptions options)
+    .ctor(IMemoryEngine engine, MemoryCompositionOptions options, String lens = null)
     ComposeAsync(String basePrompt, String taskKey, String scope = null, String query = null, Nullable<Int32> limit = null, CancellationToken ct = default) : Task<String>
     RememberAsync(String taskKey, String scope, String content, CancellationToken ct = default) : Task
 sealed class Lyntai.Memory.Engines.CuratedMemoryEngine
@@ -5207,9 +5207,9 @@ static class Lyntai.MemoryEngineBuilderExtensions
     static AddMemoryChangeApprover(LyntaiBuilder builder, Func<IServiceProvider,IMemoryChangeApprover> factory) : LyntaiBuilder
     static AddMemoryChangeApprover<T>(LyntaiBuilder builder) : LyntaiBuilder
     static AddMemoryEngine(LyntaiBuilder builder, String name, Action<MemoryEngineBuilder> configure = null) : LyntaiBuilder
-    static AddMemoryTools(LyntaiBuilder builder, String name, String taskKey, String scope = null, String prefix = null) : LyntaiBuilder
+    static AddMemoryTools(LyntaiBuilder builder, String name, String taskKey, String scope = null, String prefix = null, String recallLens = null, String expandLens = null, Boolean lookupTool = false) : LyntaiBuilder
     static AddMemoryWriteTools(LyntaiBuilder builder, String name, String taskKey, String scope, String prefix = null, MemoryWriteToolOptions options = null) : LyntaiBuilder
-    static UseMemoryComposer(LyntaiBuilder builder, String name) : LyntaiBuilder
+    static UseMemoryComposer(LyntaiBuilder builder, String name, String lens = null) : LyntaiBuilder
 static class Lyntai.MemoryLinkingBuilderExtensions
     static AddMemoryLinking<T>(LyntaiBuilder builder) : LyntaiBuilder
     static AddMemorySequenceLinking(LyntaiBuilder builder, SequenceLinkingOptions options) : LyntaiBuilder

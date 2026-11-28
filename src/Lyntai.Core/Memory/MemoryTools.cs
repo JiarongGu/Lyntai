@@ -48,8 +48,10 @@ internal static partial class MemoryTools
             : new MemoryRef(text[..at], text[(at + RefSeparator.Length)..]);
     }
 
-    /// <summary>Render a recall as the observation fed back to the model.</summary>
-    internal static string Render(MemoryRecall recall) => JsonExtract.WriteObject(writer =>
+    /// <summary>Render a recall as the observation fed back to the model; <paramref name="cosines"/>, where given, adds each
+    /// item's vector similarity to the query.</summary>
+    internal static string Render(MemoryRecall recall, IReadOnlyDictionary<MemoryRef, double>? cosines = null) =>
+        JsonExtract.WriteObject(writer =>
     {
         writer.WriteString("ran", recall.Ran.ToString());
         writer.WriteStartArray("items");
@@ -89,6 +91,17 @@ internal static partial class MemoryTools
             }
             // the state a confirmer reviewed: an end passes it back so it applies only to the entry as it was read
             if (item.Revision is { } revision) writer.WriteString("revision", revision);
+            // an association says how it was made, so a model tells it from an answer: "from A, via precedes, 2 steps"
+            if (item.Reach is { } reach)
+            {
+                writer.WriteStartObject("reach");
+                writer.WriteNumber("steps", reach.Steps);
+                writer.WriteString("from", Format(reach.From));
+                writer.WriteString("via", reach.Kind.Length == 0 ? "untyped" : reach.Kind);
+                writer.WriteEndObject();
+            }
+            if (cosines is not null && cosines.TryGetValue(item.Reference, out var cosine))
+                writer.WriteNumber("cosine", Math.Round(cosine, 3));
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
@@ -122,7 +135,7 @@ internal static partial class MemoryTools
     }
 
     /// <summary>The recall tool for <paramref name="engine"/> — returns headlines, not full text.</summary>
-    internal static ITool Recall(IMemoryEngine engine, string prefix, string taskKey, string? scope) =>
+    internal static ITool Recall(IMemoryEngine engine, string prefix, string taskKey, string? scope, string? lens = null) =>
         new FunctionTool(
             $"{prefix}_recall",
             async (argumentsJson, ct) =>
@@ -132,7 +145,8 @@ internal static partial class MemoryTools
                     task,
                     ReadString(argumentsJson, "scope") ?? defaultScope,
                     ReadString(argumentsJson, "query"),
-                    ReadInt(argumentsJson, "limit") is { } asked ? Math.Clamp(asked, 1, MaxRecallLimit) : null),
+                    ReadInt(argumentsJson, "limit") is { } asked ? Math.Clamp(asked, 1, MaxRecallLimit) : null)
+                    { Lens = lens },
                     ct).ConfigureAwait(false);
                 return Render(recall);
             },
@@ -147,8 +161,47 @@ internal static partial class MemoryTools
             }}
             """);
 
+    /// <summary>The lookup tool for <paramref name="engine"/>: a recall through the <see cref="MemoryLenses.Lookup"/> lens that
+    /// changes nothing it reads and gives each item's vector similarity to the query, so a model can read "nothing close" — an
+    /// empty page, or only low values — rather than take the nearest thing as an answer.</summary>
+    internal static ITool Lookup(IMemoryEngine engine, string prefix, string taskKey, string? scope) =>
+        new FunctionTool(
+            $"{prefix}_lookup",
+            async (argumentsJson, ct) =>
+            {
+                var (task, defaultScope) = MemoryToolScope.Resolve(taskKey, scope);
+                var recall = await engine.RecallAsync(new MemoryQuery(
+                    task,
+                    ReadString(argumentsJson, "scope") ?? defaultScope,
+                    ReadString(argumentsJson, "query"),
+                    ReadInt(argumentsJson, "limit") is { } asked ? Math.Clamp(asked, 1, MaxRecallLimit) : null)
+                    { Lens = MemoryLenses.Lookup, Explain = true },
+                    ct).ConfigureAwait(false);
+                return Render(recall, CosinesOf(recall));
+            },
+            $"Look up facts in '{engine.Name}' without changing what it remembers. Each item carries 'cosine', how close its " +
+            "meaning is to the query (1 is identical); an empty result or only low values means nothing close is known.",
+            """
+            {"type":"object","required":["query"],"properties":{
+              "query":{"type":"string","description":"What to look up."},
+              "scope":{"type":"string","description":"Optional variant to search within."},
+              "limit":{"type":"integer","description":"Maximum items to return, at most 50."}
+            }}
+            """);
+
+    // the vector channel's own value for each candidate (D382); under its hub correction that is the corrected score (D396)
+    private static Dictionary<MemoryRef, double> CosinesOf(MemoryRecall recall)
+    {
+        var cosines = new Dictionary<MemoryRef, double>();
+        foreach (var candidate in recall.Candidates ?? [])
+            foreach (var rank in candidate.Ranks.Span)
+                if (string.Equals(rank.Source, "semantic", StringComparison.Ordinal) && rank.Relevance is { } value)
+                    cosines[candidate.Reference] = value;
+        return cosines;
+    }
+
     /// <summary>The expand tool for <paramref name="engine"/> — full text plus neighbours.</summary>
-    internal static ITool Expand(IMemoryEngine engine, string prefix, string taskKey, string? scope) =>
+    internal static ITool Expand(IMemoryEngine engine, string prefix, string taskKey, string? scope, string? lens = null) =>
         new FunctionTool(
             $"{prefix}_expand",
             async (argumentsJson, ct) =>
@@ -162,7 +215,7 @@ internal static partial class MemoryTools
                 // an id is an engine-wide number, so the tool pinned to one task asks the engine to keep to it
                 var (task, _) = MemoryToolScope.Resolve(taskKey, scope);
                 var recall = await expandable
-                    .ExpandAsync(new MemoryExpansion(target) { Hops = ReadInt(argumentsJson, "hops") ?? 1, TaskKey = task }, ct)
+                    .ExpandAsync(new MemoryExpansion(target) { Hops = ReadInt(argumentsJson, "hops") ?? 1, TaskKey = task, Lens = lens }, ct)
                     .ConfigureAwait(false);
                 // an empty answer is a missing entry or one of another task, and the model is told only that
                 return recall.Items.Count == 0

@@ -21,6 +21,10 @@ every addition.
 
 ### Breaking
 
+- **The composer surfaces a caller's mistake instead of composing without memory** (**D391**). Through 3.5.3
+  `MemoryComposition.ComposeAsync`, and so `EngineBackedPromptComposer`, swallowed every failure of the recall and returned the
+  base prompt; an unknown lens or ranking name and an incoherent valid-time reading now throw, as they do through a blend and a
+  walk. **A host composing with a name its engine may not hold catches `KeyNotFoundException`.**
 - **The edges a write makes are a set of linking policies, and a repeated write no longer thickens them** (**D393**).
   `IMemoryLinkingPolicy` (`Lyntai.Memory.Linking`) decides which edges a write makes; `SimilarityLinkingPolicy` and
   `SubjectLinkingPolicy` ship and are registered by default, `AddMemorySimilarityLinking`, `AddMemorySubjectLinking` and
@@ -379,6 +383,10 @@ every addition.
   semantic channels with no hops, ranked by the channels alone, and changes nothing it reads; `wander` returns the hits and
   expands along every kind but `resembles`, learning only from an expansion a caller chose. No lens is the engine's own read,
   unchanged. `UseGraph` gains the optional parameter, so a caller compiled against it recompiles.
+- **The memory tools and the composer read through an optional lens** (**D391**). `AddMemoryTools` gains `recallLens`,
+  `expandLens` and `lookupTool` (a `{prefix}_lookup` tool on `lookup` that gives each item's vector similarity, so a model can
+  read "nothing close"); `UseMemoryComposer(name, lens)` composes through one, `lookup` leaving memory unchanged. The recall and
+  expand tools render how an association was reached (`reach`: `steps`, `from`, `via`).
 - **A chosen expansion can strengthen the edge it came by** (**D392**). With `MemoryLearning.StrengthenWalkedEdge` on a lens (off
   by default), an expansion a caller chose of an entry reached along an edge (`MemoryExpansion.Via`, the item's `Reach`) adds
   weight to that edge, where it exists; a walk passes each seed's reach, and its default selector strengthens nothing.

@@ -169,8 +169,13 @@ public static class MemoryEngineBuilderExtensions
     /// <param name="taskKey">Default task key.</param>
     /// <param name="scope">Default scope, or null for every scope of the task.</param>
     /// <param name="prefix">Overrides the derived tool-name prefix.</param>
+    /// <param name="recallLens">The lens <c>{prefix}_recall</c> reads through; null is the engine's own read.</param>
+    /// <param name="expandLens">The lens <c>{prefix}_expand</c> reads through; null is the engine's own read.</param>
+    /// <param name="lookupTool">Also register <c>{prefix}_lookup</c>: a recall through <see cref="MemoryLenses.Lookup"/> that
+    /// changes nothing and gives each item's vector similarity, so a model can tell "nothing close".</param>
     public static LyntaiBuilder AddMemoryTools(this LyntaiBuilder builder, string name, string taskKey,
-        string? scope = null, string? prefix = null)
+        string? scope = null, string? prefix = null, string? recallLens = null, string? expandLens = null,
+        bool lookupTool = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -178,9 +183,12 @@ public static class MemoryEngineBuilderExtensions
 
         var resolved = prefix ?? MemoryTools.ToolPrefix(name);
         builder.Services.AddSingleton<Lyntai.Agents.ITool>(sp => MemoryTools.Recall(
-            sp.GetRequiredService<IMemoryEngineFactory>().Get(name), resolved, taskKey, scope));
+            sp.GetRequiredService<IMemoryEngineFactory>().Get(name), resolved, taskKey, scope, recallLens));
         builder.Services.AddSingleton<Lyntai.Agents.ITool>(sp => MemoryTools.Expand(
-            sp.GetRequiredService<IMemoryEngineFactory>().Get(name), resolved, taskKey, scope));
+            sp.GetRequiredService<IMemoryEngineFactory>().Get(name), resolved, taskKey, scope, expandLens));
+        if (lookupTool)
+            builder.Services.AddSingleton<Lyntai.Agents.ITool>(sp => MemoryTools.Lookup(
+                sp.GetRequiredService<IMemoryEngineFactory>().Get(name), resolved, taskKey, scope));
         return builder;
     }
 
@@ -227,13 +235,15 @@ public static class MemoryEngineBuilderExtensions
     /// <c>AddLyntai</c> applies afterwards.</para></summary>
     /// <param name="builder">The Lyntai builder.</param>
     /// <param name="name">The engine to compose from.</param>
-    public static LyntaiBuilder UseMemoryComposer(this LyntaiBuilder builder, string name)
+    /// <param name="lens">The lens to recall through; null is the engine's own read, and <see cref="MemoryLenses.Lookup"/>
+    /// composes a prompt without changing what the engine remembers. A lens the engine does not hold throws when composing.</param>
+    public static LyntaiBuilder UseMemoryComposer(this LyntaiBuilder builder, string name, string? lens = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         builder.Services.AddSingleton<IPromptComposer>(sp => new EngineBackedPromptComposer(
-            sp.GetRequiredService<IMemoryEngineFactory>().Get(name), CompositionOf(sp, name)));
+            sp.GetRequiredService<IMemoryEngineFactory>().Get(name), CompositionOf(sp, name), lens));
         return builder;
     }
 

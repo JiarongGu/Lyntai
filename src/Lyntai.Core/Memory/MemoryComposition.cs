@@ -62,7 +62,8 @@ public static class MemoryComposition
             recall = await engine.RecallAsync(query, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch
+        // a caller's mistake (an unknown lens or ranking, an incoherent reading) fails where it was made, as through a blend (D255)
+        catch (Exception ex) when (!MemoryCallerMistake.Is(ex))
         {
             // recall is contractually fail-open, but a BYO engine that ignores that must not sink the prompt
             return basePrompt;

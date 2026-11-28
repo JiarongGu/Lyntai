@@ -13,7 +13,9 @@ namespace Lyntai.Memory;
 /// with every write fanned out to both.</para></summary>
 /// <param name="engine">The engine to compose from and remember into.</param>
 /// <param name="options">Its composition budget and headings.</param>
-public sealed class EngineBackedPromptComposer(IMemoryEngine engine, MemoryCompositionOptions options)
+/// <param name="lens">The lens it recalls through (<see cref="MemoryQuery.Lens"/>), or null for the engine's own read;
+/// <see cref="MemoryLenses.Lookup"/> composes without changing what the engine remembers.</param>
+public sealed class EngineBackedPromptComposer(IMemoryEngine engine, MemoryCompositionOptions options, string? lens = null)
     : IPromptComposer
 {
     /// <summary>The engine name the container-default composer's blend carries.</summary>
@@ -22,7 +24,7 @@ public sealed class EngineBackedPromptComposer(IMemoryEngine engine, MemoryCompo
     /// <inheritdoc />
     public Task<string> ComposeAsync(string basePrompt, string taskKey, string? scope = null,
         string? query = null, int? limit = null, CancellationToken ct = default) =>
-        engine.ComposeAsync(basePrompt, new MemoryQuery(taskKey, scope, query, limit), options, ct);
+        engine.ComposeAsync(basePrompt, new MemoryQuery(taskKey, scope, query, limit) { Lens = lens }, options, ct);
 
     /// <inheritdoc />
     /// <remarks>Writes at <see cref="MemoryGrade.Inherit"/>, so the engine stores the exchange at its own
