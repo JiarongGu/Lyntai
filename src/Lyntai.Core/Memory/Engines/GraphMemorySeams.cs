@@ -85,8 +85,9 @@ public sealed record GraphMemorySeams
     /// ones (<see cref="MemoryEdgeKinds.Adjacency"/>).</summary>
     public Lyntai.Memory.Traversal.IMemoryTraversalPolicy? Traversal { get; init; }
 
-    /// <summary>The policies deciding which edges a write makes (PLURAL, D48), composed by union; null takes the similarity and
-    /// subject policies at their defaults, as a container-built engine does, and an empty set links nothing. Two policies
+    /// <summary>The policies deciding which edges a write makes (PLURAL, D48), composed by union; null takes the similarity,
+    /// subject, sequence and (inert) thread policies at their defaults, as a container-built engine does, and an empty set links
+    /// nothing. Two policies
     /// claiming one edge kind throw.</summary>
     public IEnumerable<Lyntai.Memory.Linking.IMemoryLinkingPolicy>? Linking { get; init; }
 

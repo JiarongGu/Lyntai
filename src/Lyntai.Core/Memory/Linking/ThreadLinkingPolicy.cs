@@ -17,7 +17,8 @@ public sealed class ThreadLinkingPolicy(ThreadLinkingOptions? options = null) : 
     public async ValueTask<IReadOnlyList<MemoryLink>> LinksAsync(MemoryLinkingContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (_options.Key is not { } key || context.Write.Metadata?.TryGetValue(key, out var thread) is not true) return [];
+        if (_options.Key is not { } key || context.Write.Metadata?.TryGetValue(key, out var thread) is not true
+            || string.IsNullOrEmpty(thread)) return [];
         var preceding = await context.Reader.PrecedingAsync(
             new GraphPrecedingRequest(context.Id) { MetadataKey = key, MetadataValue = thread }, ct).ConfigureAwait(false);
         return preceding is null

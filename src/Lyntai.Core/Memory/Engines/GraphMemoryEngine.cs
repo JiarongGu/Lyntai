@@ -1267,7 +1267,14 @@ public sealed class GraphMemoryEngine(
     private async Task LinkWriteAsync(long id, MemoryWrite write, (float[] Vector, IReadOnlyList<VectorMatch> Near)? search,
         IReadOnlyList<string> subjects, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
     {
-        if (_linking.Count == 0 && declared.Count == 0) return;
+        // the write's own statement holds or the write fails, as a relation does: it is never best-effort
+        if (declared.Count > 0)
+            await store.LinkManyAsync(Name, [.. declared.Select(d => new GraphEdgeWrite(id, d.To, d.Kind, 1, d.Symmetric) { Accumulate = false })],
+                ct).ConfigureAwait(false);
+        if (_linking.Count == 0) return;
+        // a refresh that keeps the stored bag is linked by what is stored, not by what this write carried
+        if (write.KeepStoredMetadata && await store.GetAsync(Name, id, ct).ConfigureAwait(false) is { } stored)
+            write = write with { Metadata = stored.Metadata };
         var self = id.ToString(CultureInfo.InvariantCulture);
         // BOTH checks: a backend that echoes back a trimmed or normalized payload slips a self-match past the content test
         IReadOnlyList<VectorMatch> nearest = search is { } found
@@ -1276,10 +1283,7 @@ public sealed class GraphMemoryEngine(
             : [];
         var context = new MemoryLinkingContext(Name, id, write, nearest, subjects, new LinkingReader(store, Name, write, _vectors));
 
-        // the write's own statement first, then every policy's: one batch, one position stamping them all
-        var edges = declared
-            .Select(d => new GraphEdgeWrite(id, d.To, d.Kind, 1, d.Symmetric) { Accumulate = false })
-            .ToList();
+        var edges = new List<GraphEdgeWrite>();
         foreach (var policy in _linking)
         {
             try

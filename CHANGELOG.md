@@ -411,7 +411,7 @@ every addition.
   entry `precedes` it and it `follows` that entry — without slowing anyone's forgetting. The engine's own read does not walk
   those edges (`KindWeightedTraversal.Default`, every kind but `MemoryEdgeKinds.Adjacency`); `wander` does. `MemoryWrite.Links`
   (`MemoryDeclaredLink`) writes "this reminded me of X" the moment the entry is stored, refused for a reserved kind or an entry
-  of another task. `MemoryLink.Inbound` lets a linking policy write an edge into the written entry. `ThreadLinkingPolicy`, also
+  of another task, and holds or fails the write as a relation does. `MemoryLink.Inbound` lets a linking policy write an edge into the written entry. `ThreadLinkingPolicy`, also
   registered and inert until `AddMemoryThreadLinking(new ThreadLinkingOptions { Key = "thread" })` names a metadata key, links a
   write to the previous one carrying the same value under it, so a conversation runs through interleaved writes.
 - **An item reached by traversal says how far, from where and along what** (**D389**). `MemoryItem.Reach` (`MemoryReach`) is null

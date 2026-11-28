@@ -58,8 +58,8 @@ public sealed record MemoryWrite(
     /// engine the moment the entry is stored, from it to each target (and back, where one says <c>Symmetric</c>). A kind is the
     /// app's own and reads as a verb from the write to the target (<c>reminds-of</c>); one the engine writes itself
     /// (<see cref="MemoryEdgeKinds.IsReserved"/>), a target of another engine or task, a missing one, or the write itself is
-    /// refused before anything is written. A repeat of the write restamps them rather than adding weight. An engine that
-    /// holds no edges ignores them.</summary>
+    /// refused before anything is written. They hold or the write throws, as a relation does (the entry itself is already
+    /// stored then). A repeat of the write restamps them rather than adding weight. An engine that holds no edges ignores them.</summary>
     public IReadOnlyList<MemoryDeclaredLink>? Links { get; init; }
 
     /// <summary>An opaque text the HOST understands and the library never reads: what to run to check that this fact still holds. At
