@@ -12,7 +12,7 @@ The reasoning is `docs/DECISIONS.md`, **D1–D396** — read its generated index
 decisions kept here.
 
 **The baseline a green run should match:** `8191 passed / 8283 total, 92 skipped` (every skip is a
-live-backend gate but two, the Unix folder-mode facts that skip on Windows), e2e 3/3, guard-script tests 1044/1044, doc samples 88/88 — MEASURED with Docker up at
+live-backend gate but two, the Unix folder-mode facts that skip on Windows), e2e 3/3, guard-script tests 1044/1044, doc samples 91/91 — MEASURED with Docker up at
 `55309c3f` (2026-11-15). No gate holds the xUnit trio (`docs/GATES.md` §Which numbers a gate holds), so:
 
 - **Re-measure it by hand after `verify`, off that run's own output**, never from a diff, and re-attest the

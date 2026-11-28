@@ -218,6 +218,11 @@ Two properties of that pipeline are easy to get wrong and are worth stating:
   substring. Seeded entries are ordinary candidates — ranked, limited, and not appended past the page.
 - **Reinforcement follows the verdict, the review log follows the recall.** What gets touched and what gets
   logged are deliberately different sets — see §7.
+- **A call can read through a LENS** (**D391**): `MemoryQuery.Lens`, `MemoryExpansion.Lens`, `MemoryWalkOptions.Lens`. A lens
+  names the channels, ranking, traversal, hops and learning of one reading of the same store; no lens is everything above.
+  `lookup` is the library — its channels only, no hops, ranked by the channels alone, and it changes nothing it reads; `wander`
+  returns the hits and expands along every edge kind but `resembles`, learning only from what a caller chose to open. Every
+  item a traversal reached carries `Reach` — how many steps from which hit, and the last edge's source and kind (**D389**).
 
 ## Measurements — moved to `docs/memory-measurements.md`
 
@@ -530,6 +535,8 @@ Every one is `IMemory<Domain>Policy` (**D47**), registered in DI or passed per e
 | ranking | singular | `ReciprocalRankFusionPolicy` |
 | annotation | singular | none |
 | verification | singular | none |
+| traversal | singular | `KindWeightedTraversal.Default` (every kind but the write-order ones) |
+| linking | plural | `SimilarityLinkingPolicy`, `SubjectLinkingPolicy`, `SequenceLinkingPolicy`, `ThreadLinkingPolicy` (inert until a key is set) |
 
 Plural domains coexist and are combined by a **composition policy**; the engine composes nothing itself
 (**D48**). To turn salience OFF, register `NeutralSaliencePolicy` BEFORE `AddLyntai` — registered after it, it sits
@@ -711,7 +718,7 @@ Each of these cost a real measurement to find.
 - **`taskKey` isolates every READ, and `LinkAsync` is the one way across.** No recall, expansion, subject
   seed, semantic seed, prune or forget crosses a task — pinned on every backend
   (`MemoryGraphStoreContract.No_read_crosses_a_task_key`, `No_removal_crosses_a_task_key`) and end to end
-  (`MemoryTaskIsolationTests`). The engine never links across tasks by itself either: co-activation links
+  (`MemoryTaskIsolationTests`). The engine never links across tasks by itself either: recalled-together edges link
   what one task-scoped recall returned, similarity links inside a per-task-and-scope vector collection, and
   subject linking looks up the write's own task.
   <br>**A cross-task link is REFUSED** (**D92**): `ILinkableMemory.LinkAsync` throws rather than writing
@@ -1066,7 +1073,7 @@ shipped stores implement) refuses rather than record what it could not show. A r
 **only where the other end is in the same reading**, so a relation whose other end has ended, or fell off the page, is not
 reported; the memory tools and a rendered memory say it in fixed words as an assertion by the entry that made it, never as an
 established disagreement. **The engine states no relation it was not told**: nothing is inferred from overlapping text (D240). A
-relation is an edge of its own kind, so a recall's co-activation does not strengthen it, and like any edge it counts in an entry's
+relation is an edge of its own kind, so a recall's recalled-together edges do not strengthen it, and like any edge it counts in an entry's
 `Degree` and connection strength.
 
 **To end an entry that nothing replaced, or one a successor is not at hand for, call `IEndableMemory.EndAsync`** (the
@@ -1125,7 +1132,7 @@ a host that holds the successor and calls after approval.
 
 **To read a task another host owns, ask for a view** (**D242**) — `IViewableMemory.ViewOf(taskKey, check)` on a graph engine or a blend
 returns an `IMemoryView` whose type has no write: `RecallAsync`, `ExpandAsync` and `RevisionOfAsync`, nothing else. **A read through it
-moves nothing the owner holds** — no reinforcement, co-activation, review-log row or age — because it is the engine's own recall and
+moves nothing the owner holds** — no reinforcement, recalled-together edge, review-log row or age — because it is the engine's own recall and
 expansion with the write-back switched off, so it ranks and returns what the engine would. The reader builds its engine over the owner's
 store and the owner's engine name (`MemoryEngineBuilder.UseView("project/graph", "task")` does), and every result is a reference into the
 owner's engine, never a copy. Each `MemoryViewItem` carries the `MemoryItem` (reference, opaque `Revision`, in-page `Relations`,
@@ -1171,9 +1178,37 @@ step's new arrivals, `MemoryWalkOptions.Hops` (1) edges deep (an expansion clamp
 the question (**D100**); the walk also ends on its own when a step discovers and upgrades nothing, or once it
 holds `MaxItems` entries (by default twice what step 1 returned). `UpgradedCount` says how many held
 headlines a step turned into full content — ask for `MemoryDetail.Full` and every entry arrives whole, leaving
-the walk only discovery. It fails open: a step that faults ends the walk with the last good one. **It
-MUTATES once per step** — reinforcing what it returns and walks — so an A/B over it is paired as §7 says. An
-engine that cannot expand yields exactly one step.
+the walk only discovery. It fails open: a step that faults ends the walk with the last good one. **Its recall
+mutates as any recall does**, so an A/B over it is paired as §7 says; the expansions its default selector makes
+read without learning, since the engine chose them, while a walk given a `SeedSelector` learns from what it opens
+(**D392**). An engine that cannot expand yields exactly one step.
+
+### One store, two lenses
+
+One write feeds two readings at once (**D391**): `lookup` for a prompt that must say what is known and change nothing,
+`wander` for free association that walks far along what was written around a hit. Writes are linked by similarity,
+subject and write order by default; name a metadata key and conversations run through as threads too.
+
+```csharp
+using Lyntai.Memory.Linking;
+
+services.AddLyntai(cfg => cfg
+    .UseInMemoryStorage()
+    .AddMemoryEngine("mind", e => e.UseGraph())
+    .AddMemoryThreadLinking(new ThreadLinkingOptions { Key = "thread" }));
+```
+
+```csharp
+var facts = await engine.RecallAsync(new MemoryQuery("me", Query: "where is the spare key") { Lens = MemoryLenses.Lookup });
+
+await foreach (var step in engine.WalkAsync(new MemoryQuery("me", Query: "the trip to Oslo") { Lens = MemoryLenses.Wander }))
+    foreach (var item in step.NewItems)
+        Console.WriteLine(item.Reach is null ? $"hit  {item.Headline}" : $"far  {item.Headline} via {item.Reach.Kind}");
+```
+
+A lens of your own replaces any part: `UseGraph(lenses: new Dictionary<string, MemoryLens> { ["recent"] = new() { … } })`,
+and one named like a built-in replaces it. The memory tools and the composer take a lens too (`AddMemoryTools(…,
+lookupTool: true)`, `UseMemoryComposer(name, MemoryLenses.Lookup)`).
 
 ### Let a model search its own memory
 
@@ -1444,6 +1479,22 @@ services.AddLyntai(cfg => cfg
     .UseVectorSpace("bge-m3@1")
     .AddMemoryEngine("project", e => e.UseGraph(new GraphMemoryOptions { VectorProviderId = "bge" })));
 ```
+
+### Re-link after changing configuration
+
+The edges a write makes come from its engine's linking policies (**D393**), so changing them — a new similarity floor, a
+thread key, a policy added or left out — applies to new writes only. `RelinkAsync` rewrites the derived kinds for what is
+already stored, from stored vectors with no embed, and never touches an entry, an app's link or a write's declared one
+(**D395**):
+
+```csharp
+using Lyntai.Memory.Linking;
+
+if (engine is IRelinkableMemory relinkable)
+    await relinkable.RelinkAsync("project", scope: null, kinds: [MemoryEdgeKinds.Resembles, MemoryEdgeKinds.Precedes, MemoryEdgeKinds.Follows]);
+```
+
+Null `kinds` rewrites every kind the policies own. Re-linking `resembles` needs a vector store that reads vectors back.
 
 ### Carry a memory to another store
 
