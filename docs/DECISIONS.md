@@ -9085,7 +9085,7 @@ recall and its write-back is already a silent skip).
 
 **Rejected.** A per-channel weight (as **D377**: every ranking policy would learn it, and here it measured as a switch). A selection by name or kind on `GraphMemoryOptions` (a factory covers both, and a channel the container does not register for every engine). A fusion whose within-source order counts over a small pool (a ranking change the shipped benches decide, **D103**, not seven lessons).
 
-**Re-opens** when a measurement shows a weight between 0 and 1 beating both ends.
+**Re-opens** when a measurement shows a weight between 0 and 1 beating both ends. The adopter's own sweep after this was built (ten weights from 0 to 1, 84 cues, first place) found none: the best, 0.05, against 0 was +6/−5 (exact McNemar p = 1.0).
 
 ## D382 — a seed rank carries the value its channel ranked by, so a hit found by meaning reads on its own scale (2026-11-28)
 
@@ -9109,6 +9109,6 @@ recall and its write-back is already a silent skip).
 
 **Rejected.** Spreading 32 grams along the run (past a stride of three, a two- or three-character word can fall between the samples). A cap per script (a number nothing measured, and the same asymmetry at another length).
 
-**Not measured.** Whether reading the whole cue helps the adopter's cross-domain cues: more grams also admit more entries by common trigrams such as 的时候, the membership D381 describes. `memory-language`'s cues are too short for the old cap to have bound, so it cannot see this.
+**Measured by the adopter, not here.** More grams could also admit more entries by common trigrams such as 的时候, the membership D381 describes. Its re-test after this was built: only its held-out set had cues past the old cap (21 of 27), and there first place on the default ranking rose from 12 to 14 of 21 alone and from 6 to 7 mixed, +3/−0, with no more unrelated entries admitted; the sets the cap never bound did not move. One embedder and few cues. `memory-language`'s cues are too short for the old cap to have bound, so it cannot see this.
 
-**Re-opens** when expanding past 32 grams is shown to cost recall or latency on a real store. **An option it leaves:** a floor below which a text-channel match earns no rank (for instance on D378's rarity-weighted coverage), so a match on common grams stops buying a fusion term; its trigger is a CJK measurement showing that membership costing first place, with what a YES changes written before the run.
+**Re-opens** when expanding past 32 grams is shown to cost recall or latency on a real store. **An option it leaves:** a floor below which a text-channel match earns no rank (for instance on D378's rarity-weighted coverage), so a match on common grams stops buying a fusion term; its trigger is a CJK measurement showing that membership costing first place, with what a YES changes written before the run. The adopter saw a hint of it after the fact (mixed with the diary, middle weights did best on two sets), which it calls a hypothesis, not evidence.
