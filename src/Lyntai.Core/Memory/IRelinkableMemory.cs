@@ -16,7 +16,8 @@ public interface IRelinkableMemory
     /// they own.</param>
     /// <param name="ct">Cancellation, which is never swallowed.</param>
     /// <returns>How many edges were written.</returns>
-    /// <exception cref="ArgumentException">A kind no linking policy of the engine owns, whose edges nothing would rewrite.</exception>
+    /// <exception cref="ArgumentException">A kind no linking policy of the engine owns, whose edges nothing would rewrite; or a
+    /// scope with a write-order kind (<see cref="MemoryEdgeKinds.Adjacency"/>), whose pairs can cross scopes.</exception>
     /// <exception cref="NotSupportedException">The similarity kind, where the vector store cannot hand a stored vector back
     /// (<see cref="IReadableVectorStore"/>).</exception>
     Task<int> RelinkAsync(string taskKey, string? scope, IReadOnlyCollection<string>? kinds, CancellationToken ct = default);

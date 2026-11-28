@@ -271,18 +271,20 @@ public static class MemoryGraphSql
         {StrengthenTail}
         """;
 
-    // @accumulate and @connects are 1 or 0: a repeat adds @weight × @accumulate, and the latest write decides connects
+    // @accumulate is 1 or 0 and @connects 1, 0 or NULL: a repeat adds @weight × @accumulate, and the latest write decides
+    // connects unless it is NULL, which keeps the stored flag (a new edge written with NULL connects)
     private const string StrengthenHead = """
         INSERT INTO lyntai_memory_edge (from_id, to_id, kind, weight, strengthened_position,
             strengthened_ordinal, strengthened_chars, strengthened_at, connects)
-        SELECT @from, @to, @kind, @weight, @position, @ordinal, @chars, @at, @connects
+        SELECT @from, @to, @kind, @weight, @position, @ordinal, @chars, @at, COALESCE(@connects, 1)
         """;
 
     private const string StrengthenTail = """
         ON CONFLICT (from_id, to_id, kind)
             DO UPDATE SET weight = lyntai_memory_edge.weight + @weight * @accumulate,
                           strengthened_position = @position, strengthened_ordinal = @ordinal,
-                          strengthened_chars = @chars, strengthened_at = @at, connects = @connects
+                          strengthened_chars = @chars, strengthened_at = @at,
+                          connects = COALESCE(@connects, lyntai_memory_edge.connects)
         """;
 
     /// <summary>Drop a whole task/scope. Edges follow by cascade, as in <see cref="Prune"/>.</summary>

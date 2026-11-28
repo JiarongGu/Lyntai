@@ -29,7 +29,8 @@ public sealed class M202611281851_MemoryNodeMeta : Migration
             BEGIN
                 INSERT INTO lyntai_memory_node_meta (node_id, key, value)
                 SELECT NEW.id, j.key, CAST(j.value AS TEXT)
-                FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j;
+                FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j
+                WHERE j.value IS NOT NULL;
             END
             """);
         Execute.Sql("""
@@ -38,14 +39,15 @@ public sealed class M202611281851_MemoryNodeMeta : Migration
                 DELETE FROM lyntai_memory_node_meta WHERE node_id = OLD.id;
                 INSERT INTO lyntai_memory_node_meta (node_id, key, value)
                 SELECT NEW.id, j.key, CAST(j.value AS TEXT)
-                FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j;
+                FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j
+                WHERE j.value IS NOT NULL;
             END
             """);
         Execute.Sql("""
             INSERT INTO lyntai_memory_node_meta (node_id, key, value)
             SELECT n.id, j.key, CAST(j.value AS TEXT)
             FROM lyntai_memory_node n, json_each(CASE WHEN json_valid(n.metadata) THEN n.metadata ELSE '{}' END) j
-            WHERE n.metadata IS NOT NULL
+            WHERE n.metadata IS NOT NULL AND j.value IS NOT NULL
             """);
     }
 

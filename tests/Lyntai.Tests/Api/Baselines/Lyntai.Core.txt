@@ -3417,7 +3417,7 @@ struct Lyntai.Memory.GraphConfirmResult
 struct Lyntai.Memory.GraphEdgeWrite
     .ctor(Int64 From, Int64 To, String Kind = null, Double Weight = 1, Boolean Symmetric = false)
     Accumulate : Boolean { get; init; }
-    Connects : Boolean { get; init; }
+    Connects : Nullable<Boolean> { get; init; }
     Deconstruct(Int64& From, Int64& To, String& Kind, Double& Weight, Boolean& Symmetric) : Void
     Equals(GraphEdgeWrite other) : Boolean
     Equals(Object obj) : Boolean
@@ -3849,7 +3849,7 @@ interface Lyntai.Memory.IMemoryRemovalPolicy
     Includes(IMemoryEngine member, MemoryRemovalKind kind) : Boolean
 interface Lyntai.Memory.IMemoryView
     Engines : IReadOnlyList<String> { get; }
-    ExpandAsync(MemoryRef reference, Int32 hops = 1, Nullable<Int32> charBudget = null, MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, CancellationToken ct = default) : Task<MemoryViewRecall>
+    ExpandAsync(MemoryRef reference, Int32 hops = 1, Nullable<Int32> charBudget = null, MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, String lens = null, CancellationToken ct = default) : Task<MemoryViewRecall>
     RecallAsync(MemoryViewQuery query, CancellationToken ct = default) : Task<MemoryViewRecall>
     RevisionOfAsync(MemoryRef reference, CancellationToken ct = default) : Task<String>
     TaskKey : String { get; }
@@ -5098,7 +5098,8 @@ interface Lyntai.Memory.Traversal.IMemoryTraversalPolicy
     Request(IReadOnlyCollection<Int64> frontier, Int32 limit) : GraphNeighbourRequest
     Weigh(MemoryTraversalEdge& edge) : Double
 sealed class Lyntai.Memory.Traversal.KindWeightedTraversal
-    .ctor(IReadOnlyDictionary<String,Double> weights = null, Double otherKinds = 1)
+    .ctor(IReadOnlyDictionary<String,Double> weights = null, Double otherKinds = 1, Boolean capTotal = false)
+    KindsPerRead : Int32 const
     Request(IReadOnlyCollection<Int64> frontier, Int32 limit) : GraphNeighbourRequest
     Weigh(MemoryTraversalEdge& edge) : Double
     static Default : KindWeightedTraversal { get; }

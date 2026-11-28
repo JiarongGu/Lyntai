@@ -35,7 +35,9 @@ public class MemoryTraversalTests
 
         var request = traversal.Request([1, 2], 10);
 
-        Assert.Equal((null, null, 10, (int?)10), (request.IncludedKinds, request.ExcludedKinds, request.LimitPerKind, request.MaxNeighbours));
+        // each kind brings up to the limit, at most eight times it in all; the engine's own default caps the read at the limit
+        Assert.Equal((null, null, 10, (int?)80), (request.IncludedKinds, request.ExcludedKinds, request.LimitPerKind, request.MaxNeighbours));
+        Assert.Equal(10, KindWeightedTraversal.Default.Request([1, 2], 10).MaxNeighbours);
         Assert.Equal(0.25, traversal.Weigh(new MemoryTraversalEdge(1, 3, "any", RawWeight: 2, DecayedWeight: 0.25)));
     }
 
@@ -71,6 +73,22 @@ public class MemoryTraversalTests
         var expanded = await engine.ExpandAsync(a);
 
         Assert.Equal([a, c, b], expanded.Items.Select(i => i.Reference));
+    }
+
+    [Fact]
+    public async Task A_heavy_kind_does_not_crowd_another_out_of_a_weighted_read()
+    {
+        // twelve heavy app links and one time neighbour: the store must hand the policy each kind's own share to weigh
+        var engine = new GraphMemoryEngine("walk", new InMemoryMemoryGraphStore(), new GraphMemoryOptions { Hops = 1, DefaultLimit = 10 },
+            new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()], Linking = [new Lyntai.Memory.Linking.SequenceLinkingPolicy()] });
+        var hub = (await engine.RememberAsync(new MemoryWrite("t", "s", "the hub"))).Reference;
+        var next = (await engine.RememberAsync(new MemoryWrite("t", "s", "written right after"))).Reference;
+        for (var i = 0; i < 12; i++)
+            await engine.LinkAsync(hub, (await engine.RememberAsync(new MemoryWrite("t", "other", $"heavy {i}"))).Reference, "k", weight: 5);
+
+        var expanded = await engine.ExpandAsync(new MemoryExpansion(hub) { Lens = MemoryLenses.Wander, Chosen = false });
+
+        Assert.Equal(MemoryEdgeKinds.Precedes, expanded.Items.Single(i => i.Reference == next).Reach!.Kind);
     }
 
     [Fact]

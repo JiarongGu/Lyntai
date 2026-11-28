@@ -74,6 +74,17 @@ public sealed class GraphMemoryEngine(
     private readonly IReadOnlyDictionary<string, MemoryLens> _lenses = NormalizeLenses(seams?.Lenses);
     private readonly IReadOnlyList<IMemoryLinkingPolicy> _linking = NormalizeLinking(seams?.Linking, name);
 
+    // the kinds the engine writes outside its linking policies, which no policy may own
+    private static readonly HashSet<string> WrittenOtherwise = new(StringComparer.Ordinal)
+    {
+        MemoryEdgeKinds.Untyped, MemoryEdgeKinds.RecalledWith, MemoryEdgeKinds.Disputes, MemoryEdgeKinds.Amends,
+    };
+
+    /// <summary>Whether an app link or a declared link may not take <paramref name="kind"/>: one Lyntai writes, or one a linking
+    /// policy of this engine owns, which re-linking would rewrite.</summary>
+    private bool Reserves(string? kind) =>
+        MemoryEdgeKinds.IsReserved(kind) || (kind is not null && _linking.Any(p => p.EdgeKinds.Contains(kind)));
+
     /// <summary>The policies a write is linked by: null takes the similarity, subject, sequence and (inert) thread policies at
     /// their defaults, as a container-built engine does; an empty set links nothing. Two policies claiming one edge kind are
     /// refused.</summary>
@@ -88,7 +99,12 @@ public sealed class GraphMemoryEngine(
             if (policy is null)
                 throw new ArgumentException($"Memory engine '{engine}' was given a null linking policy.", nameof(GraphMemorySeams.Linking));
             foreach (var kind in policy.EdgeKinds)
-                if (!owners.TryAdd(kind, policy))
+                if (WrittenOtherwise.Contains(kind))
+                    throw new ArgumentException(
+                        $"Linking policy {policy.GetType().Name} of memory engine '{engine}' claims kind '{kind}', which is written " +
+                        "another way (an untyped app link, a recall's recalled-together edge, a relation); re-linking it would remove " +
+                        "edges no policy writes again.", nameof(GraphMemorySeams.Linking));
+                else if (!owners.TryAdd(kind, policy))
                     throw new ArgumentException(
                         $"Memory engine '{engine}' has two linking policies writing edges of kind '{kind}': " +
                         $"{owners[kind].GetType().Name} and {policy.GetType().Name}. Each kind has one writer, so a " +
@@ -1232,9 +1248,10 @@ public sealed class GraphMemoryEngine(
         {
             if (link.Kind is null)
                 throw new ArgumentException("A declared link names its kind; use \"\" for an untyped one.", nameof(write));
-            if (MemoryEdgeKinds.IsReserved(link.Kind))
+            if (Reserves(link.Kind))
                 throw new ArgumentException(
-                    $"Memory engine '{Name}' writes edges of kind '{link.Kind}' itself, so a write may not declare one. Name a kind " +
+                    $"Memory engine '{Name}' writes edges of kind '{link.Kind}' itself, or one of its linking policies does, so a " +
+                    "write may not declare one. Name a kind " +
                     "of your own, a verb from the write to its target (such as 'reminds-of'). Nothing was written.", nameof(write));
             var node = await ReadOwnAsync(link.To, write.TaskKey, ct, "links").ConfigureAwait(false);
             if (IsThisWrite(node, write))
@@ -1319,6 +1336,12 @@ public sealed class GraphMemoryEngine(
                     $"No linking policy of memory engine '{Name}' writes edges of kind '{kind}', so re-linking it would remove " +
                     "edges nothing writes again. An app's own links and a write's declared ones are never re-linked.", nameof(kinds));
         if (relinked.Count == 0) return 0;
+        // a thread, and an unscoped write's predecessor, cross scopes: a scoped pass would remove one edge of such a pair and
+        // rewrite neither
+        if (scope is not null && relinked.Overlaps(MemoryEdgeKinds.Adjacency))
+            throw new ArgumentException(
+                $"Memory engine '{Name}' re-links the write-order kinds ({string.Join(", ", MemoryEdgeKinds.Adjacency)}) for the whole " +
+                "task only, since their pairs can cross scopes. Pass a null scope, or name only kinds that stay within one.", nameof(scope));
         // the probe a write would have run, read from the stored vector instead of embedding again
         var probe = _vectors.Enriches && _options.SimilarityK > 0;
         if (probe && relinked.Contains(MemoryEdgeKinds.Resembles) && !_vectors.Readable)
@@ -1371,7 +1394,8 @@ public sealed class GraphMemoryEngine(
             var walked = await store.NeighboursAsync(Name, node.TaskKey,
                 new GraphNeighbourRequest([from], int.MaxValue) { IncludedKinds = [via.Kind] }, ct).ConfigureAwait(false);
             if (!walked.Any(n => n.Node.Id == node.Id)) return;
-            await store.LinkManyAsync(Name, [new GraphEdgeWrite(from, node.Id, via.Kind, 1)], ct).ConfigureAwait(false);
+            // null keeps whether it connects: following a sequence edge must not make it slow anyone's forgetting (D385)
+            await store.LinkManyAsync(Name, [new GraphEdgeWrite(from, node.Id, via.Kind, 1) { Connects = null }], ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -1966,10 +1990,10 @@ public sealed class GraphMemoryEngine(
     public async Task LinkAsync(MemoryRef from, MemoryRef to, string? kind = null, double weight = 1.0,
         bool symmetric = false, CancellationToken ct = default)
     {
-        if (MemoryEdgeKinds.IsReserved(kind))
+        if (Reserves(kind))
             throw new ArgumentException(
-                $"Memory engine '{Name}' writes edges of kind '{kind}' itself, so an app link may not take it: its weight " +
-                "rule would meet the engine's on one row. Name a kind of your own (a verb from source to target, such as " +
+                $"Memory engine '{Name}' writes edges of kind '{kind}' itself, or one of its linking policies does, so an app link " +
+                "may not take it: its weight rule would meet the engine's on one row, and re-linking would rewrite it. Name a kind of your own (a verb from source to target, such as " +
                 "'reminds-of'), or state a relation through RelateAsync.", nameof(kind));
         if (!Owns(from) || !Owns(to))
             throw new ArgumentException(

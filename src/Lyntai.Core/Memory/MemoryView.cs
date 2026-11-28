@@ -46,9 +46,12 @@ public interface IMemoryView
     /// <param name="charBudget">Maximum characters; null takes the engine's configured budget.</param>
     /// <param name="detail">How much of each neighbour to return.</param>
     /// <param name="validity">Which neighbours to admit.</param>
+    /// <param name="lens">The owner's lens to expand through (<see cref="MemoryExpansion.Lens"/>), or null for its own read; a
+    /// name the owner does not hold throws.</param>
     /// <param name="ct">Cancellation, which is never swallowed.</param>
     Task<MemoryViewRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-        MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, CancellationToken ct = default);
+        MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, string? lens = null,
+        CancellationToken ct = default);
 
     /// <summary>The entry's revision (<see cref="MemoryItem.Revision"/>), read by id alone. Moves nothing and walks nothing. Null where
     /// the reference is missing, outside the task, another engine's, refused by the view's check, or its store holds no revision;

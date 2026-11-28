@@ -210,6 +210,20 @@ public class MemoryLensTests
     }
 
     [Fact]
+    public async Task A_blend_expands_a_viewed_entry_through_the_lens()
+    {
+        var store = new InMemoryMemoryGraphStore();
+        var owner = Engine(store);
+        var (a, _, _) = await ChainAsync(owner);
+        var blend = new CompositeMemoryEngine("reader", [new GraphMemoryEngine("reader/graph", store)]) { Views = [owner.ViewOf("t")] };
+
+        var lookup = await blend.ExpandAsync(new MemoryExpansion(a) { Lens = MemoryLenses.Lookup });
+
+        Assert.Equal([a], lookup.Items.Select(i => i.Reference));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => blend.ExpandAsync(new MemoryExpansion(a) { Lens = "nope" }));
+    }
+
+    [Fact]
     public async Task An_empty_lens_name_throws()
     {
         var store = new InMemoryMemoryGraphStore();

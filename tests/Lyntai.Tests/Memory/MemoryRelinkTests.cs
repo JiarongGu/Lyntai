@@ -117,6 +117,19 @@ public class MemoryRelinkTests
     }
 
     [Fact]
+    public async Task A_scoped_relink_of_write_order_kinds_is_refused()
+    {
+        // a thread, and an unscoped write's predecessor, cross scopes: half a pair would be removed and never rewritten
+        var store = new InMemoryMemoryGraphStore();
+        var engine = Engine(store, null, null);
+        await WriteAsync(engine, "harbour fog", "ledger audit");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => engine.RelinkAsync("t", "s", [MemoryEdgeKinds.Precedes]));
+        await Assert.ThrowsAsync<ArgumentException>(() => engine.RelinkAsync("t", "s", null));
+        Assert.Equal(0, await engine.RelinkAsync("t", "s", [MemoryEdgeKinds.Resembles]));
+    }
+
+    [Fact]
     public async Task Relinking_without_readable_vectors_refuses_the_similarity_kind()
     {
         var store = new InMemoryMemoryGraphStore();

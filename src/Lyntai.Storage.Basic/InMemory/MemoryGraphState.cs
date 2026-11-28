@@ -224,11 +224,13 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
         {
             var key = new GraphEdgeKey(from, to, e.Kind ?? "");
             var at = planned.TryGetValue(key, out var i) ? i : -1;
-            double? current = at >= 0 ? change.Edges[at].Edge.Weight
-                : _out.TryGetValue(from, out var outs) && outs.TryGetValue((to, key.Kind), out var edge) ? edge.Weight : null;
+            GraphEdgeState? stored = at >= 0 ? change.Edges[at].Edge
+                : _out.TryGetValue(from, out var outs) && outs.TryGetValue((to, key.Kind), out var edge) ? edge : null;
             // a repeat adds the weight only when it accumulates; a first write is the weight either way
-            var weight = current is { } held ? (e.Accumulate ? held + e.Weight : held) : e.Weight;
-            var next = new GraphEdgeState(weight, totals.Position, totals.Ordinal, totals.Chars, totals.EncodedAt, e.Connects);
+            var weight = stored is { } held ? (e.Accumulate ? held.Weight + e.Weight : held.Weight) : e.Weight;
+            // a null flag keeps what the stored edge says; a new edge written with null connects
+            var connects = e.Connects ?? stored?.Connects ?? true;
+            var next = new GraphEdgeState(weight, totals.Position, totals.Ordinal, totals.Chars, totals.EncodedAt, connects);
             if (at >= 0) change.Edges[at] = (key, next);
             else
             {

@@ -444,7 +444,7 @@ public sealed class CompositeMemoryEngine
         if (ViewFor(reference) is { } view)
             return expansion.TaskKey is null || string.Equals(view.TaskKey, expansion.TaskKey, StringComparison.Ordinal)
                 ? ToRecall(await view.ExpandAsync(reference, expansion.Hops, expansion.CharBudget, expansion.Detail,
-                    expansion.Validity, ct).ConfigureAwait(false))
+                    expansion.Validity, expansion.Lens, ct).ConfigureAwait(false))
                 : MemoryRecall.Empty;
         return Owner(reference) is IExpandableMemory expandable
             ? await expandable.ExpandAsync(expansion, ct).ConfigureAwait(false)

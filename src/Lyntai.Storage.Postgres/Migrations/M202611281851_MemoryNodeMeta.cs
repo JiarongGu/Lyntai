@@ -32,7 +32,7 @@ public sealed class M202611281851_MemoryNodeMeta : Migration
                 IF NEW.metadata IS NOT NULL THEN
                     BEGIN
                         INSERT INTO lyntai_memory_node_meta (node_id, key, value)
-                        SELECT NEW.id, j.key, j.value FROM jsonb_each_text(NEW.metadata::jsonb) j;
+                        SELECT NEW.id, j.key, j.value FROM jsonb_each_text(NEW.metadata::jsonb) j WHERE j.value IS NOT NULL;
                     -- a malformed cell indexes nothing rather than refusing the write: reading it still fails loudly
                     EXCEPTION WHEN invalid_text_representation OR invalid_parameter_value THEN NULL;
                     END;

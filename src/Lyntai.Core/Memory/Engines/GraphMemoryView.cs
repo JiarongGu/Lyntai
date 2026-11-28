@@ -23,14 +23,15 @@ internal sealed class GraphMemoryView(GraphMemoryEngine engine, string taskKey, 
 
     /// <inheritdoc />
     public async Task<MemoryViewRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-        MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, CancellationToken ct = default)
+        MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, string? lens = null,
+        CancellationToken ct = default)
     {
         // asked BEFORE the store is touched: a refusal reads nothing, and a reference the host will not name is not looked up
         if (check is not null && !await check.PermitsAsync(reference, ct).ConfigureAwait(false))
             return MemoryViewRecall.Empty;
         return Wrap(await engine.ReadExpansionAsync(new MemoryExpansion(reference)
         {
-            Hops = hops, CharBudget = charBudget, Detail = detail, Validity = validity, TaskKey = taskKey,
+            Hops = hops, CharBudget = charBudget, Detail = detail, Validity = validity, TaskKey = taskKey, Lens = lens,
         }, ct).ConfigureAwait(false));
     }
 

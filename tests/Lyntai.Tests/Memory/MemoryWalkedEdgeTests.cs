@@ -64,6 +64,36 @@ public class MemoryWalkedEdgeTests
     }
 
     [Fact]
+    public async Task Strengthening_keeps_whether_the_edge_connects()
+    {
+        // a sequence edge does not count toward forgetting; following it more often must not make it start to
+        var store = new InMemoryMemoryGraphStore();
+        var engine = new GraphMemoryEngine("walked", store, new GraphMemoryOptions { Hops = 1 }, new GraphMemorySeams
+        {
+            AgePolicies = [new PerWriteAgePolicy()],
+            Linking = [new Lyntai.Memory.Linking.SequenceLinkingPolicy()],
+            Lenses = new Dictionary<string, MemoryLens>
+            {
+                [Strengthen] = new()
+                {
+                    Traversal = new Lyntai.Memory.Traversal.KindWeightedTraversal(),
+                    Learning = new MemoryLearning(MemoryReinforcementActs.Expansion) { StrengthenWalkedEdge = true },
+                },
+            },
+        });
+        var a = (await engine.RememberAsync(new MemoryWrite("t", "s", "alpha"))).Reference;
+        var b = (await engine.RememberAsync(new MemoryWrite("t", "s", "beta"))).Reference;
+        var reached = (await engine.ExpandAsync(new MemoryExpansion(a) { Lens = Strengthen, Chosen = false }))
+            .Items.Single(i => i.Reference == b);
+
+        await engine.ExpandAsync(new MemoryExpansion(b) { Lens = Strengthen, Via = reached.Reach });
+
+        Assert.Equal(Lyntai.Memory.MemoryEdgeKinds.Precedes, reached.Reach!.Kind);
+        Assert.Equal(2, await WeightAsync(store, a, b));
+        Assert.Equal(0, (await store.GetAsync("walked", long.Parse(a.Id, System.Globalization.CultureInfo.InvariantCulture)))!.Degree);
+    }
+
+    [Fact]
     public async Task A_default_selector_walk_strengthens_nothing()
     {
         var (engine, store, a, b) = await PairAsync();

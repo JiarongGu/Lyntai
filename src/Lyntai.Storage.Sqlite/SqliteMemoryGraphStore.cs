@@ -703,7 +703,7 @@ public sealed class SqliteMemoryGraphStore(
             new
             {
                 from, to, kind = e.Kind ?? "", weight = e.Weight, accumulate = e.Accumulate ? 1 : 0,
-                connects = e.Connects ? 1 : 0, position = totals.Position, ordinal = totals.Ordinal,
+                connects = e.Connects is { } c ? (c ? 1 : 0) : (int?)null, position = totals.Position, ordinal = totals.Ordinal,
                 chars = totals.Chars, at = totals.EncodedAt,
             }, transaction: tx, cancellationToken: ct));
 

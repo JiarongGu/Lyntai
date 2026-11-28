@@ -350,7 +350,8 @@ public class MemoryViewTests
         public Task<MemoryViewRecall> RecallAsync(MemoryViewQuery query, CancellationToken ct = default) => throw fault;
 
         public Task<MemoryViewRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-            MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, CancellationToken ct = default) =>
+            MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, string? lens = null,
+            CancellationToken ct = default) =>
             throw fault;
 
         public Task<string?> RevisionOfAsync(MemoryRef reference, CancellationToken ct = default) => throw fault;

@@ -33,11 +33,11 @@ every addition.
   `SubjectLinkingOptions.Links`; `GraphMemoryOptions.MinSimilarity` no longer sets where a write links (that is
   `SimilarityLinkingOptions.MinSimilarity`) nor what `SalienceContext.SimilarCount` counts (that is `SimilarCountFloor`), and
   keeps only the update-candidate floor. A host that set `MinSimilarity` above 1 to stop linking leaves the similarity policy out
-  instead.**
+  instead. An app link or a declared link may not take a kind a registered linking policy owns.**
 - **An expansion is one request record** (**D390**). `IExpandableMemory.ExpandAsync(MemoryExpansion)` is the member an engine
   implements; the positional overloads build one, and a blend, a view, the memory tools and a walk forward the whole record, so a
-  field added to it (`TaskKey`, `Lens`, `Chosen`) reaches the owner. **A host's own expandable engine must implement the record
-  form and honour `TaskKey`.**
+  field added to it (`TaskKey`, `Lens`, `Chosen`) reaches the owner; `IMemoryView.ExpandAsync` takes the lens too. **A host's own
+  expandable engine must implement the record form and honour `TaskKey`; a host's own view takes the `lens` parameter.**
 - **A graph store's neighbour read returns one row per reached entry and edge kind, and says where each came from**
   (**D384**). `IMemoryGraphStore.NeighboursAsync` takes a `GraphNeighbourRequest` (the frontier, a cut per kind, optional kinds
   to read or exclude, an optional total cap) in place of `(ids, limit)`, and `GraphNeighbour` gains `From` and `Kind` (`""` for an
@@ -45,7 +45,8 @@ every addition.
   and return the kind and the source of the strongest edge of each kind; a caller of the old overload passes
   `new GraphNeighbourRequest(ids, limit)`.**
 - **An edge says whether it counts as a connection and whether writing it again adds weight; batched linking is
-  required** (**D385**). `GraphEdgeWrite` gains `Connects` and `Accumulate` (both default true) and `GraphLink` gains
+  required** (**D385**). `GraphEdgeWrite` gains `Connects` (default true; null keeps what the stored edge says) and `Accumulate`
+  (default true) and `GraphLink` gains
   `Connects`; `Degree`, `Strength` and the strength ages read only connecting edges, and `M202611281825_MemoryEdgeConnects`
   adds the `connects` column on both SQL backends (every existing edge connects). `IMemoryGraphStore.LinkManyAsync` no longer
   has a default body. **A host's own `IMemoryGraphStore` must implement `LinkManyAsync`, storing both flags; a host that
@@ -403,7 +404,8 @@ every addition.
 - **A store's edges can be re-linked after its linking configuration changes** (**D395**). `IRelinkableMemory.RelinkAsync(taskKey,
   scope, kinds)`, on the graph engine and a blend, removes the named kinds' edges and runs their policies over every entry again,
   probing similarity from stored vectors with no embed, so a new floor, a thread key or an added policy applies to what was
-  written before it. It never touches an entry, an app's link or a write's declared one.
+  written before it. It never touches an entry, an app's link or a write's declared one, and re-links the write-order kinds for
+  a whole task only, since their pairs can cross scopes.
 - **Writes are linked in sequence, and a write can declare its own links** (**D394**). `SequenceLinkingPolicy`, registered by
   default (`AddMemorySequenceLinking` configures it), links each write to the one written just before it in its scope — that
   entry `precedes` it and it `follows` that entry — without slowing anyone's forgetting. The engine's own read does not walk
@@ -418,7 +420,9 @@ every addition.
 - **Traversal is a policy that chooses which edge kinds a walk follows and weighs them** (**D388**).
   `IMemoryTraversalPolicy` (`Lyntai.Memory.Traversal`) gives each walk level its store read and weighs each reached edge; the
   shipped `KindWeightedTraversal` takes a weight per kind (zero leaves a kind unwalked). The engine resolves one from the
-  container, or `GraphMemorySeams.Traversal`; the default walks every kind in the order a walk always had.
+  container, or `GraphMemorySeams.Traversal`. A traversal given weights lets each kind bring up to the limit before it weighs
+  them, so a heavy kind cannot crowd a lighter one out of the read; the default (`KindWeightedTraversal.Default`) walks every
+  kind but the write-order ones, cut to the limit by stored weight as a walk always was.
 - **A graph memory engine can choose its seed channels from the container** (**D381**). A new `UseGraph` overload takes
   `Func<IServiceProvider, IEnumerable<IMemorySeedSource>>`, called when the engine is built, so one engine can seed from the vector
   channel alone (`sp => sp.GetServices<IMemorySeedSource>().Where(s => s.Kind == MemorySeedKind.Semantic)`) while another keeps every

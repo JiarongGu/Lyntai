@@ -100,6 +100,31 @@ public class MemoryLinkingTests
     }
 
     [Fact]
+    public async Task A_kind_a_linking_policy_owns_is_refused_to_an_app_link()
+    {
+        // re-linking rewrites a policy's kinds, so an app's link on one would be deleted by it
+        var engine = Engine(new InMemoryMemoryGraphStore(), [new AnchorPolicy("reminds-of")]);
+        var a = (await WriteAsync(engine, "alpha")).Reference;
+        var b = (await WriteAsync(engine, "beta")).Reference;
+
+        await Assert.ThrowsAsync<ArgumentException>(() => engine.LinkAsync(a, b, "reminds-of"));
+        await Assert.ThrowsAsync<ArgumentException>(() => engine.RememberAsync(new MemoryWrite("t", "s", "gamma")
+        {
+            Links = [new MemoryDeclaredLink(a, "reminds-of")],
+        }));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(MemoryEdgeKinds.RecalledWith)]
+    [InlineData(MemoryEdgeKinds.Disputes)]
+    [InlineData(MemoryEdgeKinds.Amends)]
+    public void A_policy_may_not_claim_a_kind_written_another_way(string kind)
+    {
+        Assert.Throws<ArgumentException>(() => Engine(new InMemoryMemoryGraphStore(), [new AnchorPolicy(kind)]));
+    }
+
+    [Fact]
     public async Task A_supersession_links_like_a_write()
     {
         var store = new InMemoryMemoryGraphStore();

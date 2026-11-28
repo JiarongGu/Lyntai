@@ -45,9 +45,10 @@ internal sealed class CompositeMemoryView(string taskKey, IReadOnlyList<IMemoryV
 
     /// <inheritdoc />
     public Task<MemoryViewRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
-        MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, CancellationToken ct = default) =>
+        MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, string? lens = null,
+        CancellationToken ct = default) =>
         Covering(reference) is { } view
-            ? view.ExpandAsync(reference, hops, charBudget, detail, validity, ct)
+            ? view.ExpandAsync(reference, hops, charBudget, detail, validity, lens, ct)
             : Task.FromResult(MemoryViewRecall.Empty);
 
     /// <inheritdoc />

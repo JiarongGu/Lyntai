@@ -432,7 +432,8 @@ WHEN NEW.metadata IS NOT NULL
 BEGIN
     INSERT INTO lyntai_memory_node_meta (node_id, key, value)
     SELECT NEW.id, j.key, CAST(j.value AS TEXT)
-    FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j;
+    FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j
+    WHERE j.value IS NOT NULL;
 END;
 
 -- trigger lyntai_memory_node_meta_au
@@ -441,6 +442,7 @@ BEGIN
     DELETE FROM lyntai_memory_node_meta WHERE node_id = OLD.id;
     INSERT INTO lyntai_memory_node_meta (node_id, key, value)
     SELECT NEW.id, j.key, CAST(j.value AS TEXT)
-    FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j;
+    FROM json_each(CASE WHEN json_valid(NEW.metadata) THEN NEW.metadata ELSE '{}' END) j
+    WHERE j.value IS NOT NULL;
 END;
 

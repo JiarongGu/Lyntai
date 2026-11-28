@@ -176,8 +176,9 @@ public readonly record struct GraphEdgeWrite(
     /// <summary>Whether the edge counts as a connection of its source — toward <see cref="GraphNode.Degree"/>,
     /// <see cref="GraphNode.Strength"/> and the strength ages retention reads. True by default; an edge every entry has
     /// (to the entry written before it) passes false, so it is walked without slowing anyone's forgetting
-    /// (<c>docs/DECISIONS.md</c> D385). The latest write of an edge decides it.</summary>
-    public bool Connects { get; init; } = true;
+    /// (<c>docs/DECISIONS.md</c> D385). The latest write of an edge decides it; null keeps what the stored edge says, and a
+    /// new edge written with null connects.</summary>
+    public bool? Connects { get; init; } = true;
 
     /// <summary>Whether writing the edge again adds <see cref="Weight"/> to it. True by default, as an explicit link
     /// always has; false keeps the stored weight and restamps the edge's marks.</summary>
