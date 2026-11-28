@@ -3511,8 +3511,8 @@ sealed class Lyntai.Memory.GraphMemoryOptions
     VerificationFilters : Boolean { get; init; }
     WidenedCandidateLimit : Int32 { get; init; }
 sealed class Lyntai.Memory.GraphNeighbour
-    .ctor(GraphNode Node, Double EdgeWeight, Double EdgeAge, Double EdgeOrdinalAge = 0, Double EdgeVolumeAge = 0, Double EdgeElapsedAge = 0)
-    Deconstruct(GraphNode& Node, Double& EdgeWeight, Double& EdgeAge, Double& EdgeOrdinalAge, Double& EdgeVolumeAge, Double& EdgeElapsedAge) : Void
+    .ctor(GraphNode Node, Int64 From, String Kind, Double EdgeWeight, Double EdgeAge, Double EdgeOrdinalAge = 0, Double EdgeVolumeAge = 0, Double EdgeElapsedAge = 0)
+    Deconstruct(GraphNode& Node, Int64& From, String& Kind, Double& EdgeWeight, Double& EdgeAge, Double& EdgeOrdinalAge, Double& EdgeVolumeAge, Double& EdgeElapsedAge) : Void
     EdgeAge : Double { get; init; }
     EdgeAgeSample : MemoryAgeSample { get; }
     EdgeElapsedAge : Double { get; init; }
@@ -3521,8 +3521,22 @@ sealed class Lyntai.Memory.GraphNeighbour
     EdgeWeight : Double { get; init; }
     Equals(GraphNeighbour other) : Boolean
     Equals(Object obj) : Boolean
+    From : Int64 { get; init; }
     GetHashCode() : Int32
+    Kind : String { get; init; }
     Node : GraphNode { get; init; }
+    ToString() : String
+sealed class Lyntai.Memory.GraphNeighbourRequest
+    .ctor(IReadOnlyCollection<Int64> Ids, Int32 LimitPerKind)
+    Deconstruct(IReadOnlyCollection`1& Ids, Int32& LimitPerKind) : Void
+    Equals(GraphNeighbourRequest other) : Boolean
+    Equals(Object obj) : Boolean
+    ExcludedKinds : IReadOnlyCollection<String> { get; init; }
+    GetHashCode() : Int32
+    Ids : IReadOnlyCollection<Int64> { get; init; }
+    IncludedKinds : IReadOnlyCollection<String> { get; init; }
+    LimitPerKind : Int32 { get; init; }
+    MaxNeighbours : Nullable<Int32> { get; init; }
     ToString() : String
 sealed class Lyntai.Memory.GraphNode
     .ctor(Int64 Id, String Engine, String TaskKey, String Scope, String Headline, String Content, MemoryGrade Grade, DateTimeOffset CreatedAt, Int32 RecallCount, Double Stability, Double Age, Double Relevance, Int32 Degree, IReadOnlyDictionary<String,String> Metadata, Double Strength = 0, Double StrengthAge = 0, MemorySignals Signals = default, Double OrdinalAge = 0, Double VolumeAge = 0, Double ElapsedAge = 0, Int64 ProvenanceRetrievability = 0, Int64 ProvenanceSalience = 0, Double Difficulty = 5, Double StrengthOrdinalAge = 0, Double StrengthVolumeAge = 0, Double StrengthElapsedAge = 0, Nullable<Boolean> Matched = true)
@@ -3798,7 +3812,7 @@ interface Lyntai.Memory.IMemoryGraphStore
     KnownSubjectsAsync(String engine, String taskKey, String scope, Int32 limit, CancellationToken ct = default) : Task<IReadOnlyList<String>>
     LinkAsync(String engine, Int64 from, Int64 to, String kind, Double weight, Boolean symmetric, CancellationToken ct = default) : Task
     LinkManyAsync(String engine, IReadOnlyList<GraphEdgeWrite> edges, CancellationToken ct = default) : Task
-    NeighboursAsync(String engine, String taskKey, IReadOnlyCollection<Int64> ids, Int32 limit, CancellationToken ct = default) : Task<IReadOnlyList<GraphNeighbour>>
+    NeighboursAsync(String engine, String taskKey, GraphNeighbourRequest request, CancellationToken ct = default) : Task<IReadOnlyList<GraphNeighbour>>
     NodesBySubjectAsync(String engine, String taskKey, String scope, String subject, Int32 limit, CancellationToken ct = default) : Task<IReadOnlyList<Int64>>
     PruneAsync(String engine, String taskKey, String scope, Nullable<Double> maxAgeOverStability, Nullable<TimeSpan> olderThan, CancellationToken ct = default) : Task<Int32>
     RecordReviewsAsync(String engine, IReadOnlyCollection<MemoryReviewWrite> reviews, Int32 cap, CancellationToken ct = default) : Task
@@ -5384,6 +5398,8 @@ sealed class Lyntai.Storage.LikeTermClause
 sealed class Lyntai.Storage.MemoryEdgeRow
     .ctor()
     EdgeAge : Double { get; set; }
+    EdgeFrom : Int64 { get; set; }
+    EdgeKind : String { get; set; }
     EdgeOrdinalAge : Double { get; set; }
     EdgeStrengthenedAt : Nullable<DateTimeOffset> { get; set; }
     EdgeVolumeAge : Double { get; set; }

@@ -1667,7 +1667,7 @@ public sealed class GraphMemoryEngine(
         var frontier = new List<long> { id };
         for (var level = 0; level < depth && frontier.Count > 0; level++)
         {
-            var next = await store.NeighboursAsync(Name, node.TaskKey, frontier, _options.DefaultLimit, ct).ConfigureAwait(false);
+            var next = await store.NeighboursAsync(Name, node.TaskKey, Around(frontier, _options.DefaultLimit), ct).ConfigureAwait(false);
             frontier = [];
             foreach (var neighbour in next.OrderByDescending(EffectiveEdgeWeight).ThenByDescending(n => n.Node.Id))
             {
@@ -2227,6 +2227,10 @@ public sealed class GraphMemoryEngine(
     /// prevent. <see cref="GraphMemoryOptions.EdgeHalfLife"/> is therefore denominated in whatever the
     /// installed policies count — with the shipped <see cref="MemoryAgeKind.Accumulating"/> default, the
     /// position accumulator.</para></summary>
+    // every kind, the old single cut kept as the total so a read's candidate pool stays bounded as before
+    private static GraphNeighbourRequest Around(IReadOnlyCollection<long> frontier, int limit) =>
+        new(frontier, limit) { MaxNeighbours = limit };
+
     private double EffectiveEdgeWeight(GraphNeighbour neighbour)
     {
         var halfLife = _options.EdgeHalfLife;
@@ -2386,7 +2390,7 @@ public sealed class GraphMemoryEngine(
         {
             ct.ThrowIfCancellationRequested();
             var neighbours = await store
-                .NeighboursAsync(Name, query.TaskKey, frontier, wanted, ct).ConfigureAwait(false);
+                .NeighboursAsync(Name, query.TaskKey, Around(frontier, wanted), ct).ConfigureAwait(false);
 
             frontier = [];
             // re-rank by DECAYED edge weight: the store's raw-weight ordering is a pre-sort, and a link

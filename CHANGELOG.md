@@ -21,6 +21,12 @@ every addition.
 
 ### Breaking
 
+- **A graph store's neighbour read returns one row per reached entry and edge kind, and says where each came from**
+  (**D384**). `IMemoryGraphStore.NeighboursAsync` takes a `GraphNeighbourRequest` (the frontier, a cut per kind, optional kinds
+  to read or exclude, an optional total cap) in place of `(ids, limit)`, and `GraphNeighbour` gains `From` and `Kind` (`""` for an
+  untyped link). An entry reached by two kinds is two rows. **A host's own `IMemoryGraphStore` must implement the request form
+  and return the kind and the source of the strongest edge of each kind; a caller of the old overload passes
+  `new GraphNeighbourRequest(ids, limit)`.**
 - **Model2Vec leaves the unknown token out of the mean, as the reference `model2vec` does** (**D367**). Through 3.5.3 `Model2VecProvider`
   averaged the `[UNK]` row in for every word its vocabulary could not piece, so such a text embedded differently from the reference, and a
   text of only such words was that row rather than the zero vector. `Model2VecProviderOptions.IncludeUnknownToken` keeps the old mean, and

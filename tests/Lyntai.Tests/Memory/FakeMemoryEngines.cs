@@ -287,8 +287,8 @@ internal class DelegatingGraphStore : IMemoryGraphStore
     { OnCall(nameof(SeedAsync)); return Inner.SeedAsync(engine, taskKey, scope, query, limit, ct); }
 
     public virtual Task<IReadOnlyList<GraphNeighbour>> NeighboursAsync(string engine, string taskKey,
-        IReadOnlyCollection<long> ids, int limit, CancellationToken ct = default)
-    { OnCall(nameof(NeighboursAsync)); return Inner.NeighboursAsync(engine, taskKey, ids, limit, ct); }
+        GraphNeighbourRequest request, CancellationToken ct = default)
+    { OnCall(nameof(NeighboursAsync)); return Inner.NeighboursAsync(engine, taskKey, request, ct); }
 
     public virtual Task<GraphNode?> GetAsync(string engine, long id, CancellationToken ct = default)
     { OnCall(nameof(GetAsync)); return Inner.GetAsync(engine, id, ct); }

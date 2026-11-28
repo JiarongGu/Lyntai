@@ -300,6 +300,9 @@ public readonly record struct GraphTouch(
 /// effective (decayed) edge weight while the store reports the raw value and its age. The store never
 /// applies the curve; the same division of labour as node ranking.</summary>
 /// <param name="Node">The neighbour.</param>
+/// <param name="From">The frontier entry the edge leaves; of several frontier entries linking it by this kind, the one
+/// whose edge is strongest.</param>
+/// <param name="Kind">The edge's kind, <c>""</c> for an untyped link. One entry reached by two kinds is two rows.</param>
 /// <param name="EdgeWeight">The connecting edge's raw weight.</param>
 /// <param name="EdgeAge">How far the position has moved since that edge was last strengthened — the store's
 /// own <c>Advance</c>-driven view, exactly as <see cref="GraphNode.Age"/> is, and carrying the same caveat
@@ -309,7 +312,7 @@ public readonly record struct GraphTouch(
 /// strengthened.</param>
 /// <param name="EdgeElapsedAge">How much real time has passed, in days, since that edge was last
 /// strengthened.</param>
-public sealed record GraphNeighbour(GraphNode Node, double EdgeWeight, double EdgeAge,
+public sealed record GraphNeighbour(GraphNode Node, long From, string Kind, double EdgeWeight, double EdgeAge,
     double EdgeOrdinalAge = 0, double EdgeVolumeAge = 0, double EdgeElapsedAge = 0)
 {
     /// <summary>This EDGE's own view across the three policy-independent primitives, so the engine projects
@@ -473,20 +476,22 @@ public interface IMemoryGraphStore
     Task<IReadOnlyList<GraphNode>> SeedAsync(string engine, string taskKey, string? scope, string? query,
         int limit, CancellationToken ct = default);
 
-    /// <summary>Nodes connected to any of <paramref name="ids"/>, excluding the <paramref name="ids"/>
-    /// themselves, ordered by RAW edge weight.
+    /// <summary>The entries the frontier's edges reach, one row per reached entry and edge kind, carrying the
+    /// strongest such edge's source (<see cref="GraphNeighbour.From"/>) and its own raw weight and marks, cut to
+    /// <see cref="GraphNeighbourRequest.LimitPerKind"/> per kind by raw weight and then to
+    /// <see cref="GraphNeighbourRequest.MaxNeighbours"/>, strongest first, then the newest entry.
     /// <para>That ordering is a cheap pre-sort, not the final one: the engine re-ranks by decayed edge
-    /// weight, so a heavy but stale link falls below a lighter fresh one. Over-fetch accordingly.</para></summary>
+    /// weight, so a heavy but stale link falls below a lighter fresh one. Over-fetch accordingly.</para>
+    /// <para>An entry outside <paramref name="taskKey"/> is never returned and costs the cut nothing.</para></summary>
     /// <param name="engine">The owning engine's name.</param>
     /// <param name="taskKey">The task the walk stays inside. <b>Traversal is the one read that used
     /// to escape a <c>taskKey</c></b> — it took ids and followed edges, so an edge that crossed tasks
     /// carried a recall across with it and the boundary every other read enforces had a hole. A
     /// half-boundary is worse than none, because consumers reason about it as a whole one.</param>
-    /// <param name="ids">The frontier to walk out from.</param>
-    /// <param name="limit">Maximum neighbours; zero or less returns nothing.</param>
+    /// <param name="request">The frontier, the kinds and the cuts.</param>
     /// <param name="ct">Cancellation.</param>
     Task<IReadOnlyList<GraphNeighbour>> NeighboursAsync(string engine, string taskKey,
-        IReadOnlyCollection<long> ids, int limit, CancellationToken ct = default);
+        GraphNeighbourRequest request, CancellationToken ct = default);
 
     /// <summary>One node by id, or null when there is none under that engine.</summary>
     /// <param name="engine">The owning engine's name.</param>

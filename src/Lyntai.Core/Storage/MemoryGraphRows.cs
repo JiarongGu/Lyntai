@@ -105,6 +105,8 @@ public sealed class MemoryNodeRow
 /// is.</summary>
 public sealed class MemoryEdgeRow
 {
+    public long EdgeFrom { get; set; }
+    public string EdgeKind { get; set; } = "";
     public double EdgeWeight { get; set; }
     public double EdgeAge { get; set; }
     public double EdgeOrdinalAge { get; set; }

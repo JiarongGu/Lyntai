@@ -1185,6 +1185,111 @@ public static class MemoryGraphStoreContract
         Assert.Equal(2, neighbours[0].EdgeWeight, precision: 6);
     }
 
+    public static async Task Two_kinds_between_one_pair_come_back_as_two_rows(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var b = await store.UpsertAsync(Write("e", key, "beta"));
+        await store.LinkAsync("e", a, b, "k1", 1, symmetric: false);
+        await store.LinkAsync("e", a, b, "k2", 3, symmetric: false);
+
+        var rows = await store.NeighboursAsync("e", key, new GraphNeighbourRequest([a], 10));
+
+        Assert.Equal([("k1", 1.0, a, b), ("k2", 3.0, a, b)],
+            rows.Select(r => (r.Kind, r.EdgeWeight, r.From, r.Node.Id)).OrderBy(r => r.Kind, StringComparer.Ordinal));
+    }
+
+    public static async Task A_kind_filter_returns_only_those_kinds(IMemoryGraphStore store, string key)
+    {
+        var (a, _) = await TwoKindsAsync(store, key);
+
+        var rows = await store.NeighboursAsync("e", key, new GraphNeighbourRequest([a], 10) { IncludedKinds = ["k1"] });
+
+        Assert.Equal(["k1"], rows.Select(r => r.Kind));
+    }
+
+    public static async Task An_excluded_kind_is_never_returned(IMemoryGraphStore store, string key)
+    {
+        var (a, _) = await TwoKindsAsync(store, key);
+
+        var rows = await store.NeighboursAsync("e", key, new GraphNeighbourRequest([a], 10) { ExcludedKinds = ["k2"] });
+
+        Assert.Equal(["k1"], rows.Select(r => r.Kind));
+    }
+
+    private static async Task<(long A, long B)> TwoKindsAsync(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var b = await store.UpsertAsync(Write("e", key, "beta"));
+        await store.LinkAsync("e", a, b, "k1", 1, symmetric: false);
+        await store.LinkAsync("e", a, b, "k2", 1, symmetric: false);
+        return (a, b);
+    }
+
+    /// <summary>The cut is per kind, so the kind with more edges cannot fill it: what the walk reaches by a rarer
+    /// kind is never crowded out before the engine sees it.</summary>
+    public static async Task The_limit_applies_per_kind(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "hub"));
+        for (var i = 0; i < 5; i++)
+            await store.LinkAsync("e", a, await store.UpsertAsync(Write("e", key, $"many {i}")), "many", 1, symmetric: false);
+        await store.LinkAsync("e", a, await store.UpsertAsync(Write("e", key, "the one")), "one", 1, symmetric: false);
+
+        var rows = await store.NeighboursAsync("e", key, new GraphNeighbourRequest([a], 2));
+
+        Assert.Equal(2, rows.Count(r => r.Kind == "many"));
+        Assert.Equal(1, rows.Count(r => r.Kind == "one"));
+    }
+
+    /// <summary>The per-kind cut cannot grow without bound when a node carries many free kinds: the total cap keeps
+    /// the heaviest edges.</summary>
+    public static async Task The_total_cap_keeps_the_heaviest(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "hub"));
+        for (var i = 1; i <= 20; i++)
+            await store.LinkAsync("e", a, await store.UpsertAsync(Write("e", key, $"leaf {i}")), $"kind{i}", i, symmetric: false);
+
+        var rows = await store.NeighboursAsync("e", key, new GraphNeighbourRequest([a], 10) { MaxNeighbours = 5 });
+
+        Assert.Equal([20.0, 19, 18, 17, 16], rows.Select(r => r.EdgeWeight));
+    }
+
+    public static async Task A_neighbour_reports_the_entry_it_was_reached_from(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var b = await store.UpsertAsync(Write("e", key, "beta"));
+        var c = await store.UpsertAsync(Write("e", key, "gamma"));
+        await store.LinkAsync("e", a, b, "k", 1, symmetric: false);
+        await store.LinkAsync("e", c, b, "k", 2, symmetric: false);
+
+        var row = Assert.Single(await store.NeighboursAsync("e", key, new GraphNeighbourRequest([a, c], 10)));
+
+        Assert.Equal((b, c, 2.0), (row.Node.Id, row.From, row.EdgeWeight));
+    }
+
+    /// <summary>The walk stays inside the task: an edge a raw store link carried across tasks is never followed, and
+    /// the node across it costs the per-kind cut nothing.</summary>
+    public static async Task Neighbours_never_cross_a_task_key(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var across = await store.UpsertAsync(Write("e", key + "-other", "beta"));
+        var inside = await store.UpsertAsync(Write("e", key, "gamma"));
+        await store.LinkAsync("e", a, across, "k", 5, symmetric: false);
+        await store.LinkAsync("e", a, inside, "k", 1, symmetric: false);
+
+        var rows = await store.NeighboursAsync("e", key, new GraphNeighbourRequest([a], 1));
+
+        Assert.Equal([inside], rows.Select(r => r.Node.Id));
+    }
+
+    public static async Task The_untyped_kind_reads_as_empty(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var b = await store.UpsertAsync(Write("e", key, "beta"));
+        await store.LinkAsync("e", a, b, null, 1, symmetric: false);
+
+        Assert.Equal("", Assert.Single(await store.NeighboursAsync("e", key, new GraphNeighbourRequest([a], 10))).Kind);
+    }
+
     /// <summary>The batched path must be indistinguishable from the loop it replaces. A store that overrides
     /// <see cref="IMemoryGraphStore.LinkManyAsync"/> for speed is the whole reason this exists — the default
     /// body IS the loop, so on InMemory this is a tautology and on the two relational stores it is the

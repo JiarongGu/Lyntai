@@ -742,31 +742,34 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             })];
     }
 
-    public IReadOnlyList<GraphNeighbour> Neighbours(string engine, string taskKey, IReadOnlyCollection<long> ids, int limit)
+    public IReadOnlyList<GraphNeighbour> Neighbours(string engine, string taskKey, GraphNeighbourRequest request)
     {
+        if (request.Ids.Count == 0 || request.LimitPerKind <= 0 || request.MaxNeighbours <= 0
+            || request.IncludedKinds is { Count: 0 }) return [];
         var totals = Totals(engine);
-        var frontier = ids.ToHashSet();
-        return [.. frontier
+        var frontier = request.Ids.ToHashSet();
+        var kinds = request.IncludedKinds?.ToHashSet(StringComparer.Ordinal);
+        var excluded = request.ExcludedKinds?.ToHashSet(StringComparer.Ordinal);
+        var rows = frontier
             .Where(_out.ContainsKey)
-            .SelectMany(from => _out[from].Where(e => !frontier.Contains(e.Key.To)))
-            .GroupBy(e => e.Key.To)
-            // the strongest edge reaching each neighbour, RAW — the engine applies the curve and re-ranks. Each mark
-            // takes its own MAX: all four advance together, so the freshest edge holds every maximum.
-            .Select(g => (Id: g.Key,
-                Weight: g.Max(e => e.Value.Weight),
-                At: g.Max(e => e.Value.Position),
-                Ordinal: g.Max(e => e.Value.Ordinal),
-                Chars: g.Max(e => e.Value.Chars),
-                When: g.Max(e => e.Value.At)))
-            .OrderByDescending(x => x.Weight)
-            .ThenByDescending(x => x.Id)
-            // the walk stays inside the task, or taskKey is a boundary for every read but this one
-            .Where(x => _nodes.TryGetValue(x.Id, out var n) && n.Record.Engine == engine && n.Record.TaskKey == taskKey)
-            .Take(limit)
-            .Select(x => new GraphNeighbour(ToNode(_nodes[x.Id], totals), x.Weight, totals.Position - x.At,
-                EdgeOrdinalAge: totals.Ordinal - x.Ordinal,
-                EdgeVolumeAge: totals.Chars - x.Chars,
-                EdgeElapsedAge: (totals.EncodedAt - x.When).TotalDays))];
+            .SelectMany(from => _out[from]
+                .Where(e => !frontier.Contains(e.Key.To))
+                .Select(e => (From: from, e.Key.To, e.Key.Kind, Edge: e.Value)))
+            .Where(e => (kinds is null || kinds.Contains(e.Kind)) && (excluded is null || !excluded.Contains(e.Kind)))
+            // the walk stays inside the task, and an entry across the boundary costs the per-kind cut nothing
+            .Where(e => _nodes.TryGetValue(e.To, out var n) && n.Record.Engine == engine && n.Record.TaskKey == taskKey)
+            // the strongest edge of each kind reaching each entry, RAW — the engine applies the curve and re-ranks
+            .GroupBy(e => (e.To, e.Kind))
+            .Select(g => g.OrderByDescending(e => e.Edge.Weight).ThenByDescending(e => e.From).First())
+            .GroupBy(e => e.Kind, StringComparer.Ordinal)
+            .SelectMany(g => g.OrderByDescending(e => e.Edge.Weight).ThenByDescending(e => e.To).Take(request.LimitPerKind))
+            .OrderByDescending(e => e.Edge.Weight).ThenByDescending(e => e.To).ThenBy(e => e.Kind, StringComparer.Ordinal);
+        return [.. (request.MaxNeighbours is { } max ? rows.Take(max) : rows)
+            .Select(e => new GraphNeighbour(ToNode(_nodes[e.To], totals), e.From, e.Kind, e.Edge.Weight,
+                totals.Position - e.Edge.Position,
+                EdgeOrdinalAge: totals.Ordinal - e.Edge.Ordinal,
+                EdgeVolumeAge: totals.Chars - e.Edge.Chars,
+                EdgeElapsedAge: (totals.EncodedAt - e.Edge.At).TotalDays))];
     }
 
     /// <summary>The links of the named kinds whose both ends are in <paramref name="ids"/> and in the task.</summary>

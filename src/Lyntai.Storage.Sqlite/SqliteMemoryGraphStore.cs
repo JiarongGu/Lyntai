@@ -405,47 +405,60 @@ public sealed class SqliteMemoryGraphStore(
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<GraphNeighbour>> NeighboursAsync(string engine, string taskKey,
-        IReadOnlyCollection<long> ids, int limit, CancellationToken ct = default)
+        GraphNeighbourRequest request, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Ids);
         ct.ThrowIfCancellationRequested();
-        if (ids.Count == 0 || limit <= 0) return [];
+        if (request.Ids.Count == 0 || request.LimitPerKind <= 0 || request.MaxNeighbours <= 0
+            || request.IncludedKinds is { Count: 0 }) return [];
 
         await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
         var totals = await TotalsAsync(conn, engine, ct).ConfigureAwait(false);
-        var idList = IdArray(ids);
-        // RAW weight and staleness — the engine applies the decay curve and re-ranks; ordering here is a
-        // cheap pre-sort only. One MemoryEdgeRow rather than five more positional splits: Dapper's multi-map
-        // arity is finite and a five-double signature is exactly the shape whose slots get silently transposed.
+        var idList = IdArray(request.Ids);
+        var kinds = request.IncludedKinds?.ToList();
+        var excluded = request.ExcludedKinds is { Count: > 0 } ex ? ex.ToList() : null;
+        var kindFilter = (kinds is null ? "" : " AND e.kind IN @kinds") + (excluded is null ? "" : " AND e.kind NOT IN @excluded");
+        // RAW weight and staleness — the engine applies the decay curve and re-ranks; ordering here is a cheap pre-sort.
+        // The task filter sits INSIDE the per-kind ranking, so an entry across the boundary costs the cut nothing.
         var rows = await conn.QueryAsync<MemoryNodeRow, MemoryEdgeRow, GraphNeighbour>(
             new CommandDefinition($"""
                 SELECT {MemoryGraphSql.NodeColumns},
-                       CAST(x.w AS REAL) AS EdgeWeight,
-                       CAST(@position - x.at AS REAL) AS EdgeAge,
-                       CAST(@ordinal - x.ord AS REAL) AS EdgeOrdinalAge,
-                       CAST(@chars - x.ch AS REAL) AS EdgeVolumeAge,
-                       x.whn AS EdgeStrengthenedAt
-                FROM (SELECT e.to_id AS id, MAX(e.weight) AS w, MAX(e.strengthened_position) AS at,
-                             MAX(e.strengthened_ordinal) AS ord, MAX(e.strengthened_chars) AS ch,
-                             MAX(e.strengthened_at) AS whn
-                      FROM lyntai_memory_edge e
-                      WHERE e.from_id IN (SELECT value FROM json_each(@idList))
-                        AND e.to_id NOT IN (SELECT value FROM json_each(@idList))
-                      GROUP BY e.to_id) x
-                JOIN lyntai_memory_node n ON n.id = x.id
-                -- the walk stays inside the task: an edge that crosses one must not carry a
-                -- recall across with it, or taskKey is a boundary for every read but this
-                WHERE n.engine = @engine AND n.task_key = @taskKey
-                ORDER BY x.w DESC, n.id DESC
-                LIMIT @limit
-                """, new { idList, engine, taskKey, limit, position = totals.Position, ordinal = totals.Ordinal, chars = totals.Chars },
+                       x.from_id AS EdgeFrom, x.kind AS EdgeKind,
+                       CAST(x.weight AS REAL) AS EdgeWeight,
+                       CAST(@position - x.strengthened_position AS REAL) AS EdgeAge,
+                       CAST(@ordinal - x.strengthened_ordinal AS REAL) AS EdgeOrdinalAge,
+                       CAST(@chars - x.strengthened_chars AS REAL) AS EdgeVolumeAge,
+                       x.strengthened_at AS EdgeStrengthenedAt
+                FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.kind ORDER BY p.weight DESC, p.to_id DESC) AS kind_rank
+                      FROM (SELECT e.from_id, e.to_id, e.kind, e.weight, e.strengthened_position, e.strengthened_ordinal,
+                                   e.strengthened_chars, e.strengthened_at,
+                                   ROW_NUMBER() OVER (PARTITION BY e.to_id, e.kind
+                                                      ORDER BY e.weight DESC, e.from_id DESC) AS pair_rank
+                            FROM lyntai_memory_edge e
+                            JOIN lyntai_memory_node t ON t.id = e.to_id
+                            WHERE e.from_id IN (SELECT value FROM json_each(@idList))
+                              AND e.to_id NOT IN (SELECT value FROM json_each(@idList))
+                              AND t.engine = @engine AND t.task_key = @taskKey{kindFilter}) p
+                      WHERE p.pair_rank = 1) x
+                JOIN lyntai_memory_node n ON n.id = x.to_id
+                WHERE x.kind_rank <= @limitPerKind
+                ORDER BY x.weight DESC, n.id DESC, x.kind
+                LIMIT @max
+                """, new
+                {
+                    idList, engine, taskKey, kinds, excluded, limitPerKind = request.LimitPerKind,
+                    max = request.MaxNeighbours ?? -1, // SQLite reads a negative LIMIT as none
+                    position = totals.Position, ordinal = totals.Ordinal, chars = totals.Chars,
+                },
                 cancellationToken: ct),
-            (row, edge) => new GraphNeighbour(row.ToNode(totals.EncodedAt), edge.EdgeWeight, edge.EdgeAge,
+            (row, edge) => new GraphNeighbour(row.ToNode(totals.EncodedAt), edge.EdgeFrom, edge.EdgeKind,
+                edge.EdgeWeight, edge.EdgeAge,
                 EdgeOrdinalAge: edge.EdgeOrdinalAge, EdgeVolumeAge: edge.EdgeVolumeAge,
                 EdgeElapsedAge: edge.EdgeStrengthenedAt is { } at
                     ? (totals.EncodedAt - at).TotalDays
                     : 0),
-            splitOn: "EdgeWeight").ConfigureAwait(false);
+            splitOn: "EdgeFrom").ConfigureAwait(false);
         return [.. rows];
     }
 

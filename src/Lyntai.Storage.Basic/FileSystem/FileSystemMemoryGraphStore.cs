@@ -746,14 +746,15 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
     }
 
     public Task<IReadOnlyList<GraphNeighbour>> NeighboursAsync(string engine, string taskKey,
-        IReadOnlyCollection<long> ids, int limit, CancellationToken ct = default)
+        GraphNeighbourRequest request, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Ids);
         ct.ThrowIfCancellationRequested();
         lock (_lock)
         {
             Load();
-            return Task.FromResult(_graph.Neighbours(engine, taskKey, ids, limit));
+            return Task.FromResult(_graph.Neighbours(engine, taskKey, request));
         }
     }
 

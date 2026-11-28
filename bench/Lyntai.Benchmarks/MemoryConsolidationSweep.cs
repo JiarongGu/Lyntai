@@ -181,7 +181,7 @@ internal static class MemoryConsolidationSweep
         var index = ids.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
         var directed = new HashSet<(int, int)>();
         for (var i = 0; i < ids.Count; i++)
-            foreach (var neighbour in await store.NeighboursAsync(Engine, TaskKey, [ids[i]], facts.Count))
+            foreach (var neighbour in await store.NeighboursAsync(Engine, TaskKey, new GraphNeighbourRequest([ids[i]], facts.Count)))
                 directed.Add((i, index[neighbour.Node.Id]));
 
         return ([.. directed.Select(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2)))],

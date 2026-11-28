@@ -453,8 +453,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D381](#d381--an-engine-chooses-its-seed-channels-from-the-container-and-a-per-channel-fusion-weight-stays-refused-2026-11-28) | 2026-11-28 | an engine chooses its seed channels from the container, and a per-channel fusion weight stays ref… |
 | [D382](#d382--a-seed-rank-carries-the-value-its-channel-ranked-by-so-a-hit-found-by-meaning-reads-on-its-own-scale-2026-11-28) | 2026-11-28 | a seed rank carries the value its channel ranked by, so a hit found by meaning reads on its own s… |
 | [D383](#d383--a-spaceless-run-is-read-to-the-querys-own-cap-so-a-long-cjk-cues-last-words-reach-the-text-index-2026-11-28) | 2026-11-28 | a spaceless run is read to the query's own cap, so a long CJK cue's last words reach the text index |
+| [D384](#d384--a-neighbour-read-returns-one-row-per-reached-entry-and-edge-kind-with-its-origin-cut-per-kind-2026-11-28) | 2026-11-28 | a neighbour read returns one row per reached entry and edge kind, with its origin, cut per kind |
 
-**378 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**379 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9112,3 +9113,15 @@ recall and its write-back is already a silent skip).
 **Measured by the adopter, not here.** More grams could also admit more entries by common trigrams such as 的时候, the membership D381 describes. Its re-test after this was built: only its held-out set had cues past the old cap (21 of 27), and there first place on the default ranking rose from 12 to 14 of 21 alone and from 6 to 7 mixed, +3/−0, with no more unrelated entries admitted; the sets the cap never bound did not move. One embedder and few cues. `memory-language`'s cues are too short for the old cap to have bound, so it cannot see this.
 
 **Re-opens** when expanding past 32 grams is shown to cost recall or latency on a real store. **An option it leaves:** a floor below which a text-channel match earns no rank (for instance on D378's rarity-weighted coverage), so a match on common grams stops buying a fusion term; its trigger is a CJK measurement showing that membership costing first place, with what a YES changes written before the run. The adopter saw a hint of it after the fact (mixed with the diary, middle weights did best on two sets), which it calls a hypothesis, not evidence.
+
+## D384 — a neighbour read returns one row per reached entry and edge kind, with its origin, cut per kind (2026-11-28)
+
+**Standing.** The first step of the owner's design for one store read through lenses (`TASKS.md` Part 538; the design is untracked, `docs/superpowers/INDEX.md`, 2026-11-28). The working agent's reading of it, which the owner may reverse — not the owner's words.
+
+**Decided.** `IMemoryGraphStore.NeighboursAsync` takes a `GraphNeighbourRequest` (frontier, a cut per kind, optional kinds to read or exclude, an optional total cap) and returns a `GraphNeighbour` per reached entry and edge kind, carrying the strongest such edge's source (`From`), its kind (`""` untyped) and its own raw weight and marks. The task filter applies before the cut, so an entry across the boundary costs it nothing. The engine's own reads ask every kind with today's limit as both the per-kind cut and the total.
+
+**Why.** Every backend grouped all edges to an entry into one row and cut by raw weight before the engine saw a kind, so a walk could neither follow one kind of edge nor say what it came along, and the more numerous kind filled the cut (an adopter's walk over similarity and app-written edges ran almost exactly as similarity alone).
+
+**Rejected.** Filtering in the engine after an over-fetch (the store's cut has already dropped the rarer kind). An optional capability interface beside the old member (a permanent second path on which kinds silently do nothing). One overall limit with kinds attached (the majority kind still fills it).
+
+**Re-opens** when a store must return more than the strongest edge per entry and kind.
