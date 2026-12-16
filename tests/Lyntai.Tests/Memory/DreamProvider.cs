@@ -24,6 +24,7 @@ internal sealed class DreamProvider(string id) : IModelProvider
             var checks = rows.RootElement.EnumerateArray().Select(r => new
             {
                 id = r.GetProperty("id"),
+                contradicts = false,
                 support = r.GetProperty("statements").EnumerateArray().Select(_ => new[] { 1 }),
                 kept = Enumerable.Range(1, r.GetProperty("sources").GetArrayLength()),
             });

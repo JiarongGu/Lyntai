@@ -142,7 +142,7 @@ public class DreamingTests
     }
 
     [Fact]
-    public async Task A_matching_rule_replaces_its_sources_and_wander_can_start_at_either_end()
+    public async Task A_matching_rule_ranks_before_its_sources_and_wander_can_start_at_either_end()
     {
         using var db = new TempDb();
         using var host = Host(db, Observations);
@@ -163,8 +163,10 @@ public class DreamingTests
         foreach (var lens in new[] { MemoryLenses.Lookup, MemoryLenses.Wander })
         {
             var page = await graph.RecallAsync(new("task", "a", "path", Limit: 12) { Lens = lens });
-            Assert.DoesNotContain(page.Items, i => i.Reference == original.Reference);
-            Assert.Contains(page.Items, i => i.Reference == lesson.Reference);
+            var order = page.Items.Select(i => i.Reference).ToList();
+            Assert.Contains(lesson.Reference, order);
+            Assert.True(order.IndexOf(lesson.Reference) < order.IndexOf(original.Reference));
+            Assert.All(page.Items, i => Assert.Equal(original.Reference.Engine, i.Reference.Engine));
             Assert.Empty(page.Additions);
         }
     }
@@ -310,7 +312,7 @@ public class DreamingTests
         Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
         var reading = await (await journal.ReadAsync(book)).BuildAsync();
         using var buffer = new StringWriter();
-        await reading.Originals.ExportAsync("task", "a", buffer);
+        await reading.Index.ExportAsync("task", "a", buffer);
         var engine = host.GetRequiredService<IMemoryEngineFactory>().Get("work/graph");
         await ((IPortableMemory)engine).ImportAsync("task", "a", new StringReader(buffer.ToString()));
         await engine.RememberAsync(new("task", "a", "original observation"));
@@ -358,8 +360,8 @@ public class DreamingTests
             { Lens = MemoryLenses.Lookup })).Items, i => i.Headline.StartsWith("runner")).Reference;
         await host.GetRequiredService<IConversationStore>().DeleteThreadAsync("session");
         var after = await (await journal.ReadAsync(book)).BuildAsync();
-        Assert.Empty((await after.Originals.ViewOf("task").ExpandAsync(reference)).Items);
-        Assert.NotEqual(before.Originals.Name, after.Originals.Name);
+        Assert.Empty((await after.Index.ViewOf("task").ExpandAsync(reference)).Items);
+        Assert.NotEqual(before.Index.Name, after.Index.Name);
     }
 
     [Fact]
@@ -549,7 +551,7 @@ public class DreamingTests
         var book = await journal.CreateAsync(new("task", "a", GraphEngine: engine.Name));
         var reading = await (await journal.ReadAsync(book)).BuildAsync();
         var seed = Assert.Single((await reading.RecallAsync(new("task", "a", "ballad") { Lens = MemoryLenses.Lookup })).Items);
-        var near = await reading.Originals.ViewOf("task").ExpandAsync(seed.Reference, lens: MemoryLenses.Wander);
+        var near = await reading.Index.ViewOf("task").ExpandAsync(seed.Reference, lens: MemoryLenses.Wander);
         Assert.Contains(near.Items, i => i.Item.Headline == "whales sing" && i.Item.Reach?.Kind == "reminds-of");
         Assert.DoesNotContain(near.Items, i => i.Item.Headline == "private");
     }

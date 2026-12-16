@@ -55,7 +55,8 @@ internal static partial class DreamAgentBench
         var root = $"{Folder}/{digest[..12]}";
         if (Environment.GetEnvironmentVariable("LYNTAI_DREAM_RUN") is { Length: > 0 } run)
             root += "-" + MemoryContentKey.Of(run)[..12];
-        if (args.Contains("--judge")) return await JudgeAsync(root, cases);
+        DreamReading[] arms = args.Contains("--paired") ? [DreamReading.Originals, DreamReading.Both] : Enum.GetValues<DreamReading>();
+        if (args.Contains("--judge")) return await JudgeAsync(root, cases, arms);
         if (args.Contains("--prepare"))
         {
             foreach (var (id, turns, _) in cases)
@@ -91,13 +92,15 @@ internal static partial class DreamAgentBench
             }
             return 0;
         }
-        return await EvaluateAsync(args, root, cases);
+        return await EvaluateAsync(args, root, cases, arms);
     }
 
+    private static string TrialFile(string root, string id, int repeat, int arms) => $"{root}-ranked-{arms}-{id}-{repeat}.json";
+
     private static async Task<int> EvaluateAsync(string[] args, string root,
-        List<(string Id, List<Turn> Turns, List<Question> Questions)> cases)
+        List<(string Id, List<Turn> Turns, List<Question> Questions)> cases, DreamReading[] arms)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromMinutes(3) };
         var reader = await SweepDoubles.TryRealChatAsync(http, "dream reader") ?? throw new InvalidOperationException();
         foreach (var (id, turns, questions) in cases)
         {
@@ -107,22 +110,28 @@ internal static partial class DreamAgentBench
             foreach (var (book, repeat) in books.OrderBy(b => b.Id).Select((b, i) => (b, i)))
             {
                 var snapshot = await host.GetRequiredService<DreamJournal>().ReadAsync(book.Id);
-                if (snapshot.Active == null || !snapshot.Sources.Select(s => s.Text).SequenceEqual(turns.Select(TurnText)))
+                if (snapshot.Active is not { SkippedSources: 0 } generation || generation.Calls.Any(c =>
+                        c.Status != DreamCallStatus.Readable || c.Provider != "codex-cli" || c.Model != Model) ||
+                    !snapshot.Sources.Select(s => s.Text).SequenceEqual(turns.Select(TurnText)))
                     throw new InvalidDataException("Changed or incomplete source book.");
-                var prefix = $"{root}-substitution-{id}-{repeat}";
-                if (File.Exists(prefix + ".json"))
+                var file = TrialFile(root, id, repeat, arms.Length);
+                if (File.Exists(file))
                 {
                     if (args.Contains("--resume")) continue;
                     throw new InvalidOperationException("Answers already recorded. Use a fresh run or --resume.");
                 }
+                Console.WriteLine($"{id}/{repeat}: {generation.Changes.Count(c => c.IntuitionAt != null)} intuitions");
+                // All four partitions contribute to SQLite term statistics, even with only two readers.
                 using var db = new MemoryPolicySweep.SweepDb();
                 var graphs = new Dictionary<DreamReading, DreamGraph>();
                 foreach (var arm in Enum.GetValues<DreamReading>())
                 {
                     var store = new SqliteMemoryGraphStore(db.Factory);
                     var graph = await snapshot.BuildAsync(arm, store);
-                    var nodes = (await store.ExportAsync(graph.Originals.Name, id, Scope)).Nodes.Select(n => n.Content).ToHashSet();
-                    if (turns.Any(t => !nodes.Contains(TurnText(t)))) throw new InvalidDataException("Lost original.");
+                    var nodes = (await store.ExportAsync(graph.Index.Name, id, Scope)).Nodes.Select(n => n.Content).ToHashSet();
+                    if (turns.Any(t => !nodes.Contains(TurnText(t))) ||
+                        (arm is DreamReading.Both or DreamReading.Refinements && snapshot.Entries.Any(e => !nodes.Contains(e.Text))))
+                        throw new InvalidDataException("Missing projection entry.");
                     graphs.Add(arm, graph);
                 }
                 var rows = new Dictionary<DreamReading, DreamTrial>[questions.Count];
@@ -133,17 +142,14 @@ internal static partial class DreamAgentBench
                     var q = questions[i];
                     var gold = turns.Where(t => q.Evidence.Contains(t.DiaId)).Select(TurnText).ToHashSet();
                     var row = rows[i] = [];
-                    for (var n = 0; n < 4; n++)
+                    for (var n = 0; n < arms.Length; n++)
                     {
-                        var arm = (DreamReading)((i + n + repeat) % 4);
+                        var arm = arms[(i + n + repeat) % arms.Length];
                         row[arm] = await AnswerAsync(reader, http, graphs[arm], q, repeat, gold, ct);
                     }
-                    foreach (var (a, b) in new[] { (DreamReading.Originals, DreamReading.Links), (DreamReading.Refinements, DreamReading.Both) })
-                        if (!row[a].LookupHits.SequenceEqual(row[b].LookupHits) || !row[a].Hits.SequenceEqual(row[b].Hits))
-                            throw new InvalidDataException("Associations changed a starting page.");
                     if (Interlocked.Increment(ref done) % 25 == 0) Console.WriteLine($"{id}/{repeat}: {done} paired questions");
                 });
-                await File.WriteAllTextAsync(prefix + ".json", JsonSerializer.Serialize(rows));
+                await File.WriteAllTextAsync(file, JsonSerializer.Serialize(rows));
             }
         }
         return 0;

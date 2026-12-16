@@ -6,6 +6,8 @@ using Lyntai.Inference;
 using Lyntai.Memory;
 using Lyntai.Memory.Engines;
 using Lyntai.Memory.Linking;
+using Lyntai.Memory.Ranking;
+using Lyntai.Memory.Traversal;
 using Lyntai.Storage.InMemory;
 
 namespace Lyntai.Dreaming;
@@ -33,6 +35,9 @@ public sealed record DreamChange(string Kind, string Text, string Reason, Immuta
     public ImmutableArray<string> Parents { get; init; } = [];
     public ImmutableDictionary<string, DateTimeOffset> ParentDates { get; init; } = ImmutableDictionary<string, DateTimeOffset>.Empty;
     public DateTimeOffset? OriginDate { get; init; }
+    /// <summary>The UTC proposal time for an intuition. Null for entries without that mark.</summary>
+    public DateTimeOffset? IntuitionAt { get; init; }
+    internal string DisplayText => IntuitionAt.HasValue ? "[intuition] " + Text : Text;
     public string? Revises { get; init; }
     public bool Promote { get; init; }
     public bool Accepted { get; init; }
@@ -116,7 +121,7 @@ public sealed class DreamSnapshot
             var cited = g.Outputs.SelectMany(c => c.Evidence).Where(e => e.Quote.Length > 0).Select(e => e.Key);
             if (cited.Any(k => !Fingerprints.TryGetValue(k, out var hash) || hash != g.Inputs.GetValueOrDefault(k))) return false;
             // A later original with the same content would silently absorb a derived node on graph insertion.
-            var derived = g.Outputs.Where(c => c.Kind != "link").Select(c => c.Text).ToHashSet();
+            var derived = g.Outputs.Where(c => c.Kind != "link").SelectMany(c => new[] { c.Text, c.DisplayText }).ToHashSet();
             return !sources.Any(s => derived.Contains(s.Text) && g.Inputs.GetValueOrDefault(s.Key) != Fingerprints[s.Key]);
         })];
         Entries = [.. Project()];
@@ -135,7 +140,7 @@ public sealed class DreamSnapshot
     /// <summary>Only generations still supported by the selected originals, oldest first.</summary>
     public ImmutableArray<DreamGeneration> History { get; }
     public DreamGeneration? Active => Stale ? null : History.LastOrDefault();
-    public ImmutableArray<string> Context => [.. (Active?.Outputs ?? []).Where(c => c.Accepted).Select(c => c.Text)];
+    public ImmutableArray<string> Context => [.. (Active?.Outputs ?? []).Where(c => c.Accepted).Select(c => c.DisplayText)];
     public ImmutableArray<DreamEntry> Entries { get; }
 
     private IEnumerable<DreamEntry> Project()
@@ -144,7 +149,7 @@ public sealed class DreamSnapshot
             yield return new(source.Text, source.Grade, [source.Key], null);
         foreach (var change in Active?.Outputs ?? [])
             if (change.Kind != "link" && !Sources.Any(s => s.Text == change.Text))
-                yield return new(change.Text, MemoryGrade.Associative, [.. change.Evidence.Select(e => e.Key)], change);
+                yield return new(change.DisplayText, MemoryGrade.Associative, [.. change.Evidence.Select(e => e.Key)], change);
     }
 
     // Model output order says nothing about which event followed which.
@@ -166,11 +171,29 @@ public sealed class DreamSnapshot
         CancellationToken ct = default)
     {
         store ??= new InMemoryMemoryGraphStore();
+        var prefer = new Dictionary<long, List<long>>();
+        // The links contribute to rank. Open them explicitly so associations keep a separate allowance.
+        var hidden = new[] { "dream.reminds-of", "dream.learns-from", "dream.groups", "dream.builds-on", "dream.refined-by" };
         var graph = new GraphMemoryEngine($"dream-{Guid.NewGuid():N}", store,
-            seams: new() { Linking = [new SourceSequence()] });
-        // SQLite shares term statistics across partitions. A second engine name alone cannot isolate rank.
-        var pages = new GraphMemoryEngine($"{graph.Name}-pages", new InMemoryMemoryGraphStore(),
-            options: new GraphMemoryOptions { CandidateMultiplier = 1 }, seams: new() { Linking = [new SourceSequence()] });
+            seams: new()
+            {
+                Linking = [new SourceSequence()],
+                Traversal = new KindWeightedTraversal(hidden.Concat(MemoryEdgeKinds.Adjacency).ToDictionary(k => k, _ => 0d), capTotal: true),
+                Ranking = new RefinementRanking(prefer, new()),
+                NamedRankingPolicies = new Dictionary<string, IMemoryRankingPolicy>
+                {
+                    [MemoryLenses.Lookup] = new RefinementRanking(prefer,
+                        new(new() { RetrievabilityWeight = 0, HopWeight = 0 })),
+                },
+                Lenses = new Dictionary<string, MemoryLens>
+                {
+                    [DreamGraph.OpenLens] = new()
+                    {
+                        Traversal = new KindWeightedTraversal(hidden.Append(MemoryEdgeKinds.Resembles).ToDictionary(k => k, _ => 0d)),
+                        Learning = new MemoryLearning(MemoryReinforcementActs.Expansion),
+                    },
+                },
+            });
         var refinements = reading is DreamReading.Both or DreamReading.Refinements;
         var associations = reading is DreamReading.Both or DreamReading.Links;
         var targets = new Dictionary<string, MemoryRef>();
@@ -182,13 +205,14 @@ public sealed class DreamSnapshot
             var metadata = new Dictionary<string, string>
             {
                 ["sources"] = JsonSerializer.Serialize(keys),
-                ["dream.projection"] = entry.Change == null ? graph.Name : pages.Name,
+                ["dream.projection"] = graph.Name,
             };
             if (entry.Change is { } change)
             {
                 metadata["dream.id"] = Active!.Id.ToString();
                 metadata["dream.kind"] = change.Kind;
                 metadata["dream.reason"] = change.Reason;
+                if (change.IntuitionAt is { } date) metadata["dream.intuitionAt"] = date.ToString("O", CultureInfo.InvariantCulture);
                 metadata["dream.parents"] = JsonSerializer.Serialize(change.Parents);
                 metadata["dream.parentDates"] = JsonSerializer.Serialize(change.ParentDates);
                 metadata["dream.evidence"] = JsonSerializer.Serialize(change.Evidence.Select(e => new { e.Key, e.CreatedAt, e.Revision }));
@@ -196,7 +220,7 @@ public sealed class DreamSnapshot
             var grade = group.Any(e => e.Grade == MemoryGrade.Authoritative)
                 ? MemoryGrade.Authoritative : MemoryGrade.Associative;
             var write = new MemoryWrite(Selection.TaskKey, Selection.Scope, entry.Text, Grade: grade, Metadata: metadata);
-            var stored = await (entry.Change == null ? graph : pages).RememberAsync(write, ct);
+            var stored = await graph.RememberAsync(write, ct);
             if (entry.Change is null)
                 foreach (var key in keys) targets.Add(key, stored.Reference);
             else targets.Add(entry.Change.Key, stored.Reference);
@@ -207,9 +231,19 @@ public sealed class DreamSnapshot
         void Connect(string from, string to, string forward, string reverse, MemoryRelation? relation = null)
         {
             if (!targets.TryGetValue(from, out var a) || !targets.TryGetValue(to, out var b) || a == b) return;
-            additions.Add(new(a, b, forward, relation == null ? null : new(relation.Value, b, true)));
-            if (associations)
-                additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false)));
+            var x = long.Parse(a.Id, CultureInfo.InvariantCulture);
+            var y = long.Parse(b.Id, CultureInfo.InvariantCulture);
+            if (forward != "reminds-of")
+            {
+                if (!prefer.TryGetValue(y, out var ahead)) prefer[y] = ahead = [];
+                ahead.Add(x);
+            }
+            if (associations || forward is "learns-from" or "groups")
+                additions.Add(new(a, b, forward, relation == null ? null : new(relation.Value, b, true)));
+            if (!associations) return;
+            additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false)));
+            links.Add(new(x, y, "dream." + forward, 1, 0, 0, 0, 0));
+            links.Add(new(y, x, "dream." + reverse, 1, 0, 0, 0, 0));
         }
         foreach (var output in Active?.Outputs ?? [])
         {
@@ -219,11 +253,10 @@ public sealed class DreamSnapshot
                     Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", output.Relation);
                 continue;
             }
-            if (associations)
-                foreach (var parent in output.Parents)
-                    Connect(output.Key, parent, "builds-on", "refined-by");
             foreach (var source in output.Evidence)
                 Connect(output.Key, source.Key, output.Kind == "rule" ? "learns-from" : "groups", "refined-by");
+            foreach (var parent in output.Parents)
+                Connect(output.Key, parent, "builds-on", "refined-by");
         }
         foreach (var link in _links)
         {
@@ -236,7 +269,28 @@ public sealed class DreamSnapshot
                 });
         }
         await store.ImportLinksAsync(graph.Name, links, ct);
-        return new(graph, pages, additions.ToLookup(edge => edge.From));
+        return new(graph, additions.ToLookup(edge => edge.From));
+    }
+
+    private sealed class RefinementRanking(Dictionary<long, List<long>> prefer, ReciprocalRankFusionPolicy basis)
+        : IMemoryRankingPolicy
+    {
+        public IReadOnlyList<RankedMemory> Rank(IReadOnlyList<MemoryCandidate> candidates, in MemoryRankingContext context)
+        {
+            var page = basis.Rank(candidates, context);
+            var pending = page.ToDictionary(r => r.Candidate.Node.Id);
+            var result = new List<RankedMemory>();
+            // Move only candidates that matched. Preserve the score at each rank and emit each hit once.
+            void Emit(long id)
+            {
+                if (!pending.Remove(id, out var item)) return;
+                if (prefer.TryGetValue(id, out var ahead))
+                    foreach (var next in ahead) Emit(next);
+                result.Add(item with { Score = page[result.Count].Score });
+            }
+            foreach (var hit in page) Emit(hit.Candidate.Node.Id);
+            return result;
+        }
     }
 }
 

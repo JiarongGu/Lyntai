@@ -21,6 +21,10 @@ every addition.
 
 ### Breaking
 
+- **The Dreaming sample uses one ranked index** (**D398**). A page's `Original` now contains the
+  ranked search, including any refinements. **Use `graph.Index` for the selected graph and
+  `snapshot.BuildAsync(DreamReading.Originals)` for the original-only reading in place of `graph.Originals`.**
+
 - **The composer surfaces a caller's mistake instead of composing without memory** (**D391**). Through 3.5.3
   `MemoryComposition.ComposeAsync`, and so `EngineBackedPromptComposer`, swallowed every failure of the recall and returned the
   base prompt; an unknown lens or ranking name and an incoherent valid-time reading now throw, as they do through a blend and a
@@ -381,8 +385,9 @@ every addition.
 - **Dreaming is available as a host recipe** in `samples/Lyntai.Dreaming` (**D398**). Approve individual
   refinements and two-way associations, revise earlier summaries and select short rules for context.
   Call `DreamAsync` to group without embeddings and check claims and fold reasons before review.
-  Both lenses substitute matching refinements for the ordinary hits they cite. Open a refinement
-  to read its originals. Direct links keep their separate allowance on `wander`.
+  Both lenses rank matching refinements alongside originals. Open a refinement to read its sources.
+  Contradictions are rejected. Unsupported claims carry a visible intuition mark and a proposal
+  date. Direct links need no explanation and keep their separate allowance on `wander`.
   Originals remain searchable by default. An explicit destructive fold removes supporting records and
   gives up undo. See `docs/memory.md` for the calls and the host's withdrawal responsibilities.
 

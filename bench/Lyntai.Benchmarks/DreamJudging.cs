@@ -24,7 +24,7 @@ internal static partial class DreamAgentBench
         var pages = sample.Where(q => q.Category != 5).SelectMany(q => byQuestion[q.Id]
             .SelectMany(t => t.LookupReadings.Concat(t.WanderReadings))
             .Select(p => (q.Text, q.Gold, Page: p, Key: ReadingKey(q.Id, p)))
-            .DistinctBy(p => p.Key).OrderBy(p => p.Key)).ToArray();
+            .DistinctBy(p => p.Key).Where(p => !reach.ContainsKey(p.Key)).OrderBy(p => p.Key)).ToArray();
         if (byQuestion.Any(g => g.Any(t => t.LookupReadings.Length == 0 || t.WanderReadings.Length == 0)))
             throw new InvalidDataException("Missing reachability observations.");
         await Parallel.ForEachAsync(pages.Chunk(36), new ParallelOptions { MaxDegreeOfParallelism = 3 }, async (batch, ct) =>
@@ -64,23 +64,25 @@ internal static partial class DreamAgentBench
     }
 
     private static async Task<int> JudgeAsync(string root,
-        List<(string Id, List<Turn> Turns, List<Question> Questions)> cases)
+        List<(string Id, List<Turn> Turns, List<Question> Questions)> cases, DreamReading[] arms)
     {
         var questions = cases.SelectMany(c => c.Questions).ToDictionary(q => q.Id);
         var rows = new List<Dictionary<DreamReading, DreamTrial>>();
         var grades = new Dictionary<string, DreamGrade>();
         var reach = new Dictionary<string, bool>();
         foreach (var (id, turns, sample) in cases)
+        for (var repeat = 0; repeat < 3; repeat++)
         {
-            var paths = Enumerable.Range(0, 3).Select(r => $"{root}-substitution-{id}-{r}.json").ToList();
-            if (!paths.All(File.Exists)) continue;
-            var trials = paths.SelectMany(p =>
-                JsonSerializer.Deserialize<Dictionary<DreamReading, DreamTrial>[]>(File.ReadAllText(p))!).ToList();
-            if (trials.Count != 450 || trials.Any(row => row.Count != 4) ||
-                trials.SelectMany(r => r).DistinctBy(p => (p.Key, p.Value.Repeat, p.Value.Question)).Count() != 1800)
-                throw new InvalidDataException("Missing or duplicated trial.");
+            var file = TrialFile(root, id, repeat, arms.Length);
+            if (!File.Exists(file)) { Console.WriteLine("Incomplete panel. Run --judge again after reading."); return 1; }
+            var trials = JsonSerializer.Deserialize<Dictionary<DreamReading, DreamTrial>[]>(File.ReadAllText(file))!;
+            if (trials.Length != sample.Count || trials.Where((row, i) => !row.Keys.ToHashSet().SetEquals(arms) ||
+                row.Values.Any(t => t.Repeat != repeat || t.Question != sample[i].Id ||
+                    t.Tokens is < 1 or > 1200 || t.Calls is < 1 or > 3)).Any())
+                throw new InvalidDataException("Missing or mismatched trial.");
+            Console.WriteLine($"Judging {id}/{repeat}");
             rows.AddRange(trials);
-            var answers = trials.SelectMany(row => row.Values).DistinctBy(Key).ToList();
+            var answers = trials.SelectMany(row => row.Values).DistinctBy(Key).Where(t => !grades.ContainsKey(Key(t))).ToList();
             foreach (var t in answers.Where(Abstained)) grades.Add(Key(t), new(0, 0, questions[t.Question].Category == 5));
             var evidence = turns.ToDictionary(t => t.DiaId, TurnText);
             using var host = Host($"{root}-{id}.db");
@@ -131,27 +133,53 @@ internal static partial class DreamAgentBench
                     foreach (var s in scores) grades.Add(Key(items[s[0]]), new(s[1], s[2], s[3] == 1));
             });
         }
-        if (rows.Count != 900) { Console.WriteLine("Incomplete panel. Run --judge again after reading."); return 1; }
+        if (rows.Count != 900) throw new InvalidDataException("Incomplete panel.");
         DreamGrade Grade(DreamTrial t) => grades[Key(t)];
-        foreach (var arm in Enum.GetValues<DreamReading>())
+        Console.WriteLine($"{grades.Count} distinct answers, {reach.Count} distinct readings.");
+        var review = new List<string>();
+        foreach (var (id, turns, _) in cases)
+        {
+            var evidence = turns.ToDictionary(t => t.DiaId);
+            var combined = rows.Select(row => row[DreamReading.Both]).Where(t => questions[t.Question].ConvId == id);
+            foreach (var trial in DreamTrial.Sample(combined))
+            {
+                var q = questions[trial.Question];
+                review.Add(JsonSerializer.Serialize(new
+                {
+                    conversation = id, questionId = q.Id, generation = trial.Repeat + 1, question = q.Text,
+                    gold = q.Gold, citedTurns = q.Evidence.Select(k => evidence[k]), readerAnswer = trial.Answer,
+                    judge = Grade(trial),
+                }, JsonSerializerOptions.Web));
+            }
+        }
+        await File.WriteAllTextAsync($"{root}-ranked-{arms.Length}-sample.jsonl", string.Join('\n', review) + "\n");
+        foreach (var arm in arms)
         {
             var all = rows.Select(row => row[arm]).ToList();
-            var basis = arm == DreamReading.Both ? DreamReading.Refinements : DreamReading.Originals;
             var interval = BenchStats.PairedMeanInterval(DreamTrial.Paired(all.Select(t => (t, Grade(t))),
                 rows.Select(row => (row[DreamReading.Originals], Grade(row[DreamReading.Originals])))));
-            var useful = rows.Where(r => r[arm].UsefulPath(Grade(r[arm]), Grade(r[basis]))).ToList();
-            var ablated = useful.Where(r => r[arm].Hits.SequenceEqual(r[basis].Hits)).ToList();
+            var accuracy = BenchStats.PairedMeanInterval(rows.GroupBy(r => r[arm].Question)
+                .Select(g => g.Average(r => (Grade(r[arm]).Correct ? 100d : 0) -
+                    (Grade(r[DreamReading.Originals]).Correct ? 100d : 0))).ToArray());
             Console.WriteLine($"{arm} correct={all.Count(t => Grade(t).Correct)} abstained={all.Count(Abstained)} " +
                 $"adversarial abstentions={all.Count(t => questions[t.Question].Category == 5 && Abstained(t))} " +
                 $"claims={all.Sum(t => Grade(t).Supported)} unsupported={all.Sum(t => Grade(t).Unsupported)} " +
-                $"density={all.Average(t => t.Density(Grade(t))):F4} delta={interval.Mean:F4} [{interval.Low:F4},{interval.High:F4}]");
+                $"density={all.Average(t => t.Density(Grade(t))):F5} delta={interval.Mean:F5} [{interval.Low:F5},{interval.High:F5}] " +
+                $"accuracy(pp)={accuracy.Mean:F2} [{accuracy.Low:F2},{accuracy.High:F2}]");
             Console.WriteLine($"  tokens={all.Sum(t => t.Tokens)} calls={all.Sum(t => t.Calls)} mean ms={all.Average(t => t.Milliseconds):F1} " +
-                $"paths={all.Count(t => t.Paths.Length > 0)} useful={useful.Count} same start={ablated.Count} " +
+                $"paths={all.Count(t => t.Paths.Length > 0)} " +
                 $"new edges={all.Count(t => t.UsedNewEdge)} extras={all.Sum(t => t.Extras)}");
-            Console.WriteLine($"  unique paths by question={ablated.Select(r => r[arm].Question).Distinct().Count()} " +
-                $"gross density={1000d * all.Sum(t => Grade(t).Supported) / all.Sum(t => t.Tokens):F4} " +
-                $"walk lost={rows.Count(r => r[DreamReading.Originals].First && !r[arm].First)} " +
-                $"same page={rows.Count(r => r[arm].Hits.SequenceEqual(r[basis].Hits))}");
+            if (arms.Length == 4)
+            {
+                var basis = arm == DreamReading.Both ? DreamReading.Refinements : DreamReading.Originals;
+                var useful = rows.Where(r => r[arm].UsefulPath(Grade(r[arm]), Grade(r[basis]))).ToList();
+                var ablated = useful.Where(r => r[arm].Hits.SequenceEqual(r[basis].Hits)).ToList();
+                Console.WriteLine($"  useful={useful.Count} same start={ablated.Count} " +
+                    $"unique paths by question={ablated.Select(r => r[arm].Question).Distinct().Count()} " +
+                    $"same page={rows.Count(r => r[arm].Hits.SequenceEqual(r[basis].Hits))}");
+            }
+            Console.WriteLine($"  gross density={1000d * all.Sum(t => Grade(t).Supported) / all.Sum(t => t.Tokens):F4} " +
+                $"walk lost={rows.Count(r => r[DreamReading.Originals].First && !r[arm].First)}");
             Console.WriteLine($"  lookup={all.Count(t => t.Lookup)} first={all.Count(t => t.First)} " +
                 $"lookup losses={rows.Count(r => r[DreamReading.Originals].Lookup && !r[arm].Lookup)} " +
                 $"temporal={all.Count(t => questions[t.Question].Category == 2 && t.Lookup)}/{all.Count(t => questions[t.Question].Category == 2)} " +

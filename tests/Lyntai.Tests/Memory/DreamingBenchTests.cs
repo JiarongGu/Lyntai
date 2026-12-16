@@ -10,6 +10,20 @@ public class DreamingBenchTests
             summary ? new Dictionary<string, string> { ["dream.kind"] = "topic" } : null);
 
     [Fact]
+    public async Task The_reader_pays_for_the_visible_intuition_mark_on_every_request()
+    {
+        var start = new DreamContext([Line("[intuition] Shared scheduler", true) with
+        {
+            Metadata = new Dictionary<string, string> { ["dream.kind"] = "topic", ["dream.intuitionAt"] = "2026-12-17" },
+        }]);
+        Task<int> Count(string memory) => Task.FromResult(memory.Length);
+        var first = await start.DeliverAsync(Count);
+        Assert.Equal("[1] [intuition] Shared scheduler", first);
+        Assert.Equal(first, await start.DeliverAsync(Count));
+        Assert.Equal(first.Length * 2, start.Spent);
+    }
+
+    [Fact]
     public async Task Reach_charges_each_opening_and_cannot_combine_incompatible_paths()
     {
         var left = Line("left", true);
@@ -37,6 +51,20 @@ public class DreamingBenchTests
         options = await start.ReadingsAsync(s => Task.FromResult(s.Contains("citation") ? 801 : 400),
             _ => Task.FromResult<IReadOnlyList<MemoryItem>>(evidence));
         Assert.Equal(new[] { "summary", "plain" }, Assert.Single(options));
+    }
+
+    [Fact]
+    public void The_review_sample_balances_repeats_and_never_selects_by_answer()
+    {
+        var panel = (from n in Enumerable.Range(0, 150) from repeat in Enumerable.Range(0, 3)
+                     select new DreamTrial($"question{n}", repeat, "blue", 40, 1, 100, false, [], false)).ToList();
+        var sample = DreamTrial.Sample(panel);
+        Assert.Equal(15, sample.DistinctBy(t => t.Question).Count());
+        Assert.Equal([5, 5, 5], sample.GroupBy(t => t.Repeat).Select(g => g.Count()));
+        Assert.Equal(sample.Select(t => (t.Question, t.Repeat)),
+            DreamTrial.Sample(panel.AsEnumerable().Reverse().Select(t => t with { Answer = "unknown" }))
+                .Select(t => (t.Question, t.Repeat)));
+        Assert.Throws<InvalidDataException>(() => DreamTrial.Sample(panel.Where(t => t.Repeat == 1)));
     }
 
     [Fact]

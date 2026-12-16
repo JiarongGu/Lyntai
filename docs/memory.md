@@ -1218,7 +1218,7 @@ Reference the project or take its sources including the linked vector collection
 Use `lookup` to find evidence, `wander` to follow associations and `dream` to propose refinements.
 The first two are lenses. The third is an explicit host operation with a separate approval step.
 
-**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-substitution-2026-12-17)
+**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-ranked-refinements-and-intuitions-2026-12-17)
 measures answers, reading cost and whether the reader could reach a complete answer within budget.
 The [incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
 counts original evidence reached by a walk. Start with originals and test each reading separately.
@@ -1236,7 +1236,9 @@ counts original evidence reached by a walk. Start with originals and test each r
 3. Call `var plan = await journal.DreamAsync(book, new DreamOptions("reflect"))`. Review
    `plan.Before.Sources`, `plan.Before.Active`, `plan.After.Changes`, `plan.After.Tiers` and `plan.After.Calls`.
    The recipe checks references and quotations. A separate call through the named client checks each
-   proposed entry against its cited passages, including every assertion in the text and its editorial reason.
+   proposed entry against its cited passages, including every assertion in the text and any editorial reason.
+   An association needs no explanation. A contradiction rejects the entry. A claim with no stated
+   support marks the whole entry as an intuition for the reader to weigh.
    A merge or destructive replacement must state each source's fact and any reason the source gave for it.
    **Review the result**, especially speakers, dates, exceptions and reasons. A model can miss a false claim.
 4. Approve all proposals with `await journal.ApplyAsync(plan)` or review a subset, for example
@@ -1264,14 +1266,22 @@ with Dreaming source keys and events with malformed JSON metadata. Supply `IsOri
 records in that input count as originals.
 The log has no metadata. Omit it if you cannot distinguish original entries from derived text.
 
-**Read a refinement in place of its sources.** For example, call
+**Read the ranked page.** For example, call
 `var page = await graph.RecallAsync(new MemoryQuery(task, scope, question, Limit: 5) { Lens = MemoryLenses.Lookup })`.
-Use `page.Items` under either lens. A matching refinement takes the first slot of its cited
-associative hits and appears once. Other hits keep their order. The substitution must fit the
-character budget without evicting them. Authoritative hits stay whole. A match on new wording
-alone can fill a vacant slot. The separate in-memory index keeps summary text out of the original
-ranking. Use `page.Original` for that search and its diagnostics, or `graph.Originals` to walk it.
+Use `page.Items` under either lens. Originals and refinements compete in `graph.Index`.
+A matching refinement ranks ahead of the matching sources and earlier summaries it cites.
+They can appear together, and a refinement can displace an original. The usual first-hit
+exception to the character budget applies. `page.Original` carries this search and its diagnostics.
+Use `await snapshot.BuildAsync(DreamReading.Originals)` to search or walk originals alone.
 Equal strings share a node with all their keys. Only originals get sequence links.
+
+**Read an intuition as a hunch.** Look for `[intuition]` at the start of the entry, including
+in a promoted rule. The mark counts toward the rule length limit. The metadata key
+`dream.intuitionAt` carries the UTC proposal time. For later evaluation, enumerate
+`snapshot.History.SelectMany(g => g.Changes).Where(c => c.IntuitionAt.HasValue)` to get each
+approved intuition once with its date, unmarked text and evidence. `Retained` can repeat a
+previous generation's entries. Journal withdrawal, undo and destructive folds limit this history.
+The recipe does not score intuitions.
 
 Open a hit with `await graph.ExpandAsync(new MemoryExpansion(hit.Reference) { Lens = MemoryLenses.Lookup, Detail = MemoryDetail.Full })`.
 The first item is the hit itself. For a refinement, the remaining items are its cited originals within
@@ -1309,7 +1319,8 @@ Oversized passages stay whole in the originals and out of the prompt.
 Windows with fewer than two distinct texts cost no call. Exact merges still see all selected originals.
 Each call uses the memory consumer. Inspect its `Status`, `Rejected` count, issue, usage and observed
 provider/model. A readable response can contain invalid candidates. Each is checked independently.
-Calls marked `Checking` test support. A missing, invalid or unaffordable check excludes the entry.
+Calls marked `Checking` test support, contradiction and fold retention. A missing, invalid or
+unaffordable check excludes the entry.
 Exact duplicates retain their text without a model. Direct links add no searchable text and need only
 endpoint validation. A failed window leaves the other proposals available for review.
 The [agent bench](../bench/Lyntai.Benchmarks/DreamAgentBench.cs) selects a strong route at the host,

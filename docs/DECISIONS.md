@@ -9335,3 +9335,9 @@ it cites. Keep unrelated hits in order and exact facts intact. Opening the refin
 slots on its sources. Direct links keep their separate allowance. Measure whether the complete answer
 is reachable within budget, including through citations. A first-page source count alone misses both a
 useful synthesis and a citation too expensive to open.
+
+**Amended 2026-12-17 — rank the first page.** Substitution lost most of the answer gain.
+Rank matching refinements ahead of their sources in one index. Keep direct links and open citations
+under either lens. Report reach losses and gains separately. Accept displacement when answers improve.
+An association needs no explanation. Reject contradictions and keep the fold check. When support
+is missing, show the refinement as an intuition and save its date for later evaluation.

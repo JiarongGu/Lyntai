@@ -25,8 +25,12 @@ internal sealed class DreamContext(IReadOnlyList<MemoryItem> initial)
 
     internal async Task<string> DeliverAsync(Func<string, Task<int>> count)
     {
-        string Label(MemoryItem item) => item.Metadata?.ContainsKey("dream.kind") == true ? "(refinement) " :
-            Extras.Contains(item.Reference) ? "(linked original) " : "";
+        string Label(MemoryItem item)
+        {
+            if (item.Metadata?.ContainsKey("dream.intuitionAt") == true) return "";
+            if (item.Metadata?.ContainsKey("dream.kind") == true) return "(refinement) ";
+            return Extras.Contains(item.Reference) ? "(linked original) " : "";
+        }
         while (Seen.Count > 0)
         {
             var memory = string.Join('\n', Seen.Select((s, i) => $"[{i + 1}] {Label(s)}{s.Content}"));
@@ -82,6 +86,16 @@ internal sealed record DreamTrial(string Question, int Repeat, string Answer, in
     public string[][] WanderReadings { get; init; } = [];
     public int Extras { get; init; }
     internal double Density(DreamGrade grade) => grade.Supported * 1000d / Tokens;
+
+    internal static List<DreamTrial> Sample(IEnumerable<DreamTrial> combined)
+    {
+        var byQuestion = combined.ToLookup(t => t.Question);
+        var questions = byQuestion.OrderBy(g => MemoryContentKey.Of(g.Key), StringComparer.Ordinal).Take(15).ToList();
+        if (questions.Count != 15 || questions.Any(g => !g.Select(t => t.Repeat).Order().SequenceEqual([0, 1, 2])))
+            throw new InvalidDataException("Incomplete review sample.");
+        return [.. questions.Select((g, i) => g.Single(t => t.Repeat == i % 3))];
+    }
+
     internal bool UsedNewEdge => Paths.Any(k => k is "reminds-of" or "refined-by" or "builds-on");
     internal bool UsefulPath(DreamGrade grade, DreamGrade without) =>
         grade.Correct && grade.Supported > 0 && !without.Correct && UsedNewEdge;

@@ -7373,3 +7373,11 @@ Answer reach improved, but the reader missed D398's density threshold. See `docs
 §5, `dream-substitution-agent-locomo-n300` and `dream-substitution-reach-locomo-n300`.
 
 - Substitute refinements for the originals they cover and measure answer reachability within the reader's budget.
+
+## Part 548 — Dreaming with ranked refinements and intuitions (2026-12-17)
+
+✅ done 2026-12-17 — **Outcome** The combined reading gained 67 correct answers and 45.4% in supported
+claim density. See D398 and `docs/memory-measurements.md` §5, `dream-ranked-agent-locomo-n300`
+and `dream-ranked-reach-locomo-n300`.
+
+- Rank refinements on the starting page, retain dated intuitions, and measure answer quality and reach against the earlier readings.

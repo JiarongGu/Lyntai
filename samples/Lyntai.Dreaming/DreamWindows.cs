@@ -15,7 +15,7 @@ internal static class DreamWindows
         var limit = options.WindowSize ?? 12;
         var capacity = options.MaxPromptBytes - overhead - 2;
         if (capacity <= 0 || limit < 2) yield break;
-        DreamSource Page(DreamChange c) => new(c.Key, "dream", c.Text, c.OriginDate ?? snapshot.Active!.ProposedAt,
+        DreamSource Page(DreamChange c) => new(c.Key, "dream", c.DisplayText, c.OriginDate ?? snapshot.Active!.ProposedAt,
             null, MemoryGrade.Associative);
         var ordered = snapshot.Sources.OrderBy(s => s.CreatedAt)
             .Concat(previous.Values.Where(p => p.Evidence.All(e => e.Quote.Length == 0)).Select(Page)).ToList();
