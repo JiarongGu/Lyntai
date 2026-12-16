@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <CodePage>65001</CodePage>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Lyntai.Core\Lyntai.Core.csproj" />
+    <ProjectReference Include="..\..\src\Lyntai.Storage.Basic\Lyntai.Storage.Basic.csproj" />
+  </ItemGroup>
+</Project>

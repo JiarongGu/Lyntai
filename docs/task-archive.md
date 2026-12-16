@@ -7332,3 +7332,12 @@ no default moved. D4 stays open as `TASKS.md` Part 541.
 
 - The review's deferred minors.
 - D2: the reached entry's links of the kind it was reached by, on the traversal edge.
+
+## Part 543 — Dreaming over a host's own store (2026-12-17)
+
+✅ done 2026-12-17 — **Outcome:** `samples/Lyntai.Dreaming` keeps a reviewed generation in a revision-checked
+catalogue row (D398). The host calls are in `docs/memory.md`. Recall fell on held-out incident symptoms
+(`docs/memory-measurements.md` §5, `dream-passages-fixes-n48`). The recipe remains opt-in.
+
+- Read raw and curated records, propose cited rules, duplicate merges and topic pages, and support undo.
+- Measure original evidence reached before and after approval.

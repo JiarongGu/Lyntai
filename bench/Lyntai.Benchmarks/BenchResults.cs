@@ -41,7 +41,7 @@ internal sealed class BenchResults(string bench, string metric, IEnumerable<stri
     }
 
     /// <summary>Writes the file and says where; writes nothing, and says so, when no row was added.</summary>
-    internal async Task WriteAsync()
+    internal async Task WriteAsync(string suffix = "")
     {
         if (_rows.Count == 0)
         {
@@ -51,7 +51,7 @@ internal sealed class BenchResults(string bench, string metric, IEnumerable<stri
 
         var dir = Path.Combine("devtools", "_bench-results");
         Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, $"{bench}-{DateTime.Now:yyyyMMdd-HHmmss}.jsonl");
+        var file = Path.Combine(dir, $"{bench}-{DateTime.Now:yyyyMMdd-HHmmss}{suffix}.jsonl");
         await File.WriteAllLinesAsync(file, _rows);
         Console.WriteLine($"\n  results: {_rows.Count} row(s), configuration {_configuration} → {file}");
     }

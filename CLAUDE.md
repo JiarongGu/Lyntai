@@ -8,12 +8,12 @@
 
 **Released: v3.5.3 (2026-09-30).** Eleven packages. The public API is frozen under
 SemVer 2.0 since 1.0 for every package (**D70**).
-The reasoning is `docs/DECISIONS.md`, **D1–D397** — read its generated index table rather than any list of
+The reasoning is `docs/DECISIONS.md`, **D1–D398** — read its generated index table rather than any list of
 decisions kept here.
 
-**The baseline a green run should match:** `8367 passed / 8459 total, 92 skipped` (every skip is a
+**The baseline a green run should match:** `8401 passed / 8493 total, 92 skipped` (every skip is a
 live-backend gate but two, the Unix folder-mode facts that skip on Windows), e2e 3/3, guard-script tests 1044/1044, doc samples 91/91 — MEASURED with Docker up at
-`bc2629d9` (2026-11-29). No gate holds the xUnit trio (`docs/GATES.md` §Which numbers a gate holds), so:
+`fcfb5d0f` (2026-12-17). No gate holds the xUnit trio (`docs/GATES.md` §Which numbers a gate holds), so:
 
 - **Re-measure it by hand after `verify`, off that run's own output**, never from a diff, and re-attest the
   COMMIT with the figures whenever they move.

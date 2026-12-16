@@ -467,8 +467,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D395](#d395--re-linking-is-a-callers-explicit-act-over-the-edges-linking-policies-own-2026-11-28) | 2026-11-28 | re-linking is a caller's explicit act over the edges linking policies own |
 | [D396](#d396--the-vector-channels-hub-correction-runs-at-recall-from-stored-vectors-and-reports-the-score-it-ranks-by-2026-11-28) | 2026-11-28 | the vector channel's hub correction runs at recall, from stored vectors, and reports the score it… |
 | [D397](#d397--a-traversal-edge-carries-the-reached-entrys-out-degree-in-the-edges-own-kind-2026-11-29) | 2026-11-29 | a traversal edge carries the reached entry's out-degree in the edge's own kind |
+| [D398](#d398--a-dream-is-a-host-selected-reading-with-evidence-kept-at-the-source-2026-12-17) | 2026-12-17 | a dream is a host-selected reading, with evidence kept at the source |
 
-**392 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**393 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -5226,7 +5227,8 @@ proposes nothing but false links, because a subject clique is already closed.
 
 **The trigger to revisit** is a MODEL-driven pass that reads a window and names connections, never another
 similarity or structural rule. That is annotation with wider context, and the annotation-drift record says
-subject linking is bound to the model's quality rather than to code.
+subject linking is bound to the model's quality rather than to code. **D398** takes up that measurement in a
+host recipe. No offline similarity or structural pass runs in the engine.
 
 ## D169 — affect is REFUSED as a shipped memory axis, on measurement (2026-09-23)
 
@@ -9294,3 +9296,20 @@ recall and its write-back is already a silent skip).
 **Rejected.** The whole reached node (its `Degree` counts every connecting kind, the confusion itself). Incoming edges (a second index on every backend; for the symmetric kinds the two agree). A hub penalty in the shipped traversal (D62 stays refused until a measurement on a graph of other edges).
 
 **Re-opens** when a policy needs a count across several kinds, or incoming edges of a directed app kind.
+
+## D398 — a dream is a host-selected reading, with evidence kept at the source (2026-12-17)
+
+**Standing.** A host recipe under D218. D168's wider model window is open for measurement. The package gate in D221 still applies.
+
+**Decided.** A host reviews a whole generation of rules, merges and topic pages. One revision-checked write selects it.
+Only original entries can supply evidence. A reader checks the sources again before projecting the selected generation
+into a separate graph. A withdrawal must also erase the host's journal and invalidate open readings.
+
+**Why.** Editing the originals would require a transaction spanning stores, and replaying a write cannot undo an end
+(D362). A derived reading can merge duplicates without costing a witness, learning from a walk or changing current truth.
+The price is rebuilding an index and retaining a journal the host must protect like the sources.
+
+**Measurement rule.** Recommend use for recall only at a gain of at least five percentage points in original evidence
+reached within three steps, paired exact McNemar p below 0.05, with no increase in first-page pollution or context size
+and no lost authoritative or historical evidence. Otherwise keep it opt-in for hosts to evaluate. Loose associations
+on `wander` are outside the precision measure.

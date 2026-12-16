@@ -24,7 +24,7 @@ since this table was written) or `Later` (sequenced behind a ruling). Evidence i
 | NEXT-201 to 207 ingestion | Later | Wave 2, behind Wave 1 and D217's trigger. The RFC's constrained arm (the model picks from allowed attribute ids or abstains) is exactly what the trigger asks for |
 | NEXT-301 does the composer already serve many sources | Partly | `IPromptComposer` and `EngineBackedPromptComposer` own the budget; D201's manifest already reports cuts. A context package is an adapter over them or nothing |
 | NEXT-302 budgeted contributions with an omission manifest | Exists | D201 |
-| NEXT-303 reflection proposals | Refused | D167 and D168, which refuse Dream (`docs/task-archive.md` Part 387). A proposal-only, default-off form needs a NEW measurement before it is a task |
+| NEXT-303 reflection proposals | Host recipe | D398 measures the wider model window allowed by D168. D167 still rules out verification by witness count |
 | NEXT-304 Agent Framework adapter | Refused | D216: a tested recipe (`docs/extensions-ai.md`); reconsidered when a second consumer needs the same mapping |
 | NEXT-305 tool and MCP recipes | Exists | `ITool`, `Lyntai.Tools.Mcp`, D210's approval seam |
 | NEXT-306 fault injection, compatibility | Partly | D211 (every contract on every backend, `docs/task-archive.md` Part 366) and the redelivery in Part 367. A package-absent run belongs to whichever wave ships a package |

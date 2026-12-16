@@ -7,6 +7,62 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-17 — Dreaming lost valid proposals, misreported a failure and spent calls on lone records
+
+**Symptom.** A string citation lost the whole window. A fallback with no configuration took credit for
+another provider's failure. The planner could send a single passage, an oversized one or unlimited windows.
+
+**Root cause.** The planner deserialized one typed array, kept only the last attempt and split by record
+count alone. The benchmark inferred whether a window was readable from the wording of an issue.
+
+**Fix.** Parse each candidate independently, match attempts to the returned verdict and record a structured
+status and rejection count. Bound the serialized input, requested output and number of calls. Skip windows
+without distinct witnesses and report coverage.
+
+**Verify.** The citation, tier, singleton, duplicate, prompt size and call limit cases in `DreamingTests`
+failed first. The custom limits case checks local numbering and whole passages after a split.
+
+**Introduced by.** `a847d2da` (2026-12-17), the first planner and benchmark.
+
+---
+
+## 2026-12-17 — a cleared dream still sent a removed note, and an edit hid valid history
+
+**Symptom.** A provider paused on one window received withdrawn text in the next. Losing a later input
+also made an earlier approval impossible to recover, even when all its evidence was intact.
+
+**Root cause.** The planner held the whole selection across calls. Clearing the catalogue had no way to
+stop those calls. A single validity check over the whole stack hid the id needed for undo.
+
+**Fix.** The journal cancels and drains proposals by book before clearing. The host coordinates withdrawal
+across readers and processes. Each generation stands on its own inputs and undo checks the stored head.
+
+**Verify.** The paused withdrawal, predecessor recovery and older collision cases in `DreamingTests` failed first.
+Both variants of `Writers_that_read_the_same_revision_cannot_both_publish` caught an unchecked write substituted
+for the final revision check.
+
+**Introduced by.** `a847d2da` (2026-12-17), the initial journal.
+
+---
+
+## 2026-12-17 — Dreaming could merge exact notes, cite its own output and reuse a reference
+
+**Symptom.** A proposed merge replaced authoritative notes. Imported copies and summaries counted as fresh
+witnesses. Selecting a blend lost the graph, and a reference from a discarded reading opened a different note.
+
+**Root cause.** The journal read raw catalogue rows without the D84 grading policy or provenance filters.
+It exported the supplied view name even when a member owned the data. Each rebuild reused one engine name.
+
+**Fix.** `DreamSourcePolicy` applies the host's grading and evidence rules alongside cache and projection checks.
+The journal checks view membership. Each build owns a distinct name and marks every copy.
+
+**Verify.** The default grade, import, blend and rebuilt reference cases in `DreamingTests` all failed first.
+The mixed-policy case also exercises a provenance change between proposal and approval.
+
+**Introduced by.** `a847d2da` (2026-12-17), the first Dreaming recipe.
+
+---
+
 ## 2026-11-29 — `memory-sweep` died before its first table, reading an engine field that had moved
 
 **Symptom.** `node devtools/dev.mjs memory-sweep` printed its corpus shapes and then threw `NullReferenceException` in

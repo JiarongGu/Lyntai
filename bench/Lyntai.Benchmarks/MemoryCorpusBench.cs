@@ -60,6 +60,9 @@ internal static class MemoryCorpusBench
 
     public static async Task<int> RunAsync(string[] args)
     {
+        if (args.Contains("--dream"))
+            return await MemoryDreamBench.RunAsync(args, Value(args, "--fixes") ?? "docs/FIXES.md");
+
         var dir = Value(args, "--dir") ?? Environment.GetEnvironmentVariable("LYNTAI_CORPUS_DIR")
             ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "devtools", "_corpus"));
         if (!Directory.Exists(dir))
