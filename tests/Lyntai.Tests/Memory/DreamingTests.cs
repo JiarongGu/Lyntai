@@ -15,6 +15,191 @@ public class DreamingTests
 
     private static readonly DreamSourcePolicy Observations = new(Grade: _ => MemoryGrade.Associative);
 
+    [Fact]
+    public async Task A_graph_fold_removes_just_the_cited_nodes_and_their_vectors()
+    {
+        using var db = new TempDb();
+        var services = new ServiceCollection();
+        var vectors = new InMemoryVectorStore();
+        services.AddSingleton<IVectorStore>(vectors);
+        services.AddLyntai(b =>
+        {
+            b.Services.AddSingleton<IModelProvider>(_first);
+            b.UseSqliteStorage(db.Factory).AddProvider(_ => new FakeVectorProvider(), FakeVectorProvider.Declared)
+                .AddMemoryEngine("work", e => e.UseGraph())
+                .AddTextClient("reflect", c => c.UseCandidates(new ProviderCandidate("first", "small")))
+                .AddDreaming();
+        });
+        using var host = services.BuildServiceProvider();
+        var engine = host.GetRequiredService<IMemoryEngineFactory>().Get("work/graph");
+        foreach (var text in new[] { "queue A", "queue B", "rare detail" })
+            await engine.RememberAsync(new("t", "s", text));
+        var collection = Assert.Single(await vectors.ListCollectionsAsync(""));
+        async Task<int> CountVectors() => (await vectors.SearchAsync(collection, new float[64], 10)).Count;
+        Assert.Equal(3, await CountVectors());
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await journal.CreateAsync(new("t", "s", GraphEngine: engine.Name));
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Two queues","reason":"pair","evidence":[{"source":1},{"source":2}]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.ProposeAsync(book, new("reflect", DeleteOriginals: true))));
+        Assert.Equal("rare detail", Assert.Single((await journal.ReadAsync(book)).Sources).Text);
+        Assert.Equal(1, await CountVectors());
+        var owner = (IPortableMemoryGraphStore)host.GetRequiredService<IMemoryGraphStore>();
+        Assert.Single((await owner.ExportAsync(engine.Name, "t", "s")).Nodes);
+    }
+
+    private sealed class GroupVectors : FakeVectorProviderBase
+    {
+        internal int Calls;
+        public override Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
+        {
+            Calls++;
+            return Task.FromResult<IReadOnlyList<float[]>>([.. texts.Select(t => t is "plum" or "orchard"
+                ? new float[] { 1, 0 } : new float[] { 0, 1 })]);
+        }
+    }
+
+    [Theory]
+    [InlineData("vector")]
+    [InlineData("thread")]
+    [InlineData("link")]
+    public async Task A_graphs_index_can_bring_different_words_together_without_learning(string signal)
+    {
+        using var db = new TempDb();
+        var services = new ServiceCollection();
+        var vectors = new GroupVectors();
+        services.AddLyntai(b =>
+        {
+            b.Services.AddSingleton<IModelProvider>(_first);
+            if (signal == "vector") b.AddProvider(_ => vectors, FakeVectorProviderBase.Declared);
+            b.UseSqliteStorage(db.Factory)
+                .AddMemoryThreadLinking(new() { Key = "session" })
+                .AddMemoryEngine("group", e => e.UseGraph(linking: sp => sp.GetServices<Lyntai.Memory.Linking.IMemoryLinkingPolicy>()
+                    .Where(p => p is not Lyntai.Memory.Linking.SimilarityLinkingPolicy)))
+                .AddTextClient("reflect", c => c.UseCandidates(new ProviderCandidate("first", "small")))
+                .AddDreaming();
+        });
+        using var host = services.BuildServiceProvider();
+        var engine = host.GetRequiredService<IMemoryEngineFactory>().Get("group/graph");
+        var thread = signal == "thread" ? new Dictionary<string, string> { ["session"] = "garden" } : null;
+        var first = await engine.RememberAsync(new("t", "s", "plum", Metadata: thread));
+        await engine.RememberAsync(new("t", "s", "axe"));
+        await engine.RememberAsync(new("t", "s", "box"));
+        await engine.RememberAsync(new("t", "s", "orchard", Metadata: thread)
+            { Links = signal == "link" ? [new(first.Reference, "grows-in")] : null });
+        var journal = host.GetRequiredService<DreamJournal>();
+        var store = (IPortableMemoryGraphStore)host.GetRequiredService<IMemoryGraphStore>();
+        var before = await store.ExportAsync(engine.Name, "t", "s");
+        var calls = vectors.Calls;
+        var book = await journal.CreateAsync(new("t", "s", GraphEngine: engine.Name));
+        await journal.ProposeAsync(book, new("reflect", WindowSize: 2, MaxCalls: 1));
+        var data = Assert.Single(_first.Calls).Messages.Last().Content;
+        Assert.Contains("plum", data);
+        Assert.Contains("orchard", data);
+        if (signal == "vector") Assert.True(vectors.Calls > calls);
+        Assert.Equivalent(before, await store.ExportAsync(engine.Name, "t", "s"), strict: true);
+    }
+
+    [Fact]
+    public async Task All_readings_keep_a_rare_detail_and_an_exact_fact_and_the_owner_keeps_history()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var owner = host.GetRequiredService<IMemoryEngineFactory>().Get("work/graph");
+        var cut = DateTimeOffset.UnixEpoch;
+        await owner.RememberAsync(new("t", "s", "archive address west") { ValidTo = cut });
+        await owner.RememberAsync(new("t", "s", "archive address east", Grade: MemoryGrade.Authoritative) { ValidFrom = cut });
+        await owner.RememberAsync(new("t", "s", "archive code KJ734"));
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await journal.CreateAsync(new("t", "s", GraphEngine: owner.Name));
+        var query = new MemoryQuery("t", "s", "address", Detail: MemoryDetail.Full) { Lens = MemoryLenses.Lookup };
+        var historical = query with { Validity = MemoryValidityReading.AsOf(cut.AddDays(-1)) };
+        Assert.Equal("archive address west", Assert.Single((await owner.RecallAsync(historical)).Items).Content);
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Archive access details","reason":"related","evidence":[{"source":1},{"source":2}]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.ProposeAsync(book, new("reflect"))));
+        var snapshot = await journal.ReadAsync(book);
+        foreach (var arm in Enum.GetValues<DreamReading>())
+        {
+            var graph = await snapshot.BuildAsync(arm);
+            var current = Assert.Single((await graph.RecallAsync(query)).Items);
+            Assert.Equal("archive address east", current.Content);
+            Assert.Equal(MemoryGrade.Authoritative, current.Grade);
+            var rare = await graph.RecallAsync(query with { Query = "KJ734" });
+            Assert.Contains(rare.Items, item => item.Content == "archive code KJ734");
+        }
+        Assert.Equal("archive address west", Assert.Single((await owner.RecallAsync(historical)).Items).Content);
+        Assert.Equal("archive address east", Assert.Single((await owner.RecallAsync(query)).Items).Content);
+    }
+
+    [Fact]
+    public async Task A_refinement_precedes_its_matching_sources_and_wander_can_start_at_either_end()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.ProposeAsync(book, new("reflect"))));
+        var snapshot = await journal.ReadAsync(book);
+        var graph = await snapshot.BuildAsync();
+        var original = Assert.Single((await graph.RecallAsync(new("task", "a", "runner")
+            { Lens = MemoryLenses.Lookup })).Items);
+        var near = await graph.ExpandAsync(new MemoryExpansion(original.Reference) { Lens = MemoryLenses.Wander, Chosen = false });
+        var lesson = Assert.Single(near.Items, i => i.Reach?.Kind == "refined-by" && i.Headline.Contains("resolution"));
+        Assert.Equal("Inspect shared path resolution first", lesson.Headline);
+        var far = await graph.ExpandAsync(new MemoryExpansion(lesson.Reference) { Lens = MemoryLenses.Wander, Chosen = false });
+        Assert.Contains(far.Items, i => i.Headline.StartsWith("tests") && i.Reach?.Kind == "learns-from");
+        Assert.All(snapshot.Sources, s => Assert.Contains(snapshot.Entries, e => e.Text == s.Text && e.Change is null));
+        foreach (var lens in new[] { MemoryLenses.Lookup, MemoryLenses.Wander })
+        {
+            var page = (await graph.RecallAsync(new("task", "a", "path", Limit: 12) { Lens = lens })).Items.ToList();
+            Assert.True(page.IndexOf(page.Single(i => i.Reference == lesson.Reference)) <
+                page.IndexOf(page.Single(i => i.Reference == original.Reference)));
+        }
+    }
+
+    [Fact]
+    public async Task A_direct_association_needs_two_real_endpoints_and_adds_no_searchable_claim()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"link","text":"Similar failures","reason":"shared path","evidence":[{"source":1},{"source":4}]},
+                        {"kind":"link","text":"Extra","reason":"x","evidence":[{"source":1},{"source":2},{"source":3}]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await journal.ProposeAsync(book, new("reflect"));
+        Assert.Equal("link", Assert.Single(plan.After.Changes).Kind);
+        Assert.True(await journal.ApplyAsync(plan));
+        var snapshot = await journal.ReadAsync(book);
+        Assert.Equal(4, snapshot.Entries.Length);
+        var graph = await snapshot.BuildAsync();
+        foreach (var term in new[] { "runner", "inspect" })
+        {
+            var seed = Assert.Single((await graph.RecallAsync(new("task", "a", term) { Lens = MemoryLenses.Lookup })).Items);
+            var near = await graph.ExpandAsync(new MemoryExpansion(seed.Reference) { Lens = MemoryLenses.Wander });
+            Assert.Contains(near.Items, i => i.Reach?.Kind == "reminds-of");
+        }
+    }
+
+    [Fact]
+    public async Task Grouping_brings_a_distant_entry_back_across_windows()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        foreach (var text in new[] { "quartz archive", "check bananas", "buy bananas", "quartz failed" })
+            await notes.AddAsync("note", text, taskKey: "task", scope: "a");
+        await journal.ProposeAsync(await journal.CreateAsync(new("task", "a")), new("reflect", WindowSize: 2));
+        Assert.Contains(_first.Calls, r => r.Messages.Last().Content!.Contains("quartz archive") &&
+            r.Messages.Last().Content!.Contains("quartz failed"));
+    }
+
     private ServiceProvider Host(TempDb db, DreamSourcePolicy? policy = null, IModelProvider? first = null)
     {
         var services = new ServiceCollection();
@@ -206,8 +391,8 @@ public class DreamingTests
         Assert.Equal("second/large", Assert.Single(saved.Active.Tiers));
         Assert.Equal(1, saved.Sources[2].Revision);
         Assert.Equal("tests failed", saved.Active.Changes[0].Evidence[1].Quote);
-        Assert.Equal(5, saved.Entries.Length);
-        Assert.DoesNotContain(saved.Entries, e => e.Text == "inspect the command path");
+        Assert.Equal(7, saved.Entries.Length);
+        Assert.Contains(saved.Entries, e => e.Text == "inspect the command path");
         var graph = await saved.BuildAsync();
         var recall = await graph.RecallAsync(new("task", "a", "discovery", Detail: MemoryDetail.Full)
             { Lens = MemoryLenses.Lookup });
@@ -215,7 +400,7 @@ public class DreamingTests
         Assert.Equal("topic", page.Metadata!["dream.kind"]);
         Assert.Equal(id.ToString(), page.Metadata["dream.id"]);
         var expanded = await ((IViewableMemory)graph).ViewOf("task").ExpandAsync(page.Reference, lens: MemoryLenses.Wander);
-        Assert.Contains(expanded.Items, i => i.Item.Headline.Contains("Probe") && i.Item.Reach?.Kind == "groups");
+        Assert.Contains(expanded.Items, i => i.Item.Headline.Contains("probe") && i.Item.Reach?.Kind == "groups");
         Assert.Contains(expanded.Items, i => i.Item.Headline.Contains("runner"));
         Assert.True(await journal.UndoAsync(book, id, saved.Revision));
         Assert.False(await journal.UndoAsync(book, id, saved.Revision));
@@ -560,7 +745,7 @@ public class DreamingTests
         Assert.False(await journal.ApplyAsync(competing));
         var next = await journal.ProposeAsync(book, new("reflect"));
         Assert.Equal(first.After.Id, next.Before.Active!.Id);
-        Assert.DoesNotContain("Inspect shared", _first.Calls.Last().Messages.Last().Content);
+        Assert.Contains("Inspect shared", _first.Calls.Last().Messages.Last().Content);
         Assert.True(await journal.ApplyAsync(next));
         var saved = await journal.ReadAsync(book);
         Assert.Equal([first.After.Id, next.After.Id], saved.History.Select(g => g.Id));
@@ -619,7 +804,10 @@ public class DreamingTests
         var book = await Seed(host);
         var journal = host.GetRequiredService<DreamJournal>();
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        _first.Replies.Enqueue(new(Answer.Replace("Inspect", "Verify"), ProviderVerdict.Ok));
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"rule","text":"Verify shared path","reason":"clarification","revises":5,
+            "evidence":[{"source":5},{"source":3}]}]}
+            """, ProviderVerdict.Ok));
         var first = await journal.ProposeAsync(book, new("reflect"));
         Assert.True(await journal.ApplyAsync(first));
         var second = await journal.ProposeAsync(book, new("reflect"));

@@ -11,7 +11,8 @@ public sealed record DreamSourcePolicy(
     Func<CuratedMemory, bool>? IsOriginalNote = null,
     Func<ChatMessage, bool>? IsOriginalEvent = null,
     Func<GraphNode, bool>? IsOriginalNode = null,
-    Func<MemoryEntry, bool>? IsOriginalLogEntry = null)
+    Func<MemoryEntry, bool>? IsOriginalLogEntry = null,
+    Func<DreamSource, CancellationToken, Task>? RemoveOriginal = null)
 {
     internal MemoryGrade GradeOf(CuratedMemory note)
     {

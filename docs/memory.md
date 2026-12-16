@@ -1213,12 +1213,13 @@ lookupTool: true)`, `UseMemoryComposer(name, MemoryLenses.Lookup)`).
 ### Dream over a host's store
 
 [Lyntai.Dreaming](../samples/Lyntai.Dreaming/Lyntai.Dreaming.csproj) is a referenceable, non-packable sample.
-Reference the project or take its sources alongside Core and Storage.Basic. The
+Reference the project or take its sources including the linked vector collection address alongside Core and Storage.Basic. The
 [SQLite example in the tests](../tests/Lyntai.Tests/Memory/DreamingTests.cs) exercises review, restart and undo.
 The engine's normal reads never start a dream.
 
-**Evaluate on your own questions.** The [paired incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
-found fewer evidence hits with the proposed rules. It applied all structurally valid proposals on a copy.
+**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-an-answering-agent-2026-12-17)
+measures answers and reading cost. The [incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
+measures whether a walk reached the evidence. Schedule a pass when enough new experience or corrections warrant it.
 
 1. In `AddLyntai`, use storage whose `ICuratedMemoryStore` implements `IRevisionedCuratedMemoryStore`
    (for example SQLite). For this selection add `.AddMemoryEngine("work", e => e.UseGraph())`.
@@ -1235,9 +1236,13 @@ found fewer evidence hits with the proposed rules. It applied all structurally v
    A change names its evidence by source key and quotes it verbatim. The recipe checks the quotation and reference.
    **You judge whether the passage supports the claim** and whether a merge keeps exceptions and speaker distinctions.
    A model can be wrong even with real citations.
-4. On approval, `await journal.ApplyAsync(plan)` selects the entire new generation. False means nothing was
-   applied by this call. Re-read before retrying. A competing approval can win and a plan can be empty.
-   A subsequent dream reads the sources afresh. It replaces the previous generation as a whole.
+4. Approve all proposals with `await journal.ApplyAsync(plan)` or review a subset, for example
+   `await journal.ApplyAsync(plan.Select([0, 2], promote: [2]))`. Indices start at zero.
+   Only a proposed rule of at most 240 characters can enter `snapshot.Context`. The host chooses whether
+   to include those strings in its prompt. A fourth accepted rule refuses publication. A revision needs
+   fresh acceptance. Use `await journal.SetContextAsync(book, snapshot.Revision, keys)` to choose
+   again from the approved output keys, or pass `[]` to clear the selection. Reopen on a false result.
+   The plan may be empty or another writer may have won.
 5. After restart or publication, `var snapshot = await journal.ReadAsync(book)` gives the originals,
    projected `Entries` and approved `History`. Use `var graph = await snapshot.BuildAsync()` for ordinary
    `RecallAsync` and `WalkAsync` calls under the same task and scope. Reuse that graph until the inputs or selection
@@ -1256,30 +1261,65 @@ with Dreaming source keys and events with malformed JSON metadata. Supply `IsOri
 records in that input count as originals.
 The log has no metadata. Omit it if you cannot distinguish original entries from derived text.
 
-The graph marks every copy with `dream.projection` and derived entries with `dream.id`, `dream.kind` and
-`dream.reason`. Its `sources` metadata holds the original keys as JSON. A duplicate group has one representative.
-The prompt asks for rules and topics connecting independent episodes. A rule links back by `learns-from`
-and a topic page by `groups`, following a merge to its representative. Only sources and merge representatives
-get sequence links when building the reading. Reply order carries no chronology.
-The originals stay available in `Sources`.
-Nothing promotes a page into prompt context or changes an original's standing.
+**Default reading.** Keep every original. Equal strings share one node with all their keys. Both lenses
+place a matching refinement ahead of the sources it cites when both are candidates. The authoritative
+reserve still applies. Every new lesson, combined wording or topic has associative grade. Only originals
+get sequence links. Walk from an experience via `refined-by` and back via `learns-from` or `groups`.
+A direct association adds `reminds-of` both ways without a searchable entry. A host can mark a direct
+proposal with `plan.WithRelation(index, MemoryRelation.Disputes)` or `MemoryRelation.Amends` before approval.
+The first citation makes that assertion about the second in the projection. Both stay current.
+Use `MemoryChangeGate` separately for an actual supersession at the owner.
 
-Omit the options for exact merges only. With a named client, `DreamOptions` limits each chronological window
+The projection marks every copy with `dream.projection` and derived entries with `dream.id`, `dream.kind`
+and `dream.reason`. Follow `sources` directly to original keys at every level. `dream.evidence` records dates
+and revisions. `dream.parents` and `builds-on` point to earlier summaries. Only this journal's approved
+outputs can re-enter a pass. The planner includes the original passages alongside their summaries or
+leaves the summaries out when the group cannot fit. A correction targets an earlier output by its window
+number. On approval, that output and its dependent summaries leave the current reading. Unrelated
+outputs remain in `Active.Outputs`. The [level tests](../tests/Lyntai.Tests/Memory/DreamingLevelsTests.cs)
+exercise the review and restart boundaries.
+
+**Budget and routing.** Omit the options for exact merges only. New originals seed windows first.
+Grouping uses shared words, event order, selected graph links including threads and the graph's
+`FindUpdatesAsync` lexical and vector candidates where available. Index probes can cost embeddings.
+With a named client, `DreamOptions` limits each window
 to 12 records (`WindowSize`) and 32,768 UTF-8 bytes (`MaxPromptBytes`, including instructions, JSON escaping
 and schema). Each call requests at most 1,536 output tokens (`MaxTokens`). The pass stops after eight
 named-client calls (`MaxCalls`), including failed calls. All four limits are configurable. These limits bound
 the requests the recipe makes. Account separately for provider overhead, retries, fallback and billing.
 
-Review `plan.After.SkippedSources`. Oversized passages stay whole in the originals and out of the prompt.
+Review `plan.After.SkippedSources`. After publication, `Deferred` keys get priority after new originals.
+Oversized passages stay whole in the originals and out of the prompt.
 Windows with fewer than two distinct texts cost no call. Exact merges still see all selected originals.
 Each call uses the memory consumer. Inspect its `Status`, `Rejected` count, issue, usage and observed
 provider/model. A readable response can contain invalid candidates. Each is checked independently.
 A failed window leaves the other proposals available for review.
+The [agent bench](../bench/Lyntai.Benchmarks/DreamAgentBench.cs) selects a strong route at the host,
+using `AddCodexCliProvider` with `-c model_reasoning_effort=high` and a single candidate
+`codex-cli` with model `gpt-6.3-astra`. The deployment can change the model. The tier records the observed
+attempt. The CLI does not independently report what served it.
 
-**Lifetime.** One revision-checked catalogue write publishes the journal. It contains sensitive text and grows
+**Lifetime.** One revision-checked catalogue write publishes an additive pass. It contains sensitive text and grows
 with each generation. Serialize source edits and withdrawals with publication in the host. Reopen after edits.
 `History` shows only generations whose evidence still holds. A stale head has `Stale` true and `Active` null.
 Undo can recover a valid predecessor by the stale head's id. If none survives, clear the journal.
+
+**Destructive fold.** Only use `new DreamOptions("reflect", DeleteOriginals: true)` on a selection the
+host owns exclusively. Stop other readers, proposals and edits. Review the source keys before applying.
+The recipe removes folded associative notes from the catalogue, selected graph nodes and their vectors
+from the registered stores, and drops prior journal history.
+It never folds authoritative evidence or removes an entire log or conversation to delete one record.
+For events and log entries supply `DreamSourcePolicy.RemoveOriginal`, an idempotent host operation that
+removes exactly the identified original and its projections. Without one the journal refuses those
+folds before writing. When supplied, this operation handles every source kind. Supply it too if the
+owner uses other indexes. A replacement keeps original ids and dates without their quotations and
+`ParentDates` records when its immediate summary inputs were proposed. Subsequent
+passes read the surviving summary. A destructive fold has no undo.
+
+The journal first saves the replacement and pending fingerprints. A failure during removal blocks reads
+until `await journal.ResumeDeletionAsync(book, plan.After.Id)` completes. Keep the same policies, check
+the result and discard previous snapshots, graphs and plans. The source stores and journal share no
+transaction. Account for other books, traces, provider copies and backups separately.
 
 **Withdrawal.** Stop new work on every affected book. Cancel and await outstanding proposals in **every host**
 before removing evidence. A proposal holds later windows in memory, and an in-flight request may already have

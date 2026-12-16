@@ -7349,3 +7349,11 @@ reply-order links and repetitive topics (`docs/FIXES.md`). The fresh run after b
 short of D398. See `docs/memory-measurements.md` §5, `dream-astra-episodes-fixes-n48`.
 
 - Compare a strong model with the 7B run on the same incidents and budgets. Fix demonstrated defects and repeat.
+
+## Part 545 — Dreaming with refinements and associations (2026-12-17)
+
+✅ done 2026-12-17 — **Outcome:** The recipe keeps searchable originals, supports evidence-backed revisions
+and offers a resumable destructive fold. See D398, `docs/memory.md` and the four-arm agent comparison
+in `docs/memory-measurements.md` §5.
+
+- Refine experience, connect related entries, and measure what an agent can answer for its reading budget.

@@ -22,6 +22,7 @@ internal static class MemoryDreamBench
 
     internal static async Task<int> RunAsync(string[] args, string file, string? provider)
     {
+        if (args.Contains("--agent")) return await DreamAgentBench.RunAsync(args);
         var model = !args.Contains("--model-free");
         if (args.Contains("--dream-provider") && provider is not ("llama" or "codex-cli" or "claude-cli"))
             throw new ArgumentException("--dream-provider needs llama, codex-cli or claude-cli.");
@@ -122,15 +123,7 @@ internal static class MemoryDreamBench
 
     private static async Task<GraphMemoryEngine> ProjectAsync(DreamSnapshot snapshot, MemoryPolicySweep.SweepDb db)
     {
-        // Use the same projection a host opens, with SQLite's FTS ranking in both arms.
-        var working = await snapshot.BuildAsync();
-        using var buffer = new StringWriter();
-        await working.ExportAsync(TaskKey, Scope, buffer);
-        var graph = new GraphMemoryEngine(working.Name, new SqliteMemoryGraphStore(db.Factory));
-        var loaded = await graph.ImportAsync(TaskKey, Scope, new StringReader(buffer.ToString()));
-        if (loaded.Imported != snapshot.Entries.Length || loaded.LinksDropped != 0)
-            throw new InvalidDataException("Incomplete projection.");
-        return graph;
+        return await snapshot.BuildAsync(DreamReading.Both, new SqliteMemoryGraphStore(db.Factory));
     }
 
     private static async Task<Score> MeasureAsync(IMemoryEngine graph, CorpusQuestion question,

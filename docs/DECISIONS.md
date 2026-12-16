@@ -9313,3 +9313,13 @@ The price is rebuilding an index and retaining a journal the host must protect l
 reached within three steps, paired exact McNemar p below 0.05, with no increase in first-page pollution or context size
 and no lost authoritative or historical evidence. Otherwise keep it opt-in for hosts to evaluate. Loose associations
 on `wander` are outside the precision measure.
+
+**Amended 2026-12-17 — judge what the reader learns.** A correct synthesis can spare a trip to the original.
+Keep evidence reach as a diagnostic. Recommend a reading only for at least 15% more supported claims per
+memory token on a fresh agent walk, a paired 95% interval excluding zero, no material answer regression
+and no invariant violations. Otherwise the recipe stays experimental. Prefer links alone if they win.
+
+Keep originals searchable below their matching refinements and connect them both ways. A later summary
+cites the originals directly. Only a journal output can be revised. The host selects any promotion separately.
+An explicit destructive fold trades re-reading and undo for space. Keep the identifiers and dates and use
+the surviving summary as the next source. The host owns synchronization and removal in each source store.
