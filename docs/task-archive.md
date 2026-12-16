@@ -7357,3 +7357,11 @@ and offers a resumable destructive fold. See D398, `docs/memory.md` and the four
 in `docs/memory-measurements.md` §5.
 
 - Refine experience, connect related entries, and measure what an agent can answer for its reading budget.
+
+## Part 546 — Dreaming with separate retrieval budgets (2026-12-17)
+
+✅ done 2026-12-17 — **Outcome:** `DreamAsync` groups without embeddings, checks claims and checks each
+folded source's rationale. The new reading preserved original pages but missed the answer density target.
+See D398 and `docs/memory-measurements.md` §5, `dream-separate-agent-locomo-n300`.
+
+- Preserve original lookup and walk slots, label additions separately and repeat the answering-agent and incident comparisons.

@@ -53,8 +53,9 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
         return new(book, state, sources, links);
     }
 
-    /// <summary>Read without learning. With no named client, propose exact merges only.</summary>
-    public async Task<DreamPlan> ProposeAsync(long book, DreamOptions? options = null, CancellationToken ct = default)
+    /// <summary>Prepare a dream for review. A named client proposes entries and checks their support.
+    /// Without one, only identical text can merge. Publication is separate.</summary>
+    public async Task<DreamPlan> DreamAsync(long book, DreamOptions? options = null, CancellationToken ct = default)
     {
         Proposals group;
         lock (_proposals)
@@ -68,8 +69,7 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, group.Stop.Token);
             var before = await ReadAsync(book, linked.Token);
             if (before.Stale) throw new InvalidOperationException("Undo or clear the stale generation before dreaming again.");
-            var index = before.Selection.GraphEngine is { } name ? engines?.Get(name) as IMemoryCandidates : null;
-            return new(before, await DreamPlanner.PlanAsync(before, clients, options, index, linked.Token));
+            return new(before, await DreamPlanner.PlanAsync(before, clients, options, graph, linked.Token));
         }
         finally
         {

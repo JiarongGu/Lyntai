@@ -2,7 +2,6 @@ using Lyntai.Dreaming;
 using Lyntai.Inference;
 using Lyntai.Memory;
 using Lyntai.Storage;
-using Lyntai.Tests.Fakes;
 using Lyntai.Tests.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,7 +10,7 @@ namespace Lyntai.Tests.Memory;
 public sealed class DreamingLevelsTests : IDisposable
 {
     private readonly TempDb _db = new();
-    private readonly FakeTextProvider _provider = new("reader");
+    private readonly DreamProvider _provider = new("reader");
     private readonly ServiceProvider _host;
     private DreamJournal Journal => _host.GetRequiredService<DreamJournal>();
     private ICuratedMemoryStore Notes => _host.GetRequiredService<ICuratedMemoryStore>();
@@ -40,13 +39,125 @@ public sealed class DreamingLevelsTests : IDisposable
     private Task<DreamPlan> Ask(long book, string changes, bool delete = false)
     {
         _provider.Replies.Enqueue(new("{\"changes\":[" + changes + "]}", ProviderVerdict.Ok));
-        return Journal.ProposeAsync(book, new("dream", DeleteOriginals: delete));
+        return Journal.DreamAsync(book, new("dream", DeleteOriginals: delete));
     }
 
     private const string Lesson = """
         {"kind":"rule","text":"Jobs use queue A","reason":"both jobs","promote":true,
          "evidence":[{"source":1},{"source":2}]}
         """;
+
+    [Fact]
+    public void The_host_verb_is_dream()
+    {
+        Assert.NotNull(typeof(DreamJournal).GetMethod("DreamAsync"));
+        Assert.Null(typeof(DreamJournal).GetMethod("ProposeAsync"));
+    }
+
+    [Theory]
+    [InlineData("merge", false)]
+    [InlineData("rule", true)]
+    [InlineData("topic", true)]
+    public async Task A_fold_that_loses_one_deciding_reason_is_never_offered(string kind, bool delete)
+    {
+        await Add("Blue chose A because B timed out.");
+        await Add("Red chose A because B lost writes.");
+        var book = await Journal.CreateAsync(new("t", "s"));
+        _provider.Replies.Enqueue(new($$"""
+            {"changes":[{"kind":"{{kind}}","text":"Blue chose A because B timed out. Red also chose A.",
+             "reason":"shared choice","evidence":[{"source":1},{"source":2,"quote":"Red chose A"}]}]}
+            """, ProviderVerdict.Ok));
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[1],[2],[1,2]],"kept":[1]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, new("dream", DeleteOriginals: delete));
+        Assert.Empty(plan.After.Changes);
+        Assert.Contains("lost writes", Assert.Single(_provider.Checker.Calls).Messages.Last().Content);
+        Assert.False(await Journal.ApplyAsync(plan));
+        Assert.Equal(2, (await Journal.ReadAsync(book)).Sources.Length);
+    }
+
+    [Fact]
+    public async Task A_merge_keeps_the_two_distinct_reasons_in_the_readers_text_after_deletion()
+    {
+        await Add("Blue chose A because B timed out.");
+        await Add("Red chose A because B lost writes.");
+        var book = await Journal.CreateAsync(new("t", "s"));
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[1],[2],[1,2]],"kept":[2,1]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Ask(book, """
+            {"kind":"merge","text":"Blue chose A due to timeouts on B. Red chose A due to lost writes on B.",
+             "reason":"same decision","evidence":[{"source":1},{"source":2}]}
+            """, true);
+        Assert.True(await Journal.ApplyAsync(plan));
+        var snapshot = await Journal.ReadAsync(book);
+        Assert.Empty(snapshot.Sources);
+        var graph = await snapshot.BuildAsync();
+        var result = await graph.RecallAsync(new("t", "s", "Blue", Detail: MemoryDetail.Full) { Lens = MemoryLenses.Lookup });
+        var text = Assert.Single(result.Additions).Content;
+        Assert.Contains("Blue chose A due to timeouts", text);
+        Assert.Contains("Red chose A due to lost writes", text);
+    }
+
+    [Fact]
+    public async Task An_exhausted_budget_never_publishes_an_unchecked_rule()
+    {
+        var book = await Book();
+        _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, new("dream", MaxCalls: 1));
+        Assert.Equal(1, Assert.Single(plan.After.Calls).Rejected);
+        Assert.Empty(_provider.Checker.Calls);
+        Assert.Empty(plan.After.Changes);
+    }
+
+    [Fact]
+    public async Task A_checker_failure_keeps_the_link_and_audits_the_failed_attempt()
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("", ProviderVerdict.Refused));
+        var plan = await Ask(book, Lesson + """
+            ,{"kind":"link","text":"shared","reason":"same queue","evidence":[{"source":1},{"source":2}]}
+            """);
+        Assert.Equal("link", Assert.Single(plan.After.Changes).Kind);
+        Assert.Equal(DreamCallStatus.Failed, Assert.Single(plan.After.Calls, c => c.Checking).Status);
+        Assert.True(await Journal.ApplyAsync(plan));
+        Assert.Empty((await Journal.ReadAsync(book)).Context);
+    }
+
+    [Fact]
+    public async Task A_supported_neighbour_survives_one_invented_claim_and_the_checker_sees_only_citations()
+    {
+        var book = await Book();
+        await Add("Uncited queue C");
+        _provider.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Blue uses A. Red uses C.","reason":"jobs","evidence":[{"source":1},{"source":2}]},
+                        {"kind":"topic","text":"Blue and Red use A","reason":"jobs","evidence":[{"source":1},{"source":2}]}]}
+            """, ProviderVerdict.Ok));
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[1],[],[1,2]],"kept":[]},{"id":2,"support":[[1,2],[1,2]],"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, new("dream"));
+        Assert.Equal("Blue and Red use A", Assert.Single(plan.After.Changes).Text);
+        Assert.DoesNotContain("Uncited queue C", Assert.Single(_provider.Checker.Calls).Messages.Last().Content);
+        Assert.True(await Journal.ApplyAsync(plan));
+        Assert.DoesNotContain((await Journal.ReadAsync(book)).Entries, e => e.Text.Contains("Red uses C"));
+    }
+
+    [Theory]
+    [InlineData("malformed")]
+    [InlineData("""{"checks":[]}""")]
+    [InlineData("""{"checks":[{"id":1,"support":[[1]],"kept":[]}]}""")]
+    [InlineData("""{"checks":[{"id":1,"support":[[1,3],[1]],"kept":[]}]}""")]
+    public async Task A_missing_or_invalid_claim_check_fails_closed(string response)
+    {
+        var book = await Book();
+        _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
+        _provider.Checker.Replies.Enqueue(new(response, ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, new("dream"));
+        Assert.Empty(plan.After.Changes);
+        Assert.False(await Journal.ApplyAsync(plan));
+    }
 
     [Theory]
     [InlineData(MemoryRelation.Disputes)]
@@ -75,11 +186,11 @@ public sealed class DreamingLevelsTests : IDisposable
         var book = await Book();
         var journal = new DreamJournal(Notes, _host.GetRequiredService<ITextClientFactory>());
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.ProposeAsync(book, new("dream"))));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("dream"))));
         _provider.Replies.Enqueue(new("""
             {"changes":[{"kind":"rule","text":"Queue revision","reason":"same job","evidence":[{"source":3},{"source":1}]}]}
             """, ProviderVerdict.Ok));
-        var next = await journal.ProposeAsync(book, new("dream", DeleteOriginals: true));
+        var next = await journal.DreamAsync(book, new("dream", DeleteOriginals: true));
         Assert.Empty(next.After.Changes);
         Assert.False(await journal.ApplyAsync(next));
         Assert.Equal(2, (await Notes.ListAsync(enabledOnly: true)).Count);
@@ -120,13 +231,13 @@ public sealed class DreamingLevelsTests : IDisposable
         var book = await Book();
         await Add("Green job paused");
         await Add("Black job paused");
-        var options = new DreamOptions("dream", WindowSize: 2, MaxCalls: 1);
+        var options = new DreamOptions("dream", WindowSize: 2, MaxCalls: 2);
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
-        var first = await Journal.ProposeAsync(book, options);
+        var first = await Journal.DreamAsync(book, options);
         Assert.Equal(2, first.After.SkippedSources);
         Assert.True(await Journal.ApplyAsync(first));
-        await Journal.ProposeAsync(book, options);
-        var second = _provider.Calls.Last().Messages.Last().Content;
+        await Journal.DreamAsync(book, options);
+        var second = _provider.Calls[1].Messages.Last().Content;
         Assert.Contains("Black job", second);
         Assert.Contains("Green job", second);
     }
@@ -138,7 +249,7 @@ public sealed class DreamingLevelsTests : IDisposable
         var journal = new DreamJournal(Notes, _host.GetRequiredService<ITextClientFactory>(),
             policy: new(Grade: _ => MemoryGrade.Associative, RemoveOriginal: (_, _) => throw new IOException()));
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
-        var plan = await journal.ProposeAsync(book, new("dream", DeleteOriginals: true));
+        var plan = await journal.DreamAsync(book, new("dream", DeleteOriginals: true));
         await Assert.ThrowsAsync<IOException>(() => journal.ApplyAsync(plan));
         var note = (await Notes.ListAsync(enabledOnly: true)).First();
         await Notes.UpdateAsync(note.Id, content: "New evidence");
@@ -191,6 +302,39 @@ public sealed class DreamingLevelsTests : IDisposable
     }
 
     [Fact]
+    public async Task Every_original_slot_and_walk_step_survives_a_crowded_index()
+    {
+        var book = await Book();
+        await Add("Monitoring retries");
+        await Add("Idle workers");
+        await Add("Another queue A");
+        var baseline = await (await Journal.ReadAsync(book)).BuildAsync();
+        var many = Enumerable.Range(0, 16).Select(i => Lesson.Replace("Jobs use", $"Queue {i} jobs use"));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, string.Join(",", many) + """
+            ,{"kind":"link","text":"Worker","reason":"job","evidence":[{"source":5},{"source":1}]}
+            """)));
+        var graph = await (await Journal.ReadAsync(book)).BuildAsync();
+        var query = new MemoryQuery("t", "s", "queue", 2, 55, Detail: MemoryDetail.Full);
+        foreach (var lens in new[] { MemoryLenses.Lookup, MemoryLenses.Wander })
+        {
+            var expected = await baseline.RecallAsync(query with { Lens = lens });
+            var actual = await graph.RecallAsync(query with { Lens = lens });
+            Assert.Equal(2, expected.Items.Count);
+            Assert.Equal(expected.Items.Select(i => i.Content), actual.Items.Select(i => i.Content));
+            Assert.Equal(2, actual.Additions.Count);
+            Assert.All(actual.Additions, item => Assert.Equal("rule", item.Metadata!["dream.kind"]));
+        }
+        var options = new MemoryWalkOptions { Lens = MemoryLenses.Wander, MaxItems = 4, SeedsPerStep = 1 };
+        var steps = await baseline.WalkAsync(query, options).ToListAsync();
+        var walked = await graph.WalkAsync(query, options).ToListAsync();
+        Assert.True(steps.Count > 1);
+        Assert.Contains(walked, s => s.Additions.Any(i => i.Reach?.Kind == "reminds-of"));
+        Assert.All(walked, s => Assert.InRange(s.Additions.Count, 0, 4));
+        for (var i = 0; i < steps.Count; i++)
+            Assert.Equal(steps[i].Items.Select(x => x.Content), walked[i].Items.Select(x => x.Content));
+    }
+
+    [Fact]
     public async Task Association_and_refinement_arms_isolate_edges_from_searchable_entries()
     {
         var book = await Book();
@@ -206,9 +350,9 @@ public sealed class DreamingLevelsTests : IDisposable
             var seed = Assert.Single((await graph.RecallAsync(new("t", "s", "Blue") { Lens = MemoryLenses.Lookup })).Items);
             var near = await graph.ExpandAsync(new MemoryExpansion(seed.Reference) { Lens = MemoryLenses.Wander, Chosen = false });
             var all = await graph.RecallAsync(new("t", "s", "queue") { Lens = MemoryLenses.Lookup });
-            Assert.Equal(reading is DreamReading.Refinements or DreamReading.Both, all.Items.Any(i => i.Headline == "Jobs use queue A"));
-            Assert.Equal(reading is DreamReading.Links or DreamReading.Both, near.Items.Any(i => i.Reach?.Kind == "reminds-of"));
-            Assert.Equal(reading == DreamReading.Both, near.Items.Any(i => i.Reach?.Kind == "refined-by"));
+            Assert.Equal(reading is DreamReading.Refinements or DreamReading.Both, all.Additions.Any(i => i.Headline == "Jobs use queue A"));
+            Assert.Equal(reading is DreamReading.Links or DreamReading.Both, near.Additions.Any(i => i.Reach?.Kind == "reminds-of"));
+            Assert.Equal(reading == DreamReading.Both, near.Additions.Any(i => i.Reach?.Kind == "refined-by"));
         }
     }
 
@@ -221,7 +365,7 @@ public sealed class DreamingLevelsTests : IDisposable
         _provider.Replies.Enqueue(new("""
             {"changes":[{"kind":"rule","text":"Overreach","reason":"unsupported","revises":2,"evidence":[{"source":1},{"source":2}]}]}
             """, ProviderVerdict.Ok));
-        var plan = await Journal.ProposeAsync(book, new("dream", WindowSize: 2, MaxCalls: 1));
+        var plan = await Journal.DreamAsync(book, new("dream", WindowSize: 2, MaxCalls: 1));
         Assert.Empty(plan.After.Changes);
         Assert.DoesNotContain("Jobs use queue A", _provider.Calls.Last().Messages.Last().Content);
     }
@@ -271,7 +415,7 @@ public sealed class DreamingLevelsTests : IDisposable
                 await Notes.RemoveAsync(long.Parse(s.Key.Split('/')[1]), ct);
             }));
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
-        var plan = await journal.ProposeAsync(book, new("dream", DeleteOriginals: true));
+        var plan = await journal.DreamAsync(book, new("dream", DeleteOriginals: true));
         await Assert.ThrowsAsync<IOException>(() => journal.ApplyAsync(plan));
         Assert.Single(await Notes.ListAsync(enabledOnly: true));
         await Assert.ThrowsAsync<InvalidOperationException>(() => journal.ReadAsync(book));
@@ -294,6 +438,10 @@ public sealed class DreamingLevelsTests : IDisposable
             """);
         Assert.Contains("Blue job", _provider.Calls.Last().Messages.Last().Content);
         Assert.Contains("Jobs use queue A", _provider.Calls.Last().Messages.Last().Content);
+        var proof = _provider.Checker.Calls.Last().Messages.Last().Content;
+        Assert.DoesNotContain("Jobs use queue A", proof);
+        Assert.Contains("Blue job", proof);
+        Assert.Contains("Red job", proof);
         var page = Assert.Single(next.After.Changes);
         Assert.Equal(3, page.Evidence.Length);
         Assert.All(page.Evidence, e => { Assert.StartsWith("note/", e.Key); Assert.NotNull(e.CreatedAt); Assert.Equal(1, e.Revision); });
@@ -301,10 +449,10 @@ public sealed class DreamingLevelsTests : IDisposable
         var saved = await Journal.ReadAsync(book);
         Assert.Equal(5, saved.Entries.Length);
         var graph = await saved.BuildAsync();
-        var seed = (await graph.RecallAsync(new("t", "s", "retries") { Lens = MemoryLenses.Lookup })).Items.First();
+        var seed = (await graph.RecallAsync(new("t", "s", "retries") { Lens = MemoryLenses.Lookup })).Additions.First();
         Assert.Equal("Job retries", seed.Headline);
         var near = await graph.ExpandAsync(new MemoryExpansion(seed.Reference) { Lens = MemoryLenses.Wander });
-        Assert.Contains(near.Items, i => i.Headline == "Jobs use queue A" && i.Reach?.Kind == "builds-on");
+        Assert.Contains(near.Additions, i => i.Headline == "Jobs use queue A" && i.Reach?.Kind == "builds-on");
     }
 
     [Fact]

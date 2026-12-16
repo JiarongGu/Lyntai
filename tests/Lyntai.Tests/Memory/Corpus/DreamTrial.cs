@@ -7,6 +7,9 @@ internal sealed record DreamTrial(string Question, int Repeat, string Answer, in
 {
     public string[] Reached { get; init; } = [];
     public string[] Hits { get; init; } = [];
+    public string[] OriginalHits { get; init; } = [];
+    public string[] LookupHits { get; init; } = [];
+    public int Extras { get; init; }
     internal double Density(DreamGrade grade) => grade.Supported * 1000d / Tokens;
     internal bool UsedNewEdge => Paths.Any(k => k is "reminds-of" or "learns-from" or "groups" or "refined-by" or "builds-on");
     internal bool UsefulPath(DreamGrade grade, DreamGrade without) =>

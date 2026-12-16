@@ -1210,16 +1210,18 @@ A lens of your own replaces any part: `UseGraph(lenses: new Dictionary<string, M
 and one named like a built-in replaces it. The memory tools and the composer take a lens too (`AddMemoryTools(…,
 lookupTool: true)`, `UseMemoryComposer(name, MemoryLenses.Lookup)`).
 
-### Dream over a host's store
+### One store, three verbs — lookup, wander and dream
 
 [Lyntai.Dreaming](../samples/Lyntai.Dreaming/Lyntai.Dreaming.csproj) is a referenceable, non-packable sample.
 Reference the project or take its sources including the linked vector collection address alongside Core and Storage.Basic. The
 [SQLite example in the tests](../tests/Lyntai.Tests/Memory/DreamingTests.cs) exercises review, restart and undo.
-The engine's normal reads never start a dream.
+Use `lookup` to find evidence, `wander` to follow associations and `dream` to propose refinements.
+The first two are lenses. The third is an explicit host operation with a separate approval step.
 
-**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-an-answering-agent-2026-12-17)
+**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-separate-budgets-2026-12-17)
 measures answers and reading cost. The [incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
-measures whether a walk reached the evidence. Schedule a pass when enough new experience or corrections warrant it.
+measures whether a walk reached the evidence. On the measured reader, supplying every addition
+reduced correct answers and supported claims per token. Start with originals and test additions separately.
 
 1. In `AddLyntai`, use storage whose `ICuratedMemoryStore` implements `IRevisionedCuratedMemoryStore`
    (for example SQLite). For this selection add `.AddMemoryEngine("work", e => e.UseGraph())`.
@@ -1231,11 +1233,12 @@ measures whether a walk reached the evidence. Schedule a pass when enough new ex
    entries and the log unexpired entries. Omit any of these three inputs. Use a member in the view's `Engines`
    for the graph. The blend name `work` has no partition of its own.
    A scope names data. Check permission to read it and send it to the chosen provider before granting access.
-3. Call `var plan = await journal.ProposeAsync(book, new DreamOptions("reflect"))`. Review
+3. Call `var plan = await journal.DreamAsync(book, new DreamOptions("reflect"))`. Review
    `plan.Before.Sources`, `plan.Before.Active`, `plan.After.Changes`, `plan.After.Tiers` and `plan.After.Calls`.
-   A change names its evidence by source key and quotes it verbatim. The recipe checks the quotation and reference.
-   **You judge whether the passage supports the claim** and whether a merge keeps exceptions and speaker distinctions.
-   A model can be wrong even with real citations.
+   The recipe checks references and quotations. A separate call through the named client checks each
+   proposed entry against its cited passages, including every assertion in the text and its editorial reason.
+   A merge or destructive replacement must state each source's fact and any reason the source gave for it.
+   **Review the result**, especially speakers, dates, exceptions and reasons. A model can miss a false claim.
 4. Approve all proposals with `await journal.ApplyAsync(plan)` or review a subset, for example
    `await journal.ApplyAsync(plan.Select([0, 2], promote: [2]))`. Indices start at zero.
    Only a proposed rule of at most 240 characters can enter `snapshot.Context`. The host chooses whether
@@ -1244,8 +1247,8 @@ measures whether a walk reached the evidence. Schedule a pass when enough new ex
    again from the approved output keys, or pass `[]` to clear the selection. Reopen on a false result.
    The plan may be empty or another writer may have won.
 5. After restart or publication, `var snapshot = await journal.ReadAsync(book)` gives the originals,
-   projected `Entries` and approved `History`. Use `var graph = await snapshot.BuildAsync()` for ordinary
-   `RecallAsync` and `WalkAsync` calls under the same task and scope. Reuse that graph until the inputs or selection
+   projected `Entries` and approved `History`. Use `var graph = await snapshot.BuildAsync()` for
+   `RecallAsync`, `ExpandAsync` and `WalkAsync` under the same task and scope. Reuse that graph until the inputs or selection
    change. Each build has a distinct engine name. Keep its references local to that graph.
    It keeps links between selected graph entries and has its own decay and learning state.
    The owner's graph remains the place for history and valid time.
@@ -1261,10 +1264,19 @@ with Dreaming source keys and events with malformed JSON metadata. Supply `IsOri
 records in that input count as originals.
 The log has no metadata. Omit it if you cannot distinguish original entries from derived text.
 
-**Default reading.** Keep every original. Equal strings share one node with all their keys. Both lenses
-place a matching refinement ahead of the sources it cites when both are candidates. The authoritative
-reserve still applies. Every new lesson, combined wording or topic has associative grade. Only originals
-get sequence links. Walk from an experience via `refined-by` and back via `learns-from` or `groups`.
+**Read the two lists separately.** For example, call
+`var page = await graph.RecallAsync(new MemoryQuery(task, scope, question, Limit: 5) { Lens = MemoryLenses.Lookup })`.
+`page.Items` keeps all five original slots, the character budget and the authoritative reserve.
+`page.Additions` returns up to two matching refinements from a separate in-memory index with a
+1,600-character budget. Ignore it or use `graph.Originals` directly for the original graph alone.
+Equal strings share a node with all their keys. Every new lesson, combined wording or topic has
+associative grade. Only originals get sequence links.
+
+With `MemoryLenses.Wander`, each walk step keeps the original `Items`, seed choices and `MaxItems`.
+Its cumulative `Additions` can include the two hits and up to two further neighbours across the walk.
+Inspect `Reach` for the path. A manual `ExpandAsync` follows up to two extra links one hop per opening.
+Opening a summary also returns that summary first in `Additions`. Walk from an experience via
+`refined-by` and back via `learns-from` or `groups`.
 A direct association adds `reminds-of` both ways without a searchable entry. A host can mark a direct
 proposal with `plan.WithRelation(index, MemoryRelation.Disputes)` or `MemoryRelation.Amends` before approval.
 The first citation makes that assertion about the second in the projection. Both stay current.
@@ -1280,12 +1292,12 @@ outputs remain in `Active.Outputs`. The [level tests](../tests/Lyntai.Tests/Memo
 exercise the review and restart boundaries.
 
 **Budget and routing.** Omit the options for exact merges only. New originals seed windows first.
-Grouping uses shared words, event order, selected graph links including threads and the graph's
-`FindUpdatesAsync` lexical and vector candidates where available. Index probes can cost embeddings.
+Grouping uses shared words, event order, selected graph links including threads and the graph store's
+lexical index. It skips stored `resembles` edges and makes no embedding calls.
 With a named client, `DreamOptions` limits each window
 to 12 records (`WindowSize`) and 32,768 UTF-8 bytes (`MaxPromptBytes`, including instructions, JSON escaping
 and schema). Each call requests at most 1,536 output tokens (`MaxTokens`). The pass stops after eight
-named-client calls (`MaxCalls`), including failed calls. All four limits are configurable. These limits bound
+named-client calls (`MaxCalls`), including checks and failures. All four limits are configurable. These limits bound
 the requests the recipe makes. Account separately for provider overhead, retries, fallback and billing.
 
 Review `plan.After.SkippedSources`. After publication, `Deferred` keys get priority after new originals.
@@ -1293,7 +1305,9 @@ Oversized passages stay whole in the originals and out of the prompt.
 Windows with fewer than two distinct texts cost no call. Exact merges still see all selected originals.
 Each call uses the memory consumer. Inspect its `Status`, `Rejected` count, issue, usage and observed
 provider/model. A readable response can contain invalid candidates. Each is checked independently.
-A failed window leaves the other proposals available for review.
+Calls marked `Checking` test support. A missing, invalid or unaffordable check excludes the entry.
+Exact duplicates retain their text without a model. Direct links add no searchable text and need only
+endpoint validation. A failed window leaves the other proposals available for review.
 The [agent bench](../bench/Lyntai.Benchmarks/DreamAgentBench.cs) selects a strong route at the host,
 using `AddCodexCliProvider` with `-c model_reasoning_effort=high` and a single candidate
 `codex-cli` with model `gpt-6.3-astra`. The deployment can change the model. The tier records the observed

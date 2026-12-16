@@ -96,7 +96,7 @@ internal static partial class DreamAgentBench
                 $"density={all.Average(t => t.Density(Grade(t))):F4} delta={interval.Mean:F4} [{interval.Low:F4},{interval.High:F4}]");
             Console.WriteLine($"  tokens={all.Sum(t => t.Tokens)} calls={all.Sum(t => t.Calls)} mean ms={all.Average(t => t.Milliseconds):F1} " +
                 $"paths={all.Count(t => t.Paths.Length > 0)} useful={useful.Count} same start={ablated.Count} " +
-                $"new edges={all.Count(t => t.UsedNewEdge)}");
+                $"new edges={all.Count(t => t.UsedNewEdge)} extras={all.Sum(t => t.Extras)}");
             Console.WriteLine($"  unique paths by question={ablated.Select(r => r[arm].Question).Distinct().Count()} " +
                 $"gross density={1000d * all.Sum(t => Grade(t).Supported) / all.Sum(t => t.Tokens):F4} " +
                 $"walk lost={rows.Count(r => r[DreamReading.Originals].First && !r[arm].First)} " +

@@ -9,7 +9,7 @@ namespace Lyntai.Dreaming;
 internal static class DreamWindows
 {
     internal static async IAsyncEnumerable<(DreamSource[] Sources, string Data)> Group(DreamSnapshot snapshot,
-        Dictionary<string, DreamChange> previous, DreamOptions options, IMemoryCandidates? index, int overhead,
+        Dictionary<string, DreamChange> previous, DreamOptions options, IMemoryGraphStore? index, int overhead,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var limit = options.WindowSize ?? 12;
@@ -23,7 +23,8 @@ internal static class DreamWindows
             Size(Row(s, limit)) <= capacity).ToDictionary(s => s.Key);
         var words = pending.Values.ToDictionary(s => s.Key, s => Words(s.Text));
         var frequency = words.Values.SelectMany(w => w).CountBy(w => w).ToDictionary();
-        var edges = snapshot.Links.SelectMany(l => new[] { (l.From, l.To, l.Kind), (l.To, l.From, l.Kind) })
+        var edges = snapshot.Links.Where(l => l.Kind != MemoryEdgeKinds.Resembles)
+            .SelectMany(l => new[] { (l.From, l.To, l.Kind), (l.To, l.From, l.Kind) })
             .ToLookup(l => FormattableString.Invariant($"graph/{l.Item1}"));
         var calls = 0;
         var deferred = snapshot.Active?.Deferred ?? [];
@@ -43,11 +44,12 @@ internal static class DreamWindows
                     MemoryEdgeKinds.PrecedesInThread or MemoryEdgeKinds.FollowsInThread => 2,
                     _ => 1,
                 });
-            if (index != null)
+            if (index != null && snapshot.Selection.GraphEngine is { } engine)
             {
-                var write = new MemoryWrite(snapshot.Selection.TaskKey, snapshot.Selection.Scope, seed.Text);
-                foreach (var match in await index.FindUpdatesAsync(write, limit, ct))
-                    Boost("graph/" + match.Item.Reference.Id, match.Basis.HasFlag(MemoryUpdateBasis.Similarity) ? 2 : 1);
+                // Probe only the lexical index. The owner's update candidates may invoke an embedder.
+                var selection = snapshot.Selection;
+                foreach (var match in await index.SeedAsync(engine, selection.TaskKey, selection.Scope, seed.Text, limit, ct))
+                    if (match.Matched == true) Boost(FormattableString.Invariant($"graph/{match.Id}"), 1);
             }
             double Affinity(DreamSource s) => related.GetValueOrDefault(s.Key) +
                 words[s.Key].Where(words[seed.Key].Contains).Sum(w => 1d / frequency[w]) +

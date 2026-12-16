@@ -9319,7 +9319,13 @@ Keep evidence reach as a diagnostic. Recommend a reading only for at least 15% m
 memory token on a fresh agent walk, a paired 95% interval excluding zero, no material answer regression
 and no invariant violations. Otherwise the recipe stays experimental. Prefer links alone if they win.
 
-Keep originals searchable below their matching refinements and connect them both ways. A later summary
+Keep originals searchable and connect refinements both ways. A later summary
 cites the originals directly. Only a journal output can be revised. The host selects any promotion separately.
 An explicit destructive fold trades re-reading and undo for space. Keep the identifiers and dates and use
 the surviving summary as the next source. The host owns synchronization and removal in each source store.
+
+**Amended 2026-12-17 — preserve the original reading.** The host calls `dream` alongside `lookup` and `wander`.
+Reserve the entire original search and walk for evidence. Give summaries and new paths a small separate
+allowance because ranking them together displaced evidence. Use words, stored links and threads for grouping.
+Vector probes added cost without helping in the host trial. Check claims independently against their citations.
+A fold must retain each source's fact and any reason it gave, even when deletion is requested.

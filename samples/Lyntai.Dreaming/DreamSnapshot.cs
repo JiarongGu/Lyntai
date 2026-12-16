@@ -6,7 +6,6 @@ using Lyntai.Inference;
 using Lyntai.Memory;
 using Lyntai.Memory.Engines;
 using Lyntai.Memory.Linking;
-using Lyntai.Memory.Ranking;
 using Lyntai.Storage.InMemory;
 
 namespace Lyntai.Dreaming;
@@ -46,7 +45,10 @@ public enum DreamCallStatus { Unknown, Readable, InvalidResponse, Failed }
 
 /// <summary>One model window. Provider and model name the observed attempt matching the returned verdict.</summary>
 public sealed record DreamCall(string Client, string? Provider, string? Model, TextUsage? Usage, string? Issue,
-    DreamCallStatus Status = DreamCallStatus.Unknown, int Rejected = 0);
+    DreamCallStatus Status = DreamCallStatus.Unknown, int Rejected = 0)
+{
+    public bool Checking { get; init; }
+}
 
 public sealed record DreamGeneration(Guid Id, DateTimeOffset ProposedAt, ImmutableDictionary<string, string> Inputs,
     ImmutableArray<DreamChange> Changes, ImmutableArray<DreamCall> Calls)
@@ -157,25 +159,18 @@ public sealed class DreamSnapshot
                 : _sequence.LinksAsync(context, ct);
     }
 
-    public Task<GraphMemoryEngine> BuildAsync(CancellationToken ct = default) => BuildAsync(DreamReading.Both, ct: ct);
+    public Task<DreamGraph> BuildAsync(CancellationToken ct = default) => BuildAsync(DreamReading.Both, ct: ct);
 
     /// <summary>Build a new graph in a separate partition. The host owns its disposal and withdrawal.</summary>
-    public async Task<GraphMemoryEngine> BuildAsync(DreamReading reading, IPortableMemoryGraphStore? store = null,
+    public async Task<DreamGraph> BuildAsync(DreamReading reading, IPortableMemoryGraphStore? store = null,
         CancellationToken ct = default)
     {
         store ??= new InMemoryMemoryGraphStore();
-        var prefer = new Dictionary<long, List<long>>();
         var graph = new GraphMemoryEngine($"dream-{Guid.NewGuid():N}", store,
-            seams: new()
-            {
-                Linking = [new SourceSequence()],
-                Ranking = new RefinementRanking(prefer, new()),
-                NamedRankingPolicies = new Dictionary<string, IMemoryRankingPolicy>
-                {
-                    [MemoryLenses.Lookup] = new RefinementRanking(prefer,
-                        new(new() { RetrievabilityWeight = 0, HopWeight = 0 })),
-                },
-            });
+            seams: new() { Linking = [new SourceSequence()] });
+        // SQLite shares term statistics across partitions. A second engine name alone cannot isolate rank.
+        var pages = new GraphMemoryEngine($"{graph.Name}-pages", new InMemoryMemoryGraphStore(),
+            seams: new() { Linking = [new SourceSequence()] });
         var refinements = reading is DreamReading.Both or DreamReading.Refinements;
         var associations = reading is DreamReading.Both or DreamReading.Links;
         var targets = new Dictionary<string, MemoryRef>();
@@ -187,7 +182,7 @@ public sealed class DreamSnapshot
             var metadata = new Dictionary<string, string>
             {
                 ["sources"] = JsonSerializer.Serialize(keys),
-                ["dream.projection"] = graph.Name,
+                ["dream.projection"] = entry.Change == null ? graph.Name : pages.Name,
             };
             if (entry.Change is { } change)
             {
@@ -201,41 +196,31 @@ public sealed class DreamSnapshot
             var grade = group.Any(e => e.Grade == MemoryGrade.Authoritative)
                 ? MemoryGrade.Authoritative : MemoryGrade.Associative;
             var write = new MemoryWrite(Selection.TaskKey, Selection.Scope, entry.Text, Grade: grade, Metadata: metadata);
-            var stored = await graph.RememberAsync(write, ct);
+            var stored = await (entry.Change == null ? graph : pages).RememberAsync(write, ct);
             if (entry.Change is null)
                 foreach (var key in keys) targets.Add(key, stored.Reference);
             else targets.Add(entry.Change.Key, stored.Reference);
         }
         // An export can include edges to another scope. Only endpoints present in this reading travel.
         var links = new List<GraphLink>();
-        void Connect(string from, string to, string forward, string reverse, bool refinement)
+        var additions = new List<DreamEdge>();
+        void Connect(string from, string to, string forward, string reverse, MemoryRelation? relation = null)
         {
-            if (!targets.TryGetValue(from, out var a) || !targets.TryGetValue(to, out var b) || a == b) return;
-            var x = long.Parse(a.Id, CultureInfo.InvariantCulture);
-            var y = long.Parse(b.Id, CultureInfo.InvariantCulture);
-            if (refinement)
-            {
-                if (!prefer.TryGetValue(y, out var ahead)) prefer[y] = ahead = [];
-                ahead.Add(x);
-            }
-            if (!associations) return;
-            links.Add(new(x, y, forward, 1, 0, 0, 0, 0));
-            links.Add(new(y, x, reverse, 1, 0, 0, 0, 0));
+            if (!associations || !targets.TryGetValue(from, out var a) || !targets.TryGetValue(to, out var b) || a == b) return;
+            additions.Add(new(a, b, forward, relation == null ? null : new(relation.Value, b, true)));
+            additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false)));
         }
         foreach (var output in Active?.Outputs ?? [])
         {
             if (output.Kind == "link")
             {
-                Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", false);
-                if (associations && output.Relation is { } relation)
-                    await graph.RelateAsync(Selection.TaskKey, targets[output.Evidence[0].Key],
-                        targets[output.Evidence[1].Key], relation, ct);
+                Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", output.Relation);
                 continue;
             }
-            foreach (var source in output.Evidence)
-                Connect(output.Key, source.Key, output.Kind == "rule" ? "learns-from" : "groups", "refined-by", true);
             foreach (var parent in output.Parents)
-                Connect(output.Key, parent, "builds-on", "refined-by", true);
+                Connect(output.Key, parent, "builds-on", "refined-by");
+            foreach (var source in output.Evidence)
+                Connect(output.Key, source.Key, output.Kind == "rule" ? "learns-from" : "groups", "refined-by");
         }
         foreach (var link in _links)
         {
@@ -248,28 +233,7 @@ public sealed class DreamSnapshot
                 });
         }
         await store.ImportLinksAsync(graph.Name, links, ct);
-        return graph;
-    }
-
-    // Keep unrelated hits in order. A query that only matches the original still gets that original.
-    private sealed class RefinementRanking(Dictionary<long, List<long>> prefer, ReciprocalRankFusionPolicy basis)
-        : IMemoryRankingPolicy
-    {
-        public IReadOnlyList<RankedMemory> Rank(IReadOnlyList<MemoryCandidate> candidates, in MemoryRankingContext context)
-        {
-            var page = basis.Rank(candidates, context);
-            var pending = page.ToDictionary(r => r.Candidate.Node.Id);
-            var result = new List<RankedMemory>();
-            void Emit(long id)
-            {
-                if (!pending.Remove(id, out var item)) return;
-                if (prefer.TryGetValue(id, out var ahead))
-                    foreach (var next in ahead) Emit(next);
-                result.Add(item with { Score = page[result.Count].Score });
-            }
-            foreach (var hit in page) Emit(hit.Candidate.Node.Id);
-            return result;
-        }
+        return new(graph, pages, additions.ToLookup(edge => edge.From));
     }
 }
 
