@@ -7365,3 +7365,11 @@ folded source's rationale. The new reading preserved original pages but missed t
 See D398 and `docs/memory-measurements.md` §5, `dream-separate-agent-locomo-n300`.
 
 - Preserve original lookup and walk slots, label additions separately and repeat the answering-agent and incident comparisons.
+
+## Part 547 — Dreaming with substitution (2026-12-17)
+
+✅ done 2026-12-17 — **Outcome:** Both lenses substitute checked refinements and open their citations.
+Answer reach improved, but the reader missed D398's density threshold. See `docs/memory-measurements.md`
+§5, `dream-substitution-agent-locomo-n300` and `dream-substitution-reach-locomo-n300`.
+
+- Substitute refinements for the originals they cover and measure answer reachability within the reader's budget.
