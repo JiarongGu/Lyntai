@@ -11,9 +11,9 @@ SemVer 2.0 since 1.0 for every package (**D70**).
 The reasoning is `docs/DECISIONS.md`, **D1–D398** — read its generated index table rather than any list of
 decisions kept here.
 
-**The baseline a green run should match:** `8455 passed / 8547 total, 92 skipped` (every skip is a
+**The baseline a green run should match:** `8463 passed / 8555 total, 92 skipped` (every skip is a
 live-backend gate but two, the Unix folder-mode facts that skip on Windows), e2e 3/3, guard-script tests 1044/1044, doc samples 91/91 — MEASURED with Docker up at
-`f60836ea` (2026-12-17). No gate holds the xUnit trio (`docs/GATES.md` §Which numbers a gate holds), so:
+`884019d9` (2026-12-17). No gate holds the xUnit trio (`docs/GATES.md` §Which numbers a gate holds), so:
 
 - **Re-measure it by hand after `verify`, off that run's own output**, never from a diff, and re-attest the
   COMMIT with the figures whenever they move.
