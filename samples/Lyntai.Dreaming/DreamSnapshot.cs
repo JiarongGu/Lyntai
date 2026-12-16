@@ -101,14 +101,18 @@ public sealed class DreamSnapshot
     public async Task<GraphMemoryEngine> BuildAsync(CancellationToken ct = default)
     {
         var store = new InMemoryMemoryGraphStore();
-        var graph = new GraphMemoryEngine("dream", store);
+        var graph = new GraphMemoryEngine($"dream-{Guid.NewGuid():N}", store);
         var targets = new Dictionary<string, MemoryRef>();
         // Content is identity in the graph. Even before a dream, equal strings share one node and retain all their keys.
         foreach (var group in Entries.GroupBy(e => e.Text))
         {
             var entry = group.First();
             var keys = group.SelectMany(e => e.Sources).ToArray();
-            var metadata = new Dictionary<string, string> { ["sources"] = JsonSerializer.Serialize(keys) };
+            var metadata = new Dictionary<string, string>
+            {
+                ["sources"] = JsonSerializer.Serialize(keys),
+                ["dream.projection"] = graph.Name,
+            };
             if (entry.Change is { } change)
             {
                 metadata["dream.id"] = Active!.Id.ToString();

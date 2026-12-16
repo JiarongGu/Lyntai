@@ -50,8 +50,9 @@ _One line per step, because a roadmap entry is not a task: nothing below can sta
   which is not passed: `docs/vnext-modular-capabilities.md` §8 says clause by clause what is missing.
 - **Wave 2, extraction that picks from a consumer's attribute schema or abstains**, after Wave 1 and only on
   **D217**'s trigger.
-- **Wave 3, context sources over the existing composer**; reflection stays refused (**D167**, **D168**) until a new
-  measurement, and an Agent Framework package until a second consumer needs the mapping (**D216**).
+- **Wave 3, context sources over the existing composer**. Dreaming remains an opt-in host recipe (**D398**).
+  [The paired measurement](memory-measurements.md#dreaming-over-past-incidents-2026-12-17) found fewer evidence hits.
+  An Agent Framework package waits for a second consumer of the mapping (**D216**).
 - **Wave 4, shared memory across agents**, when a second host needs a shared scope; orchestration stays the host's.
 
 ## Standing maintenance policies

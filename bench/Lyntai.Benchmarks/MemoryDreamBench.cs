@@ -101,7 +101,7 @@ internal static class MemoryDreamBench
         var services = new ServiceCollection();
         services.AddLyntai(b =>
         {
-            b.UseSqliteStorage(db.Factory).AddDreaming();
+            b.UseSqliteStorage(db.Factory).AddDreaming(new(Grade: _ => MemoryGrade.Associative));
             if (model)
                 b.AddLlamaProvider(baseUrl: SweepDoubles.ChatBaseUrl, model: SweepDoubles.ChatModel)
                     .AddTextClient("dream", c => c.UseCandidates(new ProviderCandidate("llama", SweepDoubles.ChatModel)));
@@ -115,7 +115,7 @@ internal static class MemoryDreamBench
         var working = await snapshot.BuildAsync();
         using var buffer = new StringWriter();
         await working.ExportAsync(TaskKey, Scope, buffer);
-        var graph = new GraphMemoryEngine("dream", new SqliteMemoryGraphStore(db.Factory));
+        var graph = new GraphMemoryEngine(working.Name, new SqliteMemoryGraphStore(db.Factory));
         var loaded = await graph.ImportAsync(TaskKey, Scope, new StringReader(buffer.ToString()));
         if (loaded.Imported != snapshot.Entries.Length || loaded.LinksDropped != 0)
             throw new InvalidDataException("Incomplete projection.");

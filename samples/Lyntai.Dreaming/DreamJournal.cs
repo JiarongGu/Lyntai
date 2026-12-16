@@ -10,9 +10,10 @@ namespace Lyntai.Dreaming;
 /// Serialize source edits and withdrawals with publication at the host boundary.</summary>
 public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFactory clients,
     IConversationStore? conversations = null, IMemoryStore? log = null, IMemoryGraphStore? graph = null,
-    IMemoryEngineFactory? engines = null)
+    IMemoryEngineFactory? engines = null, DreamSourcePolicy? policy = null)
 {
     private const string Kind = "dream.journal";
+    private readonly DreamSourcePolicy _policy = policy ?? new();
     private readonly IRevisionedCuratedMemoryStore _notes = catalogue as IRevisionedCuratedMemoryStore
         ?? throw new NotSupportedException("Publishing dreams needs revision-checked curated memory.");
 
@@ -97,7 +98,7 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
         {
             if (conversations is null) throw new NotSupportedException("No conversation store.");
             foreach (var m in await conversations.GetMessagesAsync(thread, ct))
-                if (m.ThreadId == thread && !string.IsNullOrWhiteSpace(m.Payload))
+                if (m.ThreadId == thread && !string.IsNullOrWhiteSpace(m.Payload) && _policy.Accepts(m))
                     sources.Add(new($"event/{m.Id}", m.Kind, m.Payload, m.CreatedAt, null, MemoryGrade.Associative, m.Seq));
         }
         if (includeLog)
@@ -105,7 +106,8 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
             if (log is null) throw new NotSupportedException("No memory log.");
             var entries = await log.RecallAsync(task, scope, limit: int.MaxValue, ct: ct);
             foreach (var e in entries.OrderBy(e => e.Id))
-                if (e.TaskKey == task && e.Scope == scope && !string.IsNullOrWhiteSpace(e.Content))
+                if (e.TaskKey == task && e.Scope == scope && !string.IsNullOrWhiteSpace(e.Content) &&
+                    _policy.IsOriginalLogEntry?.Invoke(e) != false)
                     sources.Add(new($"log/{e.Id}", "log", e.Content, e.CreatedAt, null, MemoryGrade.Associative));
         }
         if (engine is not null)
@@ -113,11 +115,13 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
             if (graph is not IPortableMemoryGraphStore portable || engines?.Get(engine) is not IViewableMemory owner)
                 throw new NotSupportedException("Select a graph member with export and a read-only view.");
             var view = owner.ViewOf(task);
+            if (!view.Engines.Contains(engine, StringComparer.Ordinal))
+                throw new NotSupportedException($"Select a graph member of '{engine}' such as '{view.Engines.FirstOrDefault()}'.");
             var export = await portable.ExportAsync(engine, task, scope, ct);
             links = export.Links;
             foreach (var node in export.Nodes)
             {
-                if (node.Engine != engine || node.Scope != scope || node.TaskKey != task) continue;
+                if (node.Engine != engine || node.Scope != scope || node.TaskKey != task || !_policy.Accepts(node)) continue;
                 var reference = new MemoryRef(engine, node.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 var read = await view.ExpandAsync(reference, hops: 0, ct: ct);
                 if (read.Items.FirstOrDefault() is not { } entry || entry.Item.Reference != reference ||
@@ -129,8 +133,9 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
         }
         var notes = await _notes.ListAsync(enabledOnly: true, taskKey: task, scope: scope, ct: ct);
         foreach (var n in notes.OrderBy(n => n.Id))
-            if (n.Kind != Kind && n.Enabled && n.TaskKey == task && n.Scope == scope && !string.IsNullOrWhiteSpace(n.Content))
-                sources.Add(new($"note/{n.Id}", n.Kind, n.Content, n.CreatedAt, n.Revision, MemoryGrade.Associative));
+            if (n.Kind != Kind && n.Enabled && n.TaskKey == task && n.Scope == scope &&
+                !string.IsNullOrWhiteSpace(n.Content) && _policy.Accepts(n))
+                sources.Add(new($"note/{n.Id}", n.Kind, n.Content, n.CreatedAt, n.Revision, _policy.GradeOf(n)));
         return (sources.ToImmutable(), links);
     }
 }

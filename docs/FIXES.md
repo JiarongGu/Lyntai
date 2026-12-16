@@ -7,6 +7,24 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-17 — Dreaming could merge exact notes, cite its own output and reuse a reference
+
+**Symptom.** A proposed merge replaced authoritative notes. Imported copies and summaries counted as fresh
+witnesses. Selecting a blend lost the graph, and a reference from a discarded reading opened a different note.
+
+**Root cause.** The journal read raw catalogue rows without the D84 grading policy or provenance filters.
+It exported the supplied view name even when a member owned the data. Each rebuild reused one engine name.
+
+**Fix.** `DreamSourcePolicy` applies the host's grading and evidence rules alongside cache and projection checks.
+The journal checks view membership. Each build owns a distinct name and marks every copy.
+
+**Verify.** The default grade, import, blend and rebuilt reference cases in `DreamingTests` all failed first.
+The mixed-policy case also exercises a provenance change between proposal and approval.
+
+**Introduced by.** `a847d2da` (2026-12-17), the first Dreaming recipe.
+
+---
+
 ## 2026-11-29 — `memory-sweep` died before its first table, reading an engine field that had moved
 
 **Symptom.** `node devtools/dev.mjs memory-sweep` printed its corpus shapes and then threw `NullReferenceException` in

@@ -1220,12 +1220,15 @@ The engine's normal reads never start a dream.
 **Evaluate on your own questions.** The [paired incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
 found fewer evidence hits with the proposed rules. It applied all structurally valid proposals on a copy.
 
-1. In `AddLyntai`, configure storage, a provider and a named text client, then call `AddDreaming()`.
+1. In `AddLyntai`, use storage whose `ICuratedMemoryStore` implements `IRevisionedCuratedMemoryStore`
+   (for example SQLite). For this selection add `.AddMemoryEngine("work", e => e.UseGraph())`.
+   Configure a provider and a named text client `reflect` for model proposals, then call `.AddDreaming()`.
    Resolve `Lyntai.Dreaming.DreamJournal`. Reserve the disabled catalogue kind `dream.journal` for the recipe.
 2. Once per authorized selection, keep the id from
    `await journal.CreateAsync(new DreamScope(task, scope, ThreadId: thread, GraphEngine: "work/graph", IncludeLog: true))`.
-   Enabled notes match task and scope exactly. The other three inputs are optional. Grant the whole thread
-   separately, including every event kind. The graph contributes current entries, the log unexpired entries.
+   Enabled notes match task and scope exactly. Grant the whole thread separately. The graph contributes current
+   entries and the log unexpired entries. Omit any of these three inputs. Use a member in the view's `Engines`
+   for the graph. The blend name `work` has no partition of its own.
    A scope names data. Check permission to read it and send it to the chosen provider before granting access.
 3. Call `var plan = await journal.ProposeAsync(book, new DreamOptions("reflect"))`. Review
    `plan.Before.Sources`, `plan.Before.Active`, `plan.After.Changes`, `plan.After.Tiers` and `plan.After.Calls`.
@@ -1238,13 +1241,23 @@ found fewer evidence hits with the proposed rules. It applied all structurally v
 5. After restart or publication, `var snapshot = await journal.ReadAsync(book)` gives the originals,
    projected `Entries` and approved `History`. Use `var graph = await snapshot.BuildAsync()` for ordinary
    `RecallAsync` and `WalkAsync` calls under the same task and scope. Reuse that graph until the inputs or selection
-   change. It keeps links between selected graph entries and has its own decay and learning state.
+   change. Each build has a distinct engine name. Keep its references local to that graph.
+   It keeps links between selected graph entries and has its own decay and learning state.
    The owner's graph remains the place for history and valid time.
 6. To undo the latest generation, pass the **reviewed** id and revision to
    `await journal.UndoAsync(book, id, snapshot.Revision)`. False refuses the change. A successful undo removes
    that generation and exposes its predecessor, or the original reading when the journal is empty.
 
-The graph marks derived entries with `dream.id`, `dream.kind` and `dream.reason`. Its `sources` metadata holds
+**Select originals.** Curated notes default to authoritative. Pass the grading delegate from `UseCurated` to
+`.AddDreaming(new DreamSourcePolicy(Grade: grade))` for a mixed catalogue. `Inherit` keeps a note authoritative.
+The recipe excludes `summary` and `*.summary` kinds, cache markers (`cache=true`), `dream.*` metadata, graph copies
+with Dreaming source keys and events with malformed JSON metadata. Supply `IsOriginalEvent`, `IsOriginalNote`,
+`IsOriginalNode` and `IsOriginalLogEntry`
+for your own provenance conventions. Without a predicate, other records in that input count as originals.
+The log has no metadata. Omit it if you cannot distinguish original entries from derived text.
+
+The graph marks every copy with `dream.projection` and derived entries with `dream.id`, `dream.kind` and
+`dream.reason`. Its `sources` metadata holds
 the original keys as JSON. A duplicate group has one representative. A rule links back by `learns-from` and a
 topic page by `groups`, following a merge to its representative. The originals stay available in `Sources`.
 Nothing promotes a page into prompt context or changes an original's standing.
