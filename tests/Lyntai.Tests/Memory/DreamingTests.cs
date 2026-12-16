@@ -352,6 +352,139 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task The_tier_belongs_to_the_failure_the_router_returned()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var journal = host.GetRequiredService<DreamJournal>();
+        _first.Replies.Enqueue(new("", ProviderVerdict.Failed, new(17, 2)));
+        _second.Replies.Enqueue(new("", ProviderVerdict.NotConfigured));
+        var plan = await journal.ProposeAsync(await Seed(host), new("reflect"));
+        Assert.Single(_second.Calls);
+        var call = Assert.Single(plan.After.Calls);
+        Assert.Equal("Failed", call.Issue);
+        Assert.Equal(DreamCallStatus.Failed, call.Status);
+        Assert.Equal(17, call.Usage!.InputTokens);
+        Assert.Equal("first/small", Assert.Single(plan.After.Tiers));
+    }
+
+    [Fact]
+    public async Task A_mistyped_citation_only_rejects_its_own_candidate()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var journal = host.GetRequiredService<DreamJournal>();
+        _first.Replies.Enqueue(new("""
+            {"changes":[
+              {"kind":"rule","text":"First","reason":"shared","evidence":[{"source":1},{"source":2}]},
+              {"kind":"rule","text":"Invalid","reason":"type","evidence":[{"source":1},{"source":"2"}]},
+              {"kind":"rule","text":"Invalid","reason":"twice","evidence":[{"source":1},{"source":1,"source":2}]},
+              {"kind":"topic","text":"Last","reason":"related","evidence":[{"source":2},{"source":3}]}
+            ]}
+            """, ProviderVerdict.Ok));
+        var plan = await journal.ProposeAsync(await Seed(host), new("reflect"));
+        Assert.Equal(["First", "Last"], plan.After.Changes.Select(c => c.Text));
+        Assert.True(await journal.ApplyAsync(plan));
+        var saved = await journal.ReadAsync(plan.Before.Book);
+        var call = Assert.Single(saved.Active!.Calls);
+        Assert.Equal(DreamCallStatus.Readable, call.Status);
+        Assert.Equal(2, call.Rejected);
+        Assert.NotNull(call.Issue);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(3, 1)]
+    public async Task A_window_needs_two_witnesses_before_spending_a_call(int window, int calls)
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var plan = await journal.ProposeAsync(await Seed(host), new("reflect", WindowSize: window));
+        Assert.Equal(calls, _first.Calls.Count);
+        Assert.Equal(calls, plan.After.Calls.Length);
+    }
+
+    [Fact]
+    public async Task Identical_witnesses_only_need_the_exact_merge()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        await notes.AddAsync("note", "same", taskKey: "task", scope: "a");
+        await notes.AddAsync("note", "same", taskKey: "task", scope: "a");
+        var journal = host.GetRequiredService<DreamJournal>();
+        var plan = await journal.ProposeAsync(await journal.CreateAsync(new("task", "a")), new("reflect"));
+        Assert.Equal("merge", Assert.Single(plan.After.Changes).Kind);
+        Assert.Empty(_first.Calls);
+    }
+
+    [Fact]
+    public async Task The_default_budget_bounds_serialized_input_without_cutting_an_original()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var book = await Seed(host);
+        var huge = new string('海', 8000);
+        await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", huge, taskKey: "task", scope: "a");
+        var plan = await host.GetRequiredService<DreamJournal>().ProposeAsync(book, new("reflect"));
+        Assert.Contains(plan.Before.Sources, s => s.Text == huge);
+        var request = Assert.Single(_first.Calls);
+        Assert.True(RequestBytes(request) <= 32768);
+        Assert.DoesNotContain("\\u6D77", request.Messages.Last().Content);
+        Assert.Equal(1536, request.MaxTokens);
+        Assert.Equal(1, plan.After.SkippedSources);
+    }
+
+    private static int RequestBytes(TextRequest request) =>
+        request.Messages.Sum(m => System.Text.Encoding.UTF8.GetByteCount(m.Content!)) +
+        System.Text.Encoding.UTF8.GetByteCount(request.JsonSchema!);
+
+    [Fact]
+    public async Task Failed_windows_also_spend_the_default_call_budget()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var book = await Seed(host);
+        var chat = host.GetRequiredService<IConversationStore>();
+        for (int i = 0; i < 16; i++) await chat.AppendMessageAsync("session", "user", $"entry {i}");
+        var plan = await host.GetRequiredService<DreamJournal>().ProposeAsync(book, new("reflect", WindowSize: 2));
+        Assert.Equal(8, _first.Calls.Count);
+        Assert.Equal(8, plan.After.Calls.Length);
+        Assert.Equal(4, plan.After.SkippedSources);
+        Assert.All(plan.After.Calls, call => Assert.Equal(DreamCallStatus.InvalidResponse, call.Status));
+    }
+
+    [Fact]
+    public async Task The_host_can_bound_prompt_bytes_calls_and_output_together()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var chat = host.GetRequiredService<IConversationStore>();
+        await chat.CreateThreadAsync("input");
+        for (int i = 0; i < 6; i++)
+            await chat.AppendMessageAsync("input", "user", $"{i} {new string('海', 100)}");
+        var book = await journal.CreateAsync(new("task", "a", "input"));
+        var options = new DreamOptions("reflect", MaxTokens: 89, MaxPromptBytes: 3400, MaxCalls: 2);
+        var plan = await journal.ProposeAsync(book, options);
+        Assert.Equal(2, _first.Calls.Count);
+        Assert.Equal(2, plan.After.SkippedSources);
+        Assert.All(_first.Calls, request =>
+        {
+            Assert.True(RequestBytes(request) <= options.MaxPromptBytes);
+            Assert.Equal(89, request.MaxTokens);
+            using var doc = System.Text.Json.JsonDocument.Parse(request.Messages.Last().Content!);
+            Assert.Equal(2, doc.RootElement.GetArrayLength());
+            Assert.Equal(1, doc.RootElement[0].GetProperty("source").GetInt32());
+            Assert.Equal(102, doc.RootElement[1].GetProperty("text").GetString()!.Length);
+        });
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => journal.ProposeAsync(book, options with { MaxCalls = 0 }));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => journal.ProposeAsync(book, options with { MaxPromptBytes = -1 }));
+        Assert.Equal(2, _first.Calls.Count);
+    }
+
+    [Fact]
     public async Task Each_window_has_its_own_numbering_and_faults_do_not_drop_other_windows()
     {
         using var db = new TempDb();

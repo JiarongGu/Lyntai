@@ -60,8 +60,10 @@ internal static class MemoryDreamBench
         foreach (var call in plan.After.Calls)
             Console.WriteLine($"  {call.Provider}/{call.Model}: {call.Usage?.InputTokens} in, {call.Usage?.OutputTokens} out, {call.Issue ?? "ok"}");
         Console.WriteLine($"proposals in {clock.Elapsed.TotalSeconds:F1}s: {string.Join(", ", plan.After.Changes.GroupBy(c => c.Kind).Select(g => $"{g.Key}={g.Count()}"))}");
-        if (model && !plan.After.Calls.Any(c => c.Provider != null && (c.Issue == null || c.Issue.StartsWith("Rejected"))))
+        if (model && !plan.After.Calls.Any(c => c.Provider != null && c.Status == DreamCallStatus.Readable))
             throw new InvalidOperationException("No model window yielded a readable result.");
+        if (plan.After.SkippedSources != 0)
+            throw new InvalidOperationException($"Incomplete coverage. Skipped {plan.After.SkippedSources} source passages.");
 
         // Approval here is only for an isolated, disposable copy.
         if (!plan.After.Changes.IsEmpty && !await journal.ApplyAsync(plan)) throw new InvalidOperationException("Stale plan.");

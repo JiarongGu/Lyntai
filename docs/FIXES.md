@@ -7,6 +7,25 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-17 — Dreaming lost valid proposals, misreported a failure and spent calls on lone records
+
+**Symptom.** A string citation lost the whole window. A fallback with no configuration took credit for
+another provider's failure. The planner could send a single passage, an oversized one or unlimited windows.
+
+**Root cause.** The planner deserialized one typed array, kept only the last attempt and split by record
+count alone. The benchmark inferred whether a window was readable from the wording of an issue.
+
+**Fix.** Parse each candidate independently, match attempts to the returned verdict and record a structured
+status and rejection count. Bound the serialized input, requested output and number of calls. Skip windows
+without distinct witnesses and report coverage.
+
+**Verify.** The citation, tier, singleton, duplicate, prompt size and call limit cases in `DreamingTests`
+failed first. The custom limits case checks local numbering and whole passages after a split.
+
+**Introduced by.** `a847d2da` (2026-12-17), the first planner and benchmark.
+
+---
+
 ## 2026-12-17 — a cleared dream still sent a removed note, and an edit hid valid history
 
 **Symptom.** A provider paused on one window received withdrawn text in the next. Losing a later input

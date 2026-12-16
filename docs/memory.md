@@ -1262,10 +1262,17 @@ A rule links back by `learns-from` and a
 topic page by `groups`, following a merge to its representative. The originals stay available in `Sources`.
 Nothing promotes a page into prompt context or changes an original's standing.
 
-Omit the options for exact merges only. With a named client, set `WindowSize` to split the chronological input
-by record count and `MaxTokens` to bound each answer. Without these options the model sees one window and the
-provider controls output length. Each call uses the memory consumer. Inspect its issue, usage and observed
-provider/model, including fallback. A failed window leaves the other proposals available for review.
+Omit the options for exact merges only. With a named client, `DreamOptions` limits each chronological window
+to 12 records (`WindowSize`) and 32,768 UTF-8 bytes (`MaxPromptBytes`, including instructions, JSON escaping
+and schema). Each call requests at most 1,536 output tokens (`MaxTokens`). The pass stops after eight
+named-client calls (`MaxCalls`), including failed calls. All four limits are configurable. These limits bound
+the requests the recipe makes. Account separately for provider overhead, retries, fallback and billing.
+
+Review `plan.After.SkippedSources`. Oversized passages stay whole in the originals and out of the prompt.
+Windows with fewer than two distinct texts cost no call. Exact merges still see all selected originals.
+Each call uses the memory consumer. Inspect its `Status`, `Rejected` count, issue, usage and observed
+provider/model. A readable response can contain invalid candidates. Each is checked independently.
+A failed window leaves the other proposals available for review.
 
 **Lifetime.** One revision-checked catalogue write publishes the journal. It contains sensitive text and grows
 with each generation. Serialize source edits and withdrawals with publication in the host. Reopen after edits.

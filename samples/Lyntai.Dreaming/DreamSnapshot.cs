@@ -13,8 +13,11 @@ namespace Lyntai.Dreaming;
 public sealed record DreamScope(string TaskKey, string Scope, string? ThreadId = null, string? GraphEngine = null,
     bool IncludeLog = false);
 
-/// <summary>Null window size sends all sources together. The host can divide a large selection into smaller calls.</summary>
-public sealed record DreamOptions(string ClientName, int? WindowSize = null, int? MaxTokens = null);
+/// <summary>Limit each prompt by record count and UTF-8 bytes (messages and schema), each answer by
+/// requested tokens and the pass by named-client calls. Null uses 12 records or 1536 tokens.
+/// The host's route and provider determine retries and billing.</summary>
+public sealed record DreamOptions(string ClientName, int? WindowSize = null, int? MaxTokens = null,
+    int MaxPromptBytes = 32768, int MaxCalls = 8);
 
 public sealed record DreamSource(string Key, string Kind, string Text, DateTimeOffset CreatedAt, long? Revision,
     MemoryGrade Grade, long? Sequence = null);
@@ -25,12 +28,19 @@ public sealed record DreamEvidence(string Key, string Quote);
 public sealed record DreamChange(string Kind, string Text, string Reason, ImmutableArray<DreamEvidence> Evidence,
     int? CallIndex = null);
 
-/// <summary>One model window. Provider and model are observed on the router's attempt, null when unobserved.</summary>
-public sealed record DreamCall(string Client, string? Provider, string? Model, TextUsage? Usage, string? Issue);
+/// <summary>A readable response may still have rejected candidates. Older records lack a status.</summary>
+public enum DreamCallStatus { Unknown, Readable, InvalidResponse, Failed }
+
+/// <summary>One model window. Provider and model name the observed attempt matching the returned verdict.</summary>
+public sealed record DreamCall(string Client, string? Provider, string? Model, TextUsage? Usage, string? Issue,
+    DreamCallStatus Status = DreamCallStatus.Unknown, int Rejected = 0);
 
 public sealed record DreamGeneration(Guid Id, DateTimeOffset ProposedAt, ImmutableDictionary<string, string> Inputs,
     ImmutableArray<DreamChange> Changes, ImmutableArray<DreamCall> Calls)
 {
+    /// <summary>Sources omitted from model windows because of size, insufficient distinct evidence or call limits.</summary>
+    public int SkippedSources { get; init; }
+
     /// <summary>Distinct observed provider/model pairs. A cache hit or a refusal before routing names no provider.</summary>
     [JsonIgnore]
     public ImmutableArray<string> Tiers => Calls.IsEmpty ? ["model-free"] :
