@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Lyntai.Inference;
 using Lyntai.Memory;
 using Lyntai.Memory.Engines;
+using Lyntai.Memory.Linking;
 using Lyntai.Storage.InMemory;
 
 namespace Lyntai.Dreaming;
@@ -109,12 +110,25 @@ public sealed class DreamSnapshot
             yield return new(change.Text, MemoryGrade.Associative, [.. change.Evidence.Select(e => e.Key)], change);
     }
 
+    // Model output order says nothing about which event followed which. Merges occupy a source's place.
+    private sealed class SourceSequence : IMemoryLinkingPolicy
+    {
+        private readonly SequenceLinkingPolicy _sequence = new();
+        public IReadOnlyCollection<string> EdgeKinds => _sequence.EdgeKinds;
+
+        public ValueTask<IReadOnlyList<MemoryLink>> LinksAsync(MemoryLinkingContext context, CancellationToken ct) =>
+            context.Write.Metadata?.GetValueOrDefault("dream.kind") is "rule" or "topic"
+                ? ValueTask.FromResult<IReadOnlyList<MemoryLink>>([])
+                : _sequence.LinksAsync(context, ct);
+    }
+
     /// <summary>Build an isolated graph for recall and walks. A merge stands for each of its sources.
     /// The returned graph is disposable working state. Its writes never reach the journal or owner.</summary>
     public async Task<GraphMemoryEngine> BuildAsync(CancellationToken ct = default)
     {
         var store = new InMemoryMemoryGraphStore();
-        var graph = new GraphMemoryEngine($"dream-{Guid.NewGuid():N}", store);
+        var graph = new GraphMemoryEngine($"dream-{Guid.NewGuid():N}", store,
+            seams: new() { Linking = [new SourceSequence()] });
         var targets = new Dictionary<string, MemoryRef>();
         // Content is identity in the graph. Even before a dream, equal strings share one node and retain all their keys.
         foreach (var group in Entries.GroupBy(e => e.Text))

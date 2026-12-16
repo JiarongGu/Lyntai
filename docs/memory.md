@@ -1258,8 +1258,10 @@ The log has no metadata. Omit it if you cannot distinguish original entries from
 
 The graph marks every copy with `dream.projection` and derived entries with `dream.id`, `dream.kind` and
 `dream.reason`. Its `sources` metadata holds the original keys as JSON. A duplicate group has one representative.
-A rule links back by `learns-from` and a
-topic page by `groups`, following a merge to its representative. The originals stay available in `Sources`.
+The prompt asks for rules and topics connecting independent episodes. A rule links back by `learns-from`
+and a topic page by `groups`, following a merge to its representative. Only sources and merge representatives
+get sequence links when building the reading. Reply order carries no chronology.
+The originals stay available in `Sources`.
 Nothing promotes a page into prompt context or changes an original's standing.
 
 Omit the options for exact merges only. With a named client, `DreamOptions` limits each chronological window
