@@ -7,7 +7,8 @@ using Lyntai.Storage;
 namespace Lyntai.Dreaming;
 
 /// <summary>One disabled catalogue row holds a selection and the generations approved for it.
-/// Serialize source edits and withdrawals with publication at the host boundary.</summary>
+/// Serialize source edits and publication. For withdrawal, stop new work and cancel and await
+/// proposals across all host instances before completing removal.</summary>
 public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFactory clients,
     IConversationStore? conversations = null, IMemoryStore? log = null, IMemoryGraphStore? graph = null,
     IMemoryEngineFactory? engines = null, DreamSourcePolicy? policy = null)
@@ -16,6 +17,22 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
     private readonly DreamSourcePolicy _policy = policy ?? new();
     private readonly IRevisionedCuratedMemoryStore _notes = catalogue as IRevisionedCuratedMemoryStore
         ?? throw new NotSupportedException("Publishing dreams needs revision-checked curated memory.");
+
+    private sealed class Proposals
+    {
+        internal readonly CancellationTokenSource Stop = new();
+        internal readonly TaskCompletionSource Drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Count;
+        internal bool Clearing;
+    }
+
+    private readonly Dictionary<long, Proposals> _proposals = [];
+
+    private Proposals ForBook(long book)
+    {
+        if (!_proposals.TryGetValue(book, out var group)) _proposals.Add(book, group = new());
+        return group;
+    }
 
     /// <summary>Create once and keep the returned catalogue id. A new book has no active generation.</summary>
     public Task<long> CreateAsync(DreamScope selection, CancellationToken ct = default)
@@ -37,9 +54,35 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
     /// <summary>Read without learning. With no named client, propose exact merges only.</summary>
     public async Task<DreamPlan> ProposeAsync(long book, DreamOptions? options = null, CancellationToken ct = default)
     {
-        var before = await ReadAsync(book, ct);
-        if (before.Stale) throw new InvalidOperationException("Clear the invalidated generations before dreaming again.");
-        return new(before, await DreamPlanner.PlanAsync(before, clients, options, ct));
+        Proposals group;
+        lock (_proposals)
+        {
+            group = ForBook(book);
+            if (group.Clearing) throw new InvalidOperationException("This journal is being cleared.");
+            group.Count++;
+        }
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, group.Stop.Token);
+            var before = await ReadAsync(book, linked.Token);
+            if (before.Stale) throw new InvalidOperationException("Undo or clear the stale generation before dreaming again.");
+            return new(before, await DreamPlanner.PlanAsync(before, clients, options, linked.Token));
+        }
+        finally
+        {
+            lock (_proposals)
+            {
+                if (--group.Count == 0)
+                {
+                    group.Drained.TrySetResult();
+                    if (!group.Clearing)
+                    {
+                        _proposals.Remove(book);
+                        group.Stop.Dispose();
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>Approve exactly the reviewed generation. Empty, stale or already applied plans return false.</summary>
@@ -53,19 +96,41 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
         return await SelectAsync(now.Book, now.State, now.State.History.Add(plan.After), ct);
     }
 
-    /// <summary>Pop only the named, unchanged head. A replacement, an edit or lost evidence refuses undo.</summary>
+    /// <summary>Pop the reviewed head and recover the newest valid predecessor. When no generation
+    /// remains valid, use ClearAsync to erase the stale history.</summary>
     public async Task<bool> UndoAsync(long book, Guid id, long revision, CancellationToken ct = default)
     {
         var now = await ReadAsync(book, ct);
-        return now.Revision == revision && now.Active?.Id == id &&
-            await SelectAsync(book, now.State, now.State.History.RemoveAt(now.State.History.Length - 1), ct);
+        if (now.Revision != revision || now.HeadId != id || now.History.IsEmpty) return false;
+        var remaining = now.Stale ? now.History : now.History.RemoveAt(now.History.Length - 1);
+        return await SelectAsync(book, now.State, remaining, ct);
     }
 
-    /// <summary>Erase all derived material in this book, including stale generations. A concurrent update refuses it.</summary>
+    /// <summary>Cancel and drain this instance's proposals for the book before erasing its history.
+    /// The host must also drain other instances. A concurrent update refuses the write.</summary>
     public async Task<bool> ClearAsync(long book, long revision, CancellationToken ct = default)
     {
         var state = await LoadAsync(book, ct);
-        return state.Revision == revision && await SelectAsync(book, state, [], ct);
+        if (state.Revision != revision) return false;
+        Proposals group;
+        lock (_proposals)
+        {
+            group = ForBook(book);
+            if (group.Clearing) return false;
+            group.Clearing = true;
+            if (group.Count == 0) group.Drained.TrySetResult();
+        }
+        try
+        {
+            // Cancellation callbacks may resume a proposal. Never run or wait for them under the lock.
+            await Task.WhenAll(group.Stop.CancelAsync(), group.Drained.Task);
+            return await SelectAsync(book, state, [], ct);
+        }
+        finally
+        {
+            lock (_proposals) _proposals.Remove(book);
+            group.Stop.Dispose();
+        }
     }
 
     private async Task<DreamState> LoadAsync(long book, CancellationToken ct)

@@ -1244,21 +1244,21 @@ found fewer evidence hits with the proposed rules. It applied all structurally v
    change. Each build has a distinct engine name. Keep its references local to that graph.
    It keeps links between selected graph entries and has its own decay and learning state.
    The owner's graph remains the place for history and valid time.
-6. To undo the latest generation, pass the **reviewed** id and revision to
+6. Review `snapshot.HeadId` and `snapshot.Revision`. When the head has an id, pass it to
    `await journal.UndoAsync(book, id, snapshot.Revision)`. False refuses the change. A successful undo removes
-   that generation and exposes its predecessor, or the original reading when the journal is empty.
+   the head and any invalid generations and restores the newest valid predecessor, or the original reading.
 
 **Select originals.** Curated notes default to authoritative. Pass the grading delegate from `UseCurated` to
 `.AddDreaming(new DreamSourcePolicy(Grade: grade))` for a mixed catalogue. `Inherit` keeps a note authoritative.
 The recipe excludes `summary` and `*.summary` kinds, cache markers (`cache=true`), `dream.*` metadata, graph copies
 with Dreaming source keys and events with malformed JSON metadata. Supply `IsOriginalEvent`, `IsOriginalNote`,
-`IsOriginalNode` and `IsOriginalLogEntry`
-for your own provenance conventions. Without a predicate, other records in that input count as originals.
+`IsOriginalNode` and `IsOriginalLogEntry` for your own provenance conventions. Without a predicate, other
+records in that input count as originals.
 The log has no metadata. Omit it if you cannot distinguish original entries from derived text.
 
 The graph marks every copy with `dream.projection` and derived entries with `dream.id`, `dream.kind` and
-`dream.reason`. Its `sources` metadata holds
-the original keys as JSON. A duplicate group has one representative. A rule links back by `learns-from` and a
+`dream.reason`. Its `sources` metadata holds the original keys as JSON. A duplicate group has one representative.
+A rule links back by `learns-from` and a
 topic page by `groups`, following a merge to its representative. The originals stay available in `Sources`.
 Nothing promotes a page into prompt context or changes an original's standing.
 
@@ -1267,12 +1267,18 @@ by record count and `MaxTokens` to bound each answer. Without these options the 
 provider controls output length. Each call uses the memory consumer. Inspect its issue, usage and observed
 provider/model, including fallback. A failed window leaves the other proposals available for review.
 
-**Lifetime and withdrawal.** One revision-checked catalogue write publishes the journal. It contains sensitive
-text and grows with each generation. Serialize source edits and withdrawals with publication in the host.
-Reopen after edits. A missing or changed input invalidates the reading (`Stale`, no active generation).
-On withdrawal discard open readings and proposals, call `await journal.ClearAsync(book, revision)` for every
-affected book and check success before completing removal. Apply your retention policy to traces, caches and backups
-too. The source engine's `ForgetAsync` cannot erase a host's separate journal.
+**Lifetime.** One revision-checked catalogue write publishes the journal. It contains sensitive text and grows
+with each generation. Serialize source edits and withdrawals with publication in the host. Reopen after edits.
+`History` shows only generations whose evidence still holds. A stale head has `Stale` true and `Active` null.
+Undo can recover a valid predecessor by the stale head's id. If none survives, clear the journal.
+
+**Withdrawal.** Stop new work on every affected book. Cancel and await outstanding proposals in **every host**
+before removing evidence. A proposal holds later windows in memory, and an in-flight request may already have
+reached a provider. Discard open readings and plans. Call `await journal.ClearAsync(book, revision)` for each
+book and check success before completing withdrawal. This cancels and drains proposals on that journal instance
+and blocks new proposals there during the clear. Keep the host's block in place through source removal.
+Apply your retention policy to traces, caches, backups and provider copies too. The source engine's
+`ForgetAsync` cannot erase a host's separate journal.
 
 ### Let a model search its own memory
 

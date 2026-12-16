@@ -59,13 +59,13 @@ public sealed class DreamSnapshot
         State = state;
         Sources = sources;
         Fingerprints = sources.ToImmutableDictionary(s => s.Key, s => MemoryContentKey.Of(JsonSerializer.Serialize(s)));
-        Stale = state.History.Any(g =>
+        History = [.. state.History.Where(g =>
         {
-            if (g.Inputs.Any(p => !Fingerprints.Contains(p))) return true;
+            if (g.Inputs.Any(p => !Fingerprints.Contains(p))) return false;
             // A later original with the same content would silently absorb a derived node on graph insertion.
             var derived = g.Changes.Select(c => c.Text).ToHashSet();
-            return sources.Any(s => !g.Inputs.ContainsKey(s.Key) && derived.Contains(s.Text));
-        });
+            return !sources.Any(s => !g.Inputs.ContainsKey(s.Key) && derived.Contains(s.Text));
+        })];
         Entries = [.. Project()];
     }
 
@@ -75,9 +75,12 @@ public sealed class DreamSnapshot
     public long Revision => State.Revision;
     public DreamScope Selection => State.Selection;
     public ImmutableArray<DreamSource> Sources { get; }
-    public bool Stale { get; }
-    public ImmutableArray<DreamGeneration> History => Stale ? [] : State.History;
-    public DreamGeneration? Active => History.LastOrDefault();
+    /// <summary>The stored head, even when its evidence no longer permits showing its contents.</summary>
+    public Guid? HeadId => State.History.LastOrDefault()?.Id;
+    public bool Stale => HeadId != History.LastOrDefault()?.Id;
+    /// <summary>Only generations still supported by the selected originals, oldest first.</summary>
+    public ImmutableArray<DreamGeneration> History { get; }
+    public DreamGeneration? Active => Stale ? null : History.LastOrDefault();
     public ImmutableArray<DreamEntry> Entries { get; }
 
     private IEnumerable<DreamEntry> Project()

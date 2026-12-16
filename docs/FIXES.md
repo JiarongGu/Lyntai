@@ -7,6 +7,25 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-17 — a cleared dream still sent a removed note, and an edit hid valid history
+
+**Symptom.** A provider paused on one window received withdrawn text in the next. Losing a later input
+also made an earlier approval impossible to recover, even when all its evidence was intact.
+
+**Root cause.** The planner held the whole selection across calls. Clearing the catalogue had no way to
+stop those calls. A single validity check over the whole stack hid the id needed for undo.
+
+**Fix.** The journal cancels and drains proposals by book before clearing. The host coordinates withdrawal
+across readers and processes. Each generation stands on its own inputs and undo checks the stored head.
+
+**Verify.** The paused withdrawal, predecessor recovery and older collision cases in `DreamingTests` failed first.
+Both variants of `Writers_that_read_the_same_revision_cannot_both_publish` caught an unchecked write substituted
+for the final revision check.
+
+**Introduced by.** `a847d2da` (2026-12-17), the initial journal.
+
+---
+
 ## 2026-12-17 — Dreaming could merge exact notes, cite its own output and reuse a reference
 
 **Symptom.** A proposed merge replaced authoritative notes. Imported copies and summaries counted as fresh

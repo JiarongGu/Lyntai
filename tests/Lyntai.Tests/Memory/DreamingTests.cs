@@ -15,12 +15,12 @@ public class DreamingTests
 
     private static readonly DreamSourcePolicy Observations = new(Grade: _ => MemoryGrade.Associative);
 
-    private ServiceProvider Host(TempDb db, DreamSourcePolicy? policy = null)
+    private ServiceProvider Host(TempDb db, DreamSourcePolicy? policy = null, IModelProvider? first = null)
     {
         var services = new ServiceCollection();
         services.AddLyntai(b =>
         {
-            b.Services.AddSingleton<IModelProvider>(_first);
+            b.Services.AddSingleton<IModelProvider>(first ?? _first);
             b.Services.AddSingleton<IModelProvider>(_second);
             b.UseSqliteStorage(db.Factory).AddMemoryEngine("work", e => e.UseGraph())
                 .AddTextClient("reflect", c => c.UseCandidates(new ProviderCandidate("first", "small"),
@@ -396,8 +396,161 @@ public class DreamingTests
         Assert.True(await journal.UndoAsync(book, next.After.Id, saved.Revision));
         var restored = await journal.ReadAsync(book);
         Assert.Equal(first.After.Id, restored.Active!.Id);
-        Assert.StartsWith("Inspect", restored.Active.Changes[0].Text);
+        Assert.Equivalent(first.After.Changes[0], restored.Active.Changes[0], strict: true);
         Assert.False(await journal.UndoAsync(book, first.After.Id, next.Before.Revision));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Undo_recovers_the_valid_predecessor_when_only_the_head_lost_evidence(bool edit)
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var book = await Seed(host);
+        var journal = host.GetRequiredService<DreamJournal>();
+        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+        var first = await journal.ProposeAsync(book, new("reflect"));
+        Assert.True(await journal.ApplyAsync(first));
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        var later = await notes.AddAsync("note", "temporary observation", taskKey: "task", scope: "a");
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"rule","text":"Later rule","reason":"two incidents","evidence":[{"source":1},{"source":5}]}]}
+            """, ProviderVerdict.Ok));
+        var next = await journal.ProposeAsync(book, new("reflect"));
+        Assert.True(await journal.ApplyAsync(next));
+        Assert.True(edit ? await notes.UpdateAsync(later, content: "revised observation") : await notes.RemoveAsync(later));
+        var changed = await journal.ReadAsync(book);
+        Assert.True(changed.Stale);
+        Assert.Null(changed.Active);
+        Assert.DoesNotContain(changed.Entries, entry => entry.Text == "Later rule");
+        var head = Assert.IsType<Guid>(changed.HeadId);
+        Assert.Equal(next.After.Id, head);
+        Assert.Equal(first.After.Id, Assert.Single(changed.History).Id);
+        Assert.False(await journal.UndoAsync(book, first.After.Id, changed.Revision));
+        Assert.False(await journal.UndoAsync(book, next.After.Id, next.Before.Revision));
+        Assert.True(await journal.UndoAsync(book, head, changed.Revision));
+        using var reopened = Host(db);
+        var restored = await reopened.GetRequiredService<DreamJournal>().ReadAsync(book);
+        Assert.False(restored.Stale);
+        Assert.Equal(first.After.Id, restored.Active!.Id);
+        Assert.Equivalent(first.After.Changes, restored.Active.Changes, strict: true);
+        Assert.DoesNotContain("temporary observation", (await notes.GetAsync(book))!.Content);
+    }
+
+    [Fact]
+    public async Task A_collision_with_an_older_generation_does_not_invalidate_or_replace_the_head()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var book = await Seed(host);
+        var journal = host.GetRequiredService<DreamJournal>();
+        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+        _first.Replies.Enqueue(new(Answer.Replace("Inspect", "Verify"), ProviderVerdict.Ok));
+        var first = await journal.ProposeAsync(book, new("reflect"));
+        Assert.True(await journal.ApplyAsync(first));
+        var second = await journal.ProposeAsync(book, new("reflect"));
+        Assert.True(await journal.ApplyAsync(second));
+        await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", first.After.Changes[0].Text,
+            taskKey: "task", scope: "a");
+        var snapshot = await journal.ReadAsync(book);
+        Assert.False(snapshot.Stale);
+        Assert.Equal(second.After.Id, snapshot.Active!.Id);
+        Assert.True(await journal.UndoAsync(book, second.After.Id, snapshot.Revision));
+        var original = await journal.ReadAsync(book);
+        Assert.Empty(original.History);
+        Assert.False(original.Stale);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Writers_that_read_the_same_revision_cannot_both_publish(bool undo)
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+        _first.Replies.Enqueue(new(Answer.Replace("Inspect", "Verify"), ProviderVerdict.Ok));
+        _first.Replies.Enqueue(new(Answer.Replace("Inspect", "Review"), ProviderVerdict.Ok));
+        var first = await journal.ProposeAsync(book, new("reflect"));
+        Assert.True(await journal.ApplyAsync(first));
+        var left = await journal.ProposeAsync(book, new("reflect"));
+        var right = await journal.ProposeAsync(book, new("reflect"));
+
+        // Grading the final note follows the last store read in each writer.
+        using var barrier = new Barrier(2);
+        var last = left.Before.Sources.Last().Key;
+        using var writers = Host(db, new(Grade: note =>
+        {
+            if ($"note/{note.Id}" == last && !barrier.SignalAndWait(TimeSpan.FromSeconds(15)))
+                throw new TimeoutException("The second writer never read the same revision.");
+            return MemoryGrade.Authoritative;
+        }));
+        var writer = writers.GetRequiredService<DreamJournal>();
+        var results = await Task.WhenAll(Task.Run(() => writer.ApplyAsync(left)), Task.Run(() => undo
+            ? writer.UndoAsync(book, first.After.Id, right.Before.Revision) : writer.ApplyAsync(right)));
+        Assert.Equal(1, barrier.CurrentPhaseNumber);
+        Assert.NotEqual(results[0], results[1]);
+        var saved = await journal.ReadAsync(book);
+        Assert.Equal(left.Before.Revision + 1, saved.Revision);
+        if (!results[0] && undo) Assert.Empty(saved.History);
+        else
+        {
+            var winner = results[0] ? left.After : right.After;
+            Assert.Equal([first.After.Id, winner.Id], saved.History.Select(g => g.Id));
+            Assert.Equivalent(winner.Changes, saved.Active!.Changes, strict: true);
+        }
+    }
+
+    private sealed class PausedProvider : IModelProvider
+    {
+        public string Id => "first";
+        public ProviderCapabilities Capabilities { get; } = new FakeTextProvider("first").Capabilities;
+        public List<string> Windows { get; } = [];
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<TextResponse> CompleteAsync(TextRequest req, CancellationToken ct = default)
+        {
+            Windows.Add(req.Messages.Last().Content!);
+            using var registration = ct.Register(() => Cancelled.TrySetResult());
+            Started.TrySetResult();
+            await Resume.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            return new("""{"changes":[]}""", ProviderVerdict.Ok);
+        }
+    }
+
+    [Fact]
+    public async Task Withdrawal_cancels_and_drains_a_paused_proposal_before_the_next_window()
+    {
+        using var db = new TempDb();
+        var paused = new PausedProvider();
+        using var host = Host(db, first: paused);
+        var book = await Seed(host);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var before = await journal.ReadAsync(book);
+        var pending = journal.ProposeAsync(book, new("reflect", WindowSize: 2));
+        await paused.Started.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        var removed = (await notes.ListAsync("note", true, "task", "a")).First();
+        Assert.True(await notes.RemoveAsync(removed.Id));
+        var clearing = journal.ClearAsync(book, before.Revision);
+        await Task.WhenAny(clearing, paused.Cancelled.Task).WaitAsync(TimeSpan.FromSeconds(15));
+        var drainedEarly = clearing.IsCompleted;
+        var blocked = await Record.ExceptionAsync(() => journal.ProposeAsync(book));
+        paused.Resume.SetResult();
+        Assert.True(await clearing);
+        var error = await Record.ExceptionAsync(() => pending);
+        Assert.DoesNotContain(paused.Windows, w => w.Contains(removed.Content));
+        Assert.Single(paused.Windows);
+        Assert.False(drainedEarly);
+        Assert.IsType<InvalidOperationException>(blocked);
+        Assert.True(paused.Cancelled.Task.IsCompleted);
+        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        Assert.Empty((await journal.ProposeAsync(book)).Before.History);
     }
 
     [Fact]
