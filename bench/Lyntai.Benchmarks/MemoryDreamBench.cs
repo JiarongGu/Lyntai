@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using Lyntai.Dreaming;
 using Lyntai.Inference;
 using Lyntai.Memory;
-using Lyntai.Memory.Engines;
 using Lyntai.Storage;
 using Lyntai.Storage.Sqlite;
 using Lyntai.Tests.Memory.Corpus;
@@ -22,6 +21,7 @@ internal static class MemoryDreamBench
 
     internal static async Task<int> RunAsync(string[] args, string file, string? provider)
     {
+        if (args.Contains("--agent")) return await DreamAgentBench.RunAsync(args);
         var model = !args.Contains("--model-free");
         if (args.Contains("--dream-provider") && provider is not ("llama" or "codex-cli" or "claude-cli"))
             throw new ArgumentException("--dream-provider needs llama, codex-cli or claude-cli.");
@@ -62,7 +62,7 @@ internal static class MemoryDreamBench
         Console.WriteLine($"memory-corpus --dream: {records.Count} fixes, {passages.Count} passages, {questions.Count} held-out symptoms");
         Console.WriteLine(model ? $"chat: {SweepDoubles.ChatModel} @ {(provider == "llama" ? SweepDoubles.ChatBaseUrl : provider)}" : "exact merges only");
         var clock = Stopwatch.StartNew();
-        var plan = await journal.ProposeAsync(book, model ? new("dream", WindowSize: 12, MaxTokens: 1536) : null);
+        var plan = await journal.DreamAsync(book, model ? new("dream", WindowSize: 12, MaxTokens: 1536, MaxCalls: 16) : null);
         clock.Stop();
         foreach (var call in plan.After.Calls)
             Console.WriteLine($"  {call.Provider}/{call.Model}: {call.Usage?.InputTokens} in, {call.Usage?.OutputTokens} out, {call.Issue ?? "ok"}");
@@ -120,20 +120,12 @@ internal static class MemoryDreamBench
         return services.BuildServiceProvider();
     }
 
-    private static async Task<GraphMemoryEngine> ProjectAsync(DreamSnapshot snapshot, MemoryPolicySweep.SweepDb db)
+    private static async Task<DreamGraph> ProjectAsync(DreamSnapshot snapshot, MemoryPolicySweep.SweepDb db)
     {
-        // Use the same projection a host opens, with SQLite's FTS ranking in both arms.
-        var working = await snapshot.BuildAsync();
-        using var buffer = new StringWriter();
-        await working.ExportAsync(TaskKey, Scope, buffer);
-        var graph = new GraphMemoryEngine(working.Name, new SqliteMemoryGraphStore(db.Factory));
-        var loaded = await graph.ImportAsync(TaskKey, Scope, new StringReader(buffer.ToString()));
-        if (loaded.Imported != snapshot.Entries.Length || loaded.LinksDropped != 0)
-            throw new InvalidDataException("Incomplete projection.");
-        return graph;
+        return await snapshot.BuildAsync(DreamReading.Both, new SqliteMemoryGraphStore(db.Factory));
     }
 
-    private static async Task<Score> MeasureAsync(IMemoryEngine graph, CorpusQuestion question,
+    private static async Task<Score> MeasureAsync(DreamGraph graph, CorpusQuestion question,
         Dictionary<string, CorpusChunk> passages)
     {
         var query = new MemoryQuery(TaskKey, Scope, question.Text, Limit: Page, CharBudget: 8000, Detail: MemoryDetail.Full);
@@ -142,16 +134,17 @@ internal static class MemoryDreamBench
                 passages.GetValueOrDefault(i.Content!) ?? new CorpusChunk("", 0, 0, [], ""))]);
 
         var lookup = await graph.RecallAsync(query with { Lens = MemoryLenses.Lookup });
-        if (lookup.Ran == MemorySources.None) throw new InvalidOperationException("Lookup unavailable.");
+        if (lookup.Original.Ran == MemorySources.None) throw new InvalidOperationException("Lookup unavailable.");
         var primary = ScoreItems(lookup.Items);
         bool first = false, last = false;
         var walk = new MemoryWalkOptions { Lens = MemoryLenses.Wander, SeedsPerStep = 3, Hops = 1, MaxItems = Page * 2 };
         await foreach (var step in graph.WalkAsync(query, walk))
         {
-            if (step.Ran == MemorySources.None) throw new InvalidOperationException("Walk unavailable.");
-            last = ScoreItems(step.Items).Hit(step.Items.Count);
-            if (step.Number == 1) first = last;
-            if (step.Number == 3) break;
+            if (step.Original.Ran == MemorySources.None) throw new InvalidOperationException("Walk unavailable.");
+            var reached = step.Items.Concat(step.Additions.Where(i => i.Metadata?.ContainsKey("dream.kind") != true)).ToList();
+            last = ScoreItems(reached).Hit(reached.Count);
+            if (step.Original.Number == 1) first = last;
+            if (step.Original.Number == 3) break;
         }
         return new(primary.Hit(Page), primary.PrimaryAtRank.Count(h => !h), lookup.Items.Count, first, last);
     }

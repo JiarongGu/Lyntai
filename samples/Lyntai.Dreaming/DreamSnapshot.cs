@@ -18,29 +18,47 @@ public sealed record DreamScope(string TaskKey, string Scope, string? ThreadId =
 /// requested tokens and the pass by named-client calls. Null uses 12 records or 1536 tokens.
 /// The host's route and provider determine retries and billing.</summary>
 public sealed record DreamOptions(string ClientName, int? WindowSize = null, int? MaxTokens = null,
-    int MaxPromptBytes = 32768, int MaxCalls = 8);
+    int MaxPromptBytes = 32768, int MaxCalls = 8, bool DeleteOriginals = false);
 
 public sealed record DreamSource(string Key, string Kind, string Text, DateTimeOffset CreatedAt, long? Revision,
     MemoryGrade Grade, long? Sequence = null);
 
-public sealed record DreamEvidence(string Key, string Quote);
+public sealed record DreamEvidence(string Key, string Quote, DateTimeOffset? CreatedAt = null, long? Revision = null);
 
 /// <summary>CallIndex names the proposing window in the generation's Calls. Null denotes an exact merge.</summary>
 public sealed record DreamChange(string Kind, string Text, string Reason, ImmutableArray<DreamEvidence> Evidence,
-    int? CallIndex = null);
+    int? CallIndex = null)
+{
+    [JsonIgnore] public string Key => "dream/" + MemoryContentKey.Of(Text);
+    public ImmutableArray<string> Parents { get; init; } = [];
+    public ImmutableDictionary<string, DateTimeOffset> ParentDates { get; init; } = ImmutableDictionary<string, DateTimeOffset>.Empty;
+    public DateTimeOffset? OriginDate { get; init; }
+    public string? Revises { get; init; }
+    public bool Promote { get; init; }
+    public bool Accepted { get; init; }
+    public Guid? Origin { get; init; }
+    public MemoryRelation? Relation { get; init; }
+}
 
 /// <summary>A readable response may still have rejected candidates. Older records lack a status.</summary>
 public enum DreamCallStatus { Unknown, Readable, InvalidResponse, Failed }
 
 /// <summary>One model window. Provider and model name the observed attempt matching the returned verdict.</summary>
 public sealed record DreamCall(string Client, string? Provider, string? Model, TextUsage? Usage, string? Issue,
-    DreamCallStatus Status = DreamCallStatus.Unknown, int Rejected = 0);
+    DreamCallStatus Status = DreamCallStatus.Unknown, int Rejected = 0)
+{
+    public bool Checking { get; init; }
+}
 
 public sealed record DreamGeneration(Guid Id, DateTimeOffset ProposedAt, ImmutableDictionary<string, string> Inputs,
     ImmutableArray<DreamChange> Changes, ImmutableArray<DreamCall> Calls)
 {
     /// <summary>Sources omitted from model windows because of size, insufficient distinct evidence or call limits.</summary>
     public int SkippedSources { get; init; }
+    public ImmutableArray<string> Deferred { get; init; } = [];
+    public bool DeleteOriginals { get; init; }
+    public ImmutableArray<DreamChange> Retained { get; init; } = [];
+    [JsonIgnore] public IEnumerable<DreamChange> Outputs => Retained.Concat(Changes);
 
     /// <summary>Distinct observed provider/model pairs. A cache hit or a refusal before routing names no provider.</summary>
     [JsonIgnore]
@@ -54,9 +72,32 @@ public sealed class DreamPlan
     internal DreamPlan(DreamSnapshot before, DreamGeneration after) => (Before, After) = (before, after);
     public DreamSnapshot Before { get; }
     public DreamGeneration After { get; }
+
+    /// <summary>Mark a reviewed direct link as a dispute or amendment from its first citation to its second.
+    /// Both sources stay current. The assertion exists only in the projection.</summary>
+    public DreamPlan WithRelation(int index, MemoryRelation relation)
+    {
+        var change = After.Changes[index];
+        if (change.Kind != "link" || !Enum.IsDefined(relation)) throw new ArgumentException("Expected a direct link and a known relation.");
+        return new(Before, After with { Changes = After.Changes.SetItem(index, change with { Relation = relation }) });
+    }
+
+    /// <summary>Approve a subset by zero-based proposal index. Only proposed short rules may enter context.</summary>
+    public DreamPlan Select(IEnumerable<int> approve, IEnumerable<int>? promote = null)
+    {
+        var keep = approve.ToHashSet();
+        var accept = promote?.ToHashSet() ?? [];
+        if (keep.Any(i => i < 0 || i >= After.Changes.Length) || !accept.IsSubsetOf(keep) ||
+            accept.Any(i => !After.Changes[i].Promote)) throw new ArgumentException("Invalid dream selection.");
+        var selected = After.Changes.Select((c, i) => c with { Accepted = accept.Contains(i) })
+            .Where((_, i) => keep.Contains(i)).ToImmutableArray();
+        return new(Before, After with { Changes = selected });
+    }
 }
 
 public sealed record DreamEntry(string Text, MemoryGrade Grade, ImmutableArray<string> Sources, DreamChange? Change);
+
+public enum DreamReading { Originals, Refinements, Links, Both }
 
 /// <summary>A point-in-time reading. Reopen after a source edit or withdrawal.</summary>
 public sealed class DreamSnapshot
@@ -72,15 +113,17 @@ public sealed class DreamSnapshot
         Fingerprints = sources.ToImmutableDictionary(s => s.Key, s => MemoryContentKey.Of(JsonSerializer.Serialize(s)));
         History = [.. state.History.Where(g =>
         {
-            if (g.Inputs.Any(p => !Fingerprints.Contains(p))) return false;
+            var cited = g.Outputs.SelectMany(c => c.Evidence).Where(e => e.Quote.Length > 0).Select(e => e.Key);
+            if (cited.Any(k => !Fingerprints.TryGetValue(k, out var hash) || hash != g.Inputs.GetValueOrDefault(k))) return false;
             // A later original with the same content would silently absorb a derived node on graph insertion.
-            var derived = g.Changes.Select(c => c.Text).ToHashSet();
-            return !sources.Any(s => !g.Inputs.ContainsKey(s.Key) && derived.Contains(s.Text));
+            var derived = g.Outputs.Where(c => c.Kind != "link").Select(c => c.Text).ToHashSet();
+            return !sources.Any(s => derived.Contains(s.Text) && g.Inputs.GetValueOrDefault(s.Key) != Fingerprints[s.Key]);
         })];
         Entries = [.. Project()];
     }
 
     internal DreamState State { get; }
+    internal IReadOnlyList<GraphLink> Links => _links;
     internal ImmutableDictionary<string, string> Fingerprints { get; }
     public long Book { get; }
     public long Revision => State.Revision;
@@ -92,74 +135,96 @@ public sealed class DreamSnapshot
     /// <summary>Only generations still supported by the selected originals, oldest first.</summary>
     public ImmutableArray<DreamGeneration> History { get; }
     public DreamGeneration? Active => Stale ? null : History.LastOrDefault();
+    public ImmutableArray<string> Context => [.. (Active?.Outputs ?? []).Where(c => c.Accepted).Select(c => c.Text)];
     public ImmutableArray<DreamEntry> Entries { get; }
 
     private IEnumerable<DreamEntry> Project()
     {
-        var changes = Active?.Changes ?? [];
-        var merges = changes.Where(c => c.Kind == "merge")
-            .SelectMany(c => c.Evidence.Select(e => (e.Key, Change: c))).ToDictionary(p => p.Key, p => p.Change);
         foreach (var source in Sources)
-        {
-            if (!merges.TryGetValue(source.Key, out var merge))
-                yield return new(source.Text, source.Grade, [source.Key], null);
-            else if (merge.Evidence[0].Key == source.Key)
-                yield return new(merge.Text, source.Grade, [.. merge.Evidence.Select(e => e.Key)], merge);
-        }
-        foreach (var change in changes.Where(c => c.Kind != "merge"))
-            yield return new(change.Text, MemoryGrade.Associative, [.. change.Evidence.Select(e => e.Key)], change);
+            yield return new(source.Text, source.Grade, [source.Key], null);
+        foreach (var change in Active?.Outputs ?? [])
+            if (change.Kind != "link" && !Sources.Any(s => s.Text == change.Text))
+                yield return new(change.Text, MemoryGrade.Associative, [.. change.Evidence.Select(e => e.Key)], change);
     }
 
-    // Model output order says nothing about which event followed which. Merges occupy a source's place.
+    // Model output order says nothing about which event followed which.
     private sealed class SourceSequence : IMemoryLinkingPolicy
     {
         private readonly SequenceLinkingPolicy _sequence = new();
         public IReadOnlyCollection<string> EdgeKinds => _sequence.EdgeKinds;
 
         public ValueTask<IReadOnlyList<MemoryLink>> LinksAsync(MemoryLinkingContext context, CancellationToken ct) =>
-            context.Write.Metadata?.GetValueOrDefault("dream.kind") is "rule" or "topic"
+            context.Write.Metadata?.ContainsKey("dream.kind") == true
                 ? ValueTask.FromResult<IReadOnlyList<MemoryLink>>([])
                 : _sequence.LinksAsync(context, ct);
     }
 
-    /// <summary>Build an isolated graph for recall and walks. A merge stands for each of its sources.
-    /// The returned graph is disposable working state. Its writes never reach the journal or owner.</summary>
-    public async Task<GraphMemoryEngine> BuildAsync(CancellationToken ct = default)
+    public Task<DreamGraph> BuildAsync(CancellationToken ct = default) => BuildAsync(DreamReading.Both, ct: ct);
+
+    /// <summary>Build a new graph in a separate partition. The host owns its disposal and withdrawal.</summary>
+    public async Task<DreamGraph> BuildAsync(DreamReading reading, IPortableMemoryGraphStore? store = null,
+        CancellationToken ct = default)
     {
-        var store = new InMemoryMemoryGraphStore();
+        store ??= new InMemoryMemoryGraphStore();
         var graph = new GraphMemoryEngine($"dream-{Guid.NewGuid():N}", store,
             seams: new() { Linking = [new SourceSequence()] });
+        // SQLite shares term statistics across partitions. A second engine name alone cannot isolate rank.
+        var pages = new GraphMemoryEngine($"{graph.Name}-pages", new InMemoryMemoryGraphStore(),
+            options: new GraphMemoryOptions { CandidateMultiplier = 1 }, seams: new() { Linking = [new SourceSequence()] });
+        var refinements = reading is DreamReading.Both or DreamReading.Refinements;
+        var associations = reading is DreamReading.Both or DreamReading.Links;
         var targets = new Dictionary<string, MemoryRef>();
         // Content is identity in the graph. Even before a dream, equal strings share one node and retain all their keys.
-        foreach (var group in Entries.GroupBy(e => e.Text))
+        foreach (var group in Entries.Where(e => refinements || e.Change == null).GroupBy(e => e.Text))
         {
             var entry = group.First();
             var keys = group.SelectMany(e => e.Sources).ToArray();
             var metadata = new Dictionary<string, string>
             {
                 ["sources"] = JsonSerializer.Serialize(keys),
-                ["dream.projection"] = graph.Name,
+                ["dream.projection"] = entry.Change == null ? graph.Name : pages.Name,
             };
             if (entry.Change is { } change)
             {
                 metadata["dream.id"] = Active!.Id.ToString();
                 metadata["dream.kind"] = change.Kind;
                 metadata["dream.reason"] = change.Reason;
+                metadata["dream.parents"] = JsonSerializer.Serialize(change.Parents);
+                metadata["dream.parentDates"] = JsonSerializer.Serialize(change.ParentDates);
+                metadata["dream.evidence"] = JsonSerializer.Serialize(change.Evidence.Select(e => new { e.Key, e.CreatedAt, e.Revision }));
             }
-            var derived = entry.Change is { Kind: "rule" or "topic" };
-            var edge = entry.Change?.Kind == "rule" ? "learns-from" : "groups";
             var grade = group.Any(e => e.Grade == MemoryGrade.Authoritative)
                 ? MemoryGrade.Authoritative : MemoryGrade.Associative;
-            var write = new MemoryWrite(Selection.TaskKey, Selection.Scope, entry.Text, Grade: grade, Metadata: metadata)
-            {
-                Links = derived ? [.. keys.Select(k => new MemoryDeclaredLink(targets[k], edge)).Distinct()] : null,
-            };
-            var stored = await graph.RememberAsync(write, ct);
-            if (!derived)
+            var write = new MemoryWrite(Selection.TaskKey, Selection.Scope, entry.Text, Grade: grade, Metadata: metadata);
+            var stored = await (entry.Change == null ? graph : pages).RememberAsync(write, ct);
+            if (entry.Change is null)
                 foreach (var key in keys) targets.Add(key, stored.Reference);
+            else targets.Add(entry.Change.Key, stored.Reference);
         }
         // An export can include edges to another scope. Only endpoints present in this reading travel.
         var links = new List<GraphLink>();
+        var additions = new List<DreamEdge>();
+        void Connect(string from, string to, string forward, string reverse, MemoryRelation? relation = null)
+        {
+            if (!targets.TryGetValue(from, out var a) || !targets.TryGetValue(to, out var b) || a == b) return;
+            additions.Add(new(a, b, forward, relation == null ? null : new(relation.Value, b, true)));
+            if (associations)
+                additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false)));
+        }
+        foreach (var output in Active?.Outputs ?? [])
+        {
+            if (output.Kind == "link")
+            {
+                if (associations)
+                    Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", output.Relation);
+                continue;
+            }
+            if (associations)
+                foreach (var parent in output.Parents)
+                    Connect(output.Key, parent, "builds-on", "refined-by");
+            foreach (var source in output.Evidence)
+                Connect(output.Key, source.Key, output.Kind == "rule" ? "learns-from" : "groups", "refined-by");
+        }
         foreach (var link in _links)
         {
             if (targets.TryGetValue($"graph/{link.From.ToString(CultureInfo.InvariantCulture)}", out var from) &&
@@ -171,8 +236,11 @@ public sealed class DreamSnapshot
                 });
         }
         await store.ImportLinksAsync(graph.Name, links, ct);
-        return graph;
+        return new(graph, pages, additions.ToLookup(edge => edge.From));
     }
 }
 
-internal sealed record DreamState(Guid Journal, DreamScope Selection, long Revision, ImmutableArray<DreamGeneration> History);
+internal sealed record DreamState(Guid Journal, DreamScope Selection, long Revision, ImmutableArray<DreamGeneration> History)
+{
+    public ImmutableDictionary<string, string>? Pending { get; init; }
+}

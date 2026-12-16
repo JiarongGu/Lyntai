@@ -9,5 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Lyntai.Core\Lyntai.Core.csproj" />
     <ProjectReference Include="..\..\src\Lyntai.Storage.Basic\Lyntai.Storage.Basic.csproj" />
+    <!-- A fold must remove the exact collection the owner indexed, including after an address change. -->
+    <Compile Include="..\..\src\Lyntai.Core\Memory\MemoryVectorCollection.cs" Link="MemoryVectorCollection.cs" />
   </ItemGroup>
 </Project>

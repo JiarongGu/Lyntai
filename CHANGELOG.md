@@ -378,9 +378,13 @@ every addition.
 
 ### Added
 
-- **Dreaming is available as a host recipe** in `samples/Lyntai.Dreaming` (**D398**). Review evidence-linked rules,
-  duplicate merges and topic pages, keep the generation in your curated store and undo it by revision.
-  See `docs/memory.md` for the calls and the host's withdrawal responsibilities.
+- **Dreaming is available as a host recipe** in `samples/Lyntai.Dreaming` (**D398**). Approve individual
+  refinements and two-way associations, revise earlier summaries and select short rules for context.
+  Call `DreamAsync` to group without embeddings and check claims and fold reasons before review.
+  Both lenses substitute matching refinements for the ordinary hits they cite. Open a refinement
+  to read its originals. Direct links keep their separate allowance on `wander`.
+  Originals remain searchable by default. An explicit destructive fold removes supporting records and
+  gives up undo. See `docs/memory.md` for the calls and the host's withdrawal responsibilities.
 
 - **A graph engine reads through a lens chosen per call; `lookup` and `wander` are built in** (**D391**). `MemoryLens` names the
   channels, ranking, traversal, hops and learning of one reading, registered with `UseGraph(lenses:)` and chosen by

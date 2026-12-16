@@ -7349,3 +7349,27 @@ reply-order links and repetitive topics (`docs/FIXES.md`). The fresh run after b
 short of D398. See `docs/memory-measurements.md` §5, `dream-astra-episodes-fixes-n48`.
 
 - Compare a strong model with the 7B run on the same incidents and budgets. Fix demonstrated defects and repeat.
+
+## Part 545 — Dreaming with refinements and associations (2026-12-17)
+
+✅ done 2026-12-17 — **Outcome:** The recipe keeps searchable originals, supports evidence-backed revisions
+and offers a resumable destructive fold. See D398, `docs/memory.md` and the four-arm agent comparison
+in `docs/memory-measurements.md` §5.
+
+- Refine experience, connect related entries, and measure what an agent can answer for its reading budget.
+
+## Part 546 — Dreaming with separate retrieval budgets (2026-12-17)
+
+✅ done 2026-12-17 — **Outcome:** `DreamAsync` groups without embeddings, checks claims and checks each
+folded source's rationale. The new reading preserved original pages but missed the answer density target.
+See D398 and `docs/memory-measurements.md` §5, `dream-separate-agent-locomo-n300`.
+
+- Preserve original lookup and walk slots, label additions separately and repeat the answering-agent and incident comparisons.
+
+## Part 547 — Dreaming with substitution (2026-12-17)
+
+✅ done 2026-12-17 — **Outcome:** Both lenses substitute checked refinements and open their citations.
+Answer reach improved, but the reader missed D398's density threshold. See `docs/memory-measurements.md`
+§5, `dream-substitution-agent-locomo-n300` and `dream-substitution-reach-locomo-n300`.
+
+- Substitute refinements for the originals they cover and measure answer reachability within the reader's budget.

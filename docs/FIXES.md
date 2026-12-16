@@ -7,6 +7,22 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-17 — Dream summaries displaced original evidence and could omit a decision's reason
+
+**Symptom.** Refinements filled original search slots and a merged decision lost its rationale.
+
+**Root cause.** Refinements entered the same candidate pool and ranked ahead of matching sources.
+New edges shared the walk's slots. Checking a citation's existence left the claim and omissions unchecked.
+
+**Fix.** Isolate the original graph, bound additions separately and require an independent check of
+each proposed entry. For every fold, check the text against each original in both directions (D398).
+
+**Verify.** The crowded index, lost reason and unsupported claim cases in `DreamingLevelsTests`
+failed first and passed after the fix. See `docs/memory-measurements.md` §5 for the paired runs.
+
+**Introduced by.** `1b14aed7` (2026-12-17) preferred refinements. The citation check already covered
+only references and quoted text.
+
 ## 2026-12-17 — Dreaming linked proposals in reply order and repeated single incidents as topics
 
 **Symptom.** A walk from a rule reached the next proposal and the last source ahead of both citations.

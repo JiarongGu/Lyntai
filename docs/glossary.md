@@ -54,6 +54,7 @@ renaming anything: a rename sweep breaks these without failing anything. The sha
 - A LINKING POLICY is named for the aspect of a write it reads (`SimilarityLinkingPolicy`, `SubjectLinkingPolicy`), is
   configured by `AddMemory<Aspect>Linking(options)`, and owns the edge kinds it writes (`IMemoryLinkingPolicy.EdgeKinds`).
   A LENS (`MemoryLens`) is one reading of the shared store, named for what a reader does: `lookup`, `wander`.
+  The third verb, `dream`, prepares a plan for host review (`DreamJournal.DreamAsync` in the sample).
 - A VIEW (`IMemoryView`, from `IViewableMemory.ViewOf`) is a read-only reading of one task another host owns: it recalls and expands
   with nothing written back, and its results are references into the owner's engine. It is not a member of a blend (it has no
   `Supported` and no write); a blend holds it in `Views`. STANDING (`MemoryStanding`) is whether an entry holds at the read.

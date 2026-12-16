@@ -9313,3 +9313,25 @@ The price is rebuilding an index and retaining a journal the host must protect l
 reached within three steps, paired exact McNemar p below 0.05, with no increase in first-page pollution or context size
 and no lost authoritative or historical evidence. Otherwise keep it opt-in for hosts to evaluate. Loose associations
 on `wander` are outside the precision measure.
+
+**Amended 2026-12-17 — judge what the reader learns.** A correct synthesis can spare a trip to the original.
+Keep evidence reach as a diagnostic. Recommend a reading only for at least 15% more supported claims per
+memory token on a fresh agent walk, a paired 95% interval excluding zero, no material answer regression
+and no invariant violations. Otherwise the recipe stays experimental. Prefer links alone if they win.
+
+Keep originals searchable and connect refinements both ways. A later summary
+cites the originals directly. Only a journal output can be revised. The host selects any promotion separately.
+An explicit destructive fold trades re-reading and undo for space. Keep the identifiers and dates and use
+the surviving summary as the next source. The host owns synchronization and removal in each source store.
+
+**Amended 2026-12-17 — check the reading.** The host calls `dream` alongside `lookup` and `wander`.
+Use words, stored links and threads for grouping.
+Vector probes added cost without helping in the host trial. Check claims independently against their citations.
+A fold must retain each source's fact and any reason it gave, even when deletion is requested.
+
+**Amended 2026-12-17 — substitute within the page.** Preserving every original slot and adding summaries
+cost more tokens and correct answers. A matching refinement takes the first place of the ordinary hits
+it cites. Keep unrelated hits in order and exact facts intact. Opening the refinement spends ordinary
+slots on its sources. Direct links keep their separate allowance. Measure whether the complete answer
+is reachable within budget, including through citations. A first-page source count alone misses both a
+useful synthesis and a citation too expensive to open.

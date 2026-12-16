@@ -11,7 +11,7 @@ namespace Lyntai.Dreaming;
 /// proposals across all host instances before completing removal.</summary>
 public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFactory clients,
     IConversationStore? conversations = null, IMemoryStore? log = null, IMemoryGraphStore? graph = null,
-    IMemoryEngineFactory? engines = null, DreamSourcePolicy? policy = null)
+    IMemoryEngineFactory? engines = null, DreamSourcePolicy? policy = null, IVectorStore? vectors = null)
 {
     private const string Kind = "dream.journal";
     private readonly DreamSourcePolicy _policy = policy ?? new();
@@ -47,12 +47,15 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
     public async Task<DreamSnapshot> ReadAsync(long book, CancellationToken ct = default)
     {
         var state = await LoadAsync(book, ct);
+        if (state.Pending != null)
+            throw new InvalidOperationException($"Resume deletion of generation {state.History[^1].Id} first.");
         var (sources, links) = await SourcesAsync(state.Selection, ct);
         return new(book, state, sources, links);
     }
 
-    /// <summary>Read without learning. With no named client, propose exact merges only.</summary>
-    public async Task<DreamPlan> ProposeAsync(long book, DreamOptions? options = null, CancellationToken ct = default)
+    /// <summary>Prepare a dream for review. A named client proposes entries and checks their support.
+    /// Without one, only identical text can merge. Publication is separate.</summary>
+    public async Task<DreamPlan> DreamAsync(long book, DreamOptions? options = null, CancellationToken ct = default)
     {
         Proposals group;
         lock (_proposals)
@@ -66,7 +69,7 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, group.Stop.Token);
             var before = await ReadAsync(book, linked.Token);
             if (before.Stale) throw new InvalidOperationException("Undo or clear the stale generation before dreaming again.");
-            return new(before, await DreamPlanner.PlanAsync(before, clients, options, linked.Token));
+            return new(before, await DreamPlanner.PlanAsync(before, clients, options, graph, linked.Token));
         }
         finally
         {
@@ -93,7 +96,102 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
         if (now.State.Journal != plan.Before.State.Journal || now.Revision != plan.Before.Revision ||
             now.Stale || now.Fingerprints.Count != plan.After.Inputs.Count ||
             plan.After.Inputs.Any(p => !now.Fingerprints.Contains(p))) return false;
-        return await SelectAsync(now.Book, now.State, now.State.History.Add(plan.After), ct);
+        var generation = CarryForward(now, plan.After);
+        if (generation.Outputs.Count(c => c.Accepted) > 3)
+            throw new ArgumentException("Accept at most three short rules.", nameof(plan));
+        if (!generation.DeleteOriginals)
+            return await SelectAsync(now.Book, now.State, now.State.History.Add(generation), ct);
+
+        var keys = generation.Changes.SelectMany(c => c.Evidence).Select(e => e.Key).ToHashSet();
+        var pending = now.Fingerprints.Where(p => keys.Contains(p.Key)).ToImmutableDictionary();
+        if (now.Sources.Any(s => pending.ContainsKey(s.Key) && s.Grade == MemoryGrade.Authoritative))
+            throw new InvalidOperationException("A fold cannot remove an authoritative source.");
+        if (_policy.RemoveOriginal == null && pending.Keys.Any(k =>
+            !k.StartsWith("note/", StringComparison.Ordinal) && !k.StartsWith("graph/", StringComparison.Ordinal)))
+            throw new NotSupportedException("Supply a host removal operation for events and log entries.");
+        var compacted = generation with
+        {
+            Inputs = generation.Inputs.RemoveRange(keys),
+            Changes = [.. generation.Changes.Select(c => c with
+            {
+                Evidence = [.. c.Evidence.Select(e => e with { Quote = "" })],
+            })],
+        };
+        // Persist the replacement and the exact removal set before the first irreversible operation.
+        if (!await SelectAsync(now.Book, now.State with { Pending = pending }, [compacted], ct)) return false;
+        return await ResumeDeletionAsync(now.Book, generation.Id, ct);
+    }
+
+    private static DreamGeneration CarryForward(DreamSnapshot now, DreamGeneration next)
+    {
+        if (now.Active is not { } previous) return next;
+        var replaced = next.Changes.Select(c => c.Revises).OfType<string>().ToHashSet();
+        var folded = next.DeleteOriginals
+            ? next.Changes.SelectMany(c => c.Evidence).Select(e => e.Key).ToHashSet() : [];
+        var retained = ImmutableArray.CreateBuilder<DreamChange>();
+        foreach (var change in previous.Outputs)
+        {
+            if (replaced.Contains(change.Key) || change.Parents.Any(replaced.Contains) ||
+                change.Evidence.Any(e => folded.Contains(e.Key)) || next.Changes.Any(c => c.Key == change.Key))
+            {
+                replaced.Add(change.Key);
+                continue;
+            }
+            retained.Add(change with
+            {
+                Origin = change.Origin ?? previous.Id,
+                OriginDate = change.OriginDate ?? previous.ProposedAt,
+            });
+        }
+        return next with { Retained = retained.ToImmutable() };
+    }
+
+    /// <summary>Replace the host's context selection by approved rule key. An empty selection clears context.</summary>
+    public async Task<bool> SetContextAsync(long book, long revision, IEnumerable<string> keys, CancellationToken ct = default)
+    {
+        var now = await ReadAsync(book, ct);
+        if (now.Revision != revision || now.Active is not { } head) return false;
+        var keep = keys.ToHashSet(StringComparer.Ordinal);
+        if (keep.Count > 3 || !keep.IsSubsetOf(head.Outputs.Where(c => c.Promote).Select(c => c.Key)))
+            throw new ArgumentException("Select up to three proposed rules.", nameof(keys));
+        DreamChange Select(DreamChange change) => change with { Accepted = keep.Contains(change.Key) };
+        var updated = head with
+        {
+            Changes = [.. head.Changes.Select(Select)],
+            Retained = [.. head.Retained.Select(Select)],
+        };
+        return await SelectAsync(book, now.State, now.State.History.SetItem(now.State.History.Length - 1, updated), ct);
+    }
+
+    /// <summary>Finish a journaled deletion after interruption. Serialize all source changes, including
+    /// policy changes, with this operation. A changed source refuses removal.</summary>
+    public async Task<bool> ResumeDeletionAsync(long book, Guid generation, CancellationToken ct = default)
+    {
+        var state = await LoadAsync(book, ct);
+        if (state.Pending is not { } pending || state.History.LastOrDefault()?.Id != generation) return false;
+        var (sources, _) = await SourcesAsync(state.Selection, ct);
+        var targets = sources.Where(s => pending.ContainsKey(s.Key)).ToList();
+        if (targets.Any(s => pending[s.Key] != MemoryContentKey.Of(JsonSerializer.Serialize(s)) ||
+            s.Grade == MemoryGrade.Authoritative)) throw new InvalidOperationException("A folded source changed.");
+        foreach (var source in targets)
+        {
+            if (_policy.RemoveOriginal != null) await _policy.RemoveOriginal(source, ct);
+            else if (source.Key.StartsWith("note/", StringComparison.Ordinal))
+                await _notes.RemoveAsync(long.Parse(source.Key.AsSpan(5), System.Globalization.CultureInfo.InvariantCulture), ct);
+            else if (source.Key.StartsWith("graph/", StringComparison.Ordinal) && state.Selection.GraphEngine is { } owner)
+            {
+                var id = source.Key[6..];
+                // Remove the index first. Until the node goes, a retry can still find its identity.
+                if (vectors != null)
+                    await vectors.DeleteAsync(MemoryVectorCollection.For(owner, state.Selection.TaskKey, state.Selection.Scope), id, ct);
+                await graph!.DeleteAsync(owner, [long.Parse(id, System.Globalization.CultureInfo.InvariantCulture)], ct);
+            }
+            else throw new NotSupportedException("Restore the host removal operation.");
+        }
+        var (remaining, _) = await SourcesAsync(state.Selection, ct);
+        if (remaining.Any(s => pending.ContainsKey(s.Key)))
+            throw new InvalidOperationException("A folded source remains.");
+        return await SelectAsync(book, state with { Pending = null }, state.History, ct);
     }
 
     /// <summary>Pop the reviewed head and recover the newest valid predecessor. When no generation
@@ -101,7 +199,7 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
     public async Task<bool> UndoAsync(long book, Guid id, long revision, CancellationToken ct = default)
     {
         var now = await ReadAsync(book, ct);
-        if (now.Revision != revision || now.HeadId != id || now.History.IsEmpty) return false;
+        if (now.Revision != revision || now.HeadId != id || now.History.IsEmpty || now.Active?.DeleteOriginals == true) return false;
         var remaining = now.Stale ? now.History : now.History.RemoveAt(now.History.Length - 1);
         return await SelectAsync(book, now.State, remaining, ct);
     }
@@ -111,7 +209,7 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
     public async Task<bool> ClearAsync(long book, long revision, CancellationToken ct = default)
     {
         var state = await LoadAsync(book, ct);
-        if (state.Revision != revision) return false;
+        if (state.Revision != revision || state.Pending != null) return false;
         Proposals group;
         lock (_proposals)
         {

@@ -1,0 +1,106 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Lyntai.Memory;
+
+namespace Lyntai.Dreaming;
+
+internal static class DreamWindows
+{
+    internal static async IAsyncEnumerable<(DreamSource[] Sources, string Data)> Group(DreamSnapshot snapshot,
+        Dictionary<string, DreamChange> previous, DreamOptions options, IMemoryGraphStore? index, int overhead,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var limit = options.WindowSize ?? 12;
+        var capacity = options.MaxPromptBytes - overhead - 2;
+        if (capacity <= 0 || limit < 2) yield break;
+        DreamSource Page(DreamChange c) => new(c.Key, "dream", c.Text, c.OriginDate ?? snapshot.Active!.ProposedAt,
+            null, MemoryGrade.Associative);
+        var ordered = snapshot.Sources.OrderBy(s => s.CreatedAt)
+            .Concat(previous.Values.Where(p => p.Evidence.All(e => e.Quote.Length == 0)).Select(Page)).ToList();
+        var pending = ordered.Where(s => s.Text.Length <= capacity && s.Kind.Length <= capacity &&
+            Size(Row(s, limit)) <= capacity).ToDictionary(s => s.Key);
+        var words = pending.Values.ToDictionary(s => s.Key, s => Words(s.Text));
+        var frequency = words.Values.SelectMany(w => w).CountBy(w => w).ToDictionary();
+        var edges = snapshot.Links.Where(l => l.Kind != MemoryEdgeKinds.Resembles)
+            .SelectMany(l => new[] { (l.From, l.To, l.Kind), (l.To, l.From, l.Kind) })
+            .ToLookup(l => FormattableString.Invariant($"graph/{l.Item1}"));
+        var calls = 0;
+        var deferred = snapshot.Active?.Deferred ?? [];
+        while (pending.Count > 0 && calls < options.MaxCalls)
+        {
+            ct.ThrowIfCancellationRequested();
+            var seed = pending.Values.FirstOrDefault(s => !previous.ContainsKey(s.Key) &&
+                snapshot.Active?.Inputs.ContainsKey(s.Key) == false)
+                ?? deferred.Select(k => pending.GetValueOrDefault(k)).FirstOrDefault(s => s != null)
+                ?? pending.Values.First();
+            var related = new Dictionary<string, double>();
+            void Boost(string key, double weight) => related[key] = related.GetValueOrDefault(key) + weight;
+            foreach (var (_, to, kind) in edges[seed.Key])
+                Boost(FormattableString.Invariant($"graph/{to}"), kind switch
+                {
+                    MemoryEdgeKinds.Precedes or MemoryEdgeKinds.Follows => 0.05,
+                    MemoryEdgeKinds.PrecedesInThread or MemoryEdgeKinds.FollowsInThread => 2,
+                    _ => 1,
+                });
+            if (index != null && snapshot.Selection.GraphEngine is { } engine)
+            {
+                // Probe only the lexical index. The owner's update candidates may invoke an embedder.
+                var selection = snapshot.Selection;
+                foreach (var match in await index.SeedAsync(engine, selection.TaskKey, selection.Scope, seed.Text, limit, ct))
+                    if (match.Matched == true) Boost(FormattableString.Invariant($"graph/{match.Id}"), 1);
+            }
+            double Affinity(DreamSource s) => related.GetValueOrDefault(s.Key) +
+                words[s.Key].Where(words[seed.Key].Contains).Sum(w => 1d / frequency[w]) +
+                (seed.Sequence != null && s.Sequence != null ? 0.1 / (1 + Math.Abs(seed.Sequence.Value - s.Sequence.Value)) : 0);
+
+            var window = new List<DreamSource>();
+            var remaining = capacity;
+            bool Add(DreamSource source)
+            {
+                var bytes = Size(Row(source, limit));
+                if (window.Count == limit || bytes > remaining) return false;
+                remaining -= bytes + 1;
+                window.Add(source);
+                return true;
+            }
+            var parents = new List<DreamSource>();
+            Add(seed);
+            pending.Remove(seed.Key);
+            foreach (var parent in previous.Values.Where(p => p.Evidence.Any(e => e.Quote.Length > 0))
+                .OrderByDescending(c => Words(c.Text).Count(words[seed.Key].Contains)))
+            {
+                // Reopen the complete support together. A compacted parent has no surviving originals.
+                var support = parent.Evidence.Where(e => e.Quote.Length > 0).Select(e => e.Key)
+                    .Except(window.Select(s => s.Key)).ToArray();
+                if (support.Any(k => !pending.ContainsKey(k))) continue;
+                var page = Page(parent);
+                var group = support.Select(k => pending[k]).Append(page).ToList();
+                if (window.Count + group.Count > limit || group.Sum(s => Size(Row(s, limit)) + 1) > remaining + 1) continue;
+                foreach (var item in group) Add(item);
+                foreach (var key in support) pending.Remove(key);
+                parents.Add(page);
+            }
+            foreach (var source in pending.Values.OrderByDescending(Affinity).ToArray())
+            {
+                if (window.Count == limit) break;
+                if (Add(source)) pending.Remove(source.Key);
+            }
+            if (!window.Any(s => s.Text != seed.Text)) continue;
+            var sorted = ordered.Where(window.Contains).Concat(parents).ToArray();
+            var data = "[" + string.Join(',', sorted.Select((s, i) => Row(s, i + 1))) + "]";
+            calls++;
+            yield return (sorted, data);
+        }
+    }
+
+    private static int Size(string row) => Encoding.UTF8.GetByteCount(row);
+    private static HashSet<string> Words(string text) => Regex.Matches(text, @"[\p{L}\p{N}_]+")
+        .Select(m => m.Value.ToUpperInvariant()).ToHashSet();
+    private static string Row(DreamSource s, int number) => JsonSerializer.Serialize(new
+    {
+        source = number, kind = s.Kind, createdAt = s.CreatedAt, sequence = s.Sequence, revision = s.Revision,
+        grade = s.Grade.ToString(), text = s.Text,
+    });
+}

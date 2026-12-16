@@ -748,6 +748,11 @@ export default {
    */
   retiredTerms: [
     {
+      term: '\\b(?:journal|DreamJournal)\\.ProposeAsync\\b',
+      use: '`journal.DreamAsync`',
+      why: 'D398 names the host operation dream alongside lookup and wander',
+    },
+    {
       // D151. The prose half — and deliberately the CALL FORM rather than the identifier.
       //
       // Banning `IEmbedder` outright measured at 102 hits across ten documents, 47 of them in
