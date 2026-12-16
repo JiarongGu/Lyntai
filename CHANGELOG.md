@@ -378,6 +378,10 @@ every addition.
 
 ### Added
 
+- **Dreaming is available as a host recipe** in `samples/Lyntai.Dreaming` (**D398**). Review evidence-linked rules,
+  duplicate merges and topic pages, keep the generation in your curated store and undo it by revision.
+  See `docs/memory.md` for the calls and the host's withdrawal responsibilities.
+
 - **A graph engine reads through a lens chosen per call; `lookup` and `wander` are built in** (**D391**). `MemoryLens` names the
   channels, ranking, traversal, hops and learning of one reading, registered with `UseGraph(lenses:)` and chosen by
   `MemoryQuery.Lens`, `MemoryExpansion.Lens`, `MemoryWalkOptions.Lens` or `MemoryViewQuery.Lens`. `lookup` reads the lexical and
