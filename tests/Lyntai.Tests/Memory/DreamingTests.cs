@@ -296,6 +296,46 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task A_dream_distinguishes_two_accounts_of_one_event_from_a_connection_across_events()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        await host.GetRequiredService<DreamJournal>().ProposeAsync(await Seed(host), new("reflect"));
+        var instructions = Assert.Single(_first.Calls).Messages.First(m => m.Role == "system").Content;
+        Assert.Contains("independent episodes", instructions);
+        Assert.Contains("one episode", instructions);
+        Assert.Contains("one sentence", instructions);
+    }
+
+    [Fact]
+    public async Task Proposal_order_creates_no_sequence_edges_but_sources_keep_theirs()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+        var plan = await journal.ProposeAsync(await Seed(host), new("reflect"));
+        Assert.True(await journal.ApplyAsync(plan));
+        var graph = await (await journal.ReadAsync(plan.Before.Book)).BuildAsync();
+
+        async Task<MemoryRecall> Open(string term)
+        {
+            var hit = Assert.Single((await graph.RecallAsync(new("task", "a", term) { Lens = MemoryLenses.Lookup })).Items);
+            return await graph.ExpandAsync(new MemoryExpansion(hit.Reference) { Lens = MemoryLenses.Wander, Chosen = false });
+        }
+
+        var source = await Open("runner");
+        Assert.Contains(source.Items, i => i.Headline.StartsWith("tests") && i.Reach?.Kind == MemoryEdgeKinds.Precedes);
+        var rule = await Open("resolution");
+        var topic = await Open("discovery");
+        Assert.Equal(2, rule.Items.Count(i => i.Reach?.Kind == "learns-from"));
+        Assert.Equal(2, topic.Items.Count(i => i.Reach?.Kind == "groups"));
+        Assert.DoesNotContain(rule.Items.Concat(topic.Items),
+            i => i.Reach?.Kind is MemoryEdgeKinds.Precedes or MemoryEdgeKinds.Follows);
+    }
+
+    [Fact]
     public async Task Graph_members_keep_their_loose_links_inside_the_selection()
     {
         using var db = new TempDb();

@@ -7341,3 +7341,11 @@ catalogue row (D398). The host calls are in `docs/memory.md`. Recall fell on hel
 
 - Read raw and curated records, propose cited rules, duplicate merges and topic pages, and support undo.
 - Measure original evidence reached before and after approval.
+
+## Part 544 — Dreaming on a strong model (2026-12-17)
+
+✅ done 2026-12-17 — **Outcome:** The incident bench can select a CLI provider. The Codex run exposed
+reply-order links and repetitive topics (`docs/FIXES.md`). The fresh run after both fixes still fell
+short of D398. See `docs/memory-measurements.md` §5, `dream-astra-episodes-fixes-n48`.
+
+- Compare a strong model with the 7B run on the same incidents and budgets. Fix demonstrated defects and repeat.

@@ -11,7 +11,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Lyntai.Benchmarks;
 
-/// <summary>memory-corpus --dream [--fixes path] [--model-free]. Only original passages score.
+/// <summary>memory-corpus --dream [--fixes path] [--model-free | --dream-provider llama|codex-cli|claude-cli].
+/// Set LYNTAI_LIVE_CHAT_MODEL for a CLI. Only original passages score.
 /// The symptom is a proxy query held out of both graphs and all model windows.</summary>
 internal static class MemoryDreamBench
 {
@@ -19,8 +20,15 @@ internal static class MemoryDreamBench
     private const int Page = 5;
     private sealed record Score(bool Lookup, int Other, int Returned, bool First, bool Third);
 
-    internal static async Task<int> RunAsync(string[] args, string file)
+    internal static async Task<int> RunAsync(string[] args, string file, string? provider)
     {
+        var model = !args.Contains("--model-free");
+        if (args.Contains("--dream-provider") && provider is not ("llama" or "codex-cli" or "claude-cli"))
+            throw new ArgumentException("--dream-provider needs llama, codex-cli or claude-cli.");
+        provider ??= "llama";
+        if (model && provider != "llama" && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SweepDoubles.ChatModelVariable)))
+            throw new ArgumentException($"Set {SweepDoubles.ChatModelVariable} for {provider}.");
+
         var markdown = File.ReadAllText(file);
         // This log writes bold leads as paragraphs. The shared record reader takes field bullets.
         var normalized = Regex.Replace(markdown, @"(?m)^\*\*([^*\r\n]+?)\.\*\* ", "- **$1:** ");
@@ -31,7 +39,7 @@ internal static class MemoryDreamBench
         if (questions.Count == 0) throw new InvalidDataException("No labelled symptoms.");
         var passages = new Dictionary<string, CorpusChunk>();
         using var original = new MemoryPolicySweep.SweepDb();
-        using var source = Host(original, model: false);
+        using var source = Host(original);
         var chat = source.GetRequiredService<IConversationStore>();
         var notes = source.GetRequiredService<ICuratedMemoryStore>();
         await chat.CreateThreadAsync(TaskKey);
@@ -49,11 +57,10 @@ internal static class MemoryDreamBench
 
         var book = await source.GetRequiredService<DreamJournal>().CreateAsync(new(TaskKey, Scope, ThreadId: TaskKey));
         using var copy = original.Clone();
-        var model = !args.Contains("--model-free");
-        using var target = Host(copy, model);
+        using var target = Host(copy, model ? provider : null);
         var journal = target.GetRequiredService<DreamJournal>();
         Console.WriteLine($"memory-corpus --dream: {records.Count} fixes, {passages.Count} passages, {questions.Count} held-out symptoms");
-        Console.WriteLine(model ? $"chat: {SweepDoubles.ChatModel} @ {SweepDoubles.ChatBaseUrl}" : "exact merges only");
+        Console.WriteLine(model ? $"chat: {SweepDoubles.ChatModel} @ {(provider == "llama" ? SweepDoubles.ChatBaseUrl : provider)}" : "exact merges only");
         var clock = Stopwatch.StartNew();
         var plan = await journal.ProposeAsync(book, model ? new("dream", WindowSize: 12, MaxTokens: 1536) : null);
         clock.Stop();
@@ -98,15 +105,17 @@ internal static class MemoryDreamBench
         return 0;
     }
 
-    private static ServiceProvider Host(MemoryPolicySweep.SweepDb db, bool model)
+    private static ServiceProvider Host(MemoryPolicySweep.SweepDb db, string? provider = null)
     {
         var services = new ServiceCollection();
         services.AddLyntai(b =>
         {
             b.UseSqliteStorage(db.Factory).AddDreaming(new(Grade: _ => MemoryGrade.Associative));
-            if (model)
-                b.AddLlamaProvider(baseUrl: SweepDoubles.ChatBaseUrl, model: SweepDoubles.ChatModel)
-                    .AddTextClient("dream", c => c.UseCandidates(new ProviderCandidate("llama", SweepDoubles.ChatModel)));
+            if (provider is null) return;
+            b.AddLlamaProvider(baseUrl: SweepDoubles.ChatBaseUrl, model: SweepDoubles.ChatModel)
+                .AddCodexCliProvider()
+                .AddClaudeCliProvider()
+                .AddTextClient("dream", c => c.UseCandidates(new ProviderCandidate(provider, SweepDoubles.ChatModel)));
         });
         return services.BuildServiceProvider();
     }

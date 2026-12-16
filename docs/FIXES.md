@@ -7,6 +7,27 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-17 — Dreaming linked proposals in reply order and repeated single incidents as topics
+
+**Symptom.** A walk from a rule reached the next proposal and the last source ahead of both citations.
+The live run also produced topic pages that repeated one event and its resolution.
+
+**Root cause.** The projection wrote rules and topics after the sources with ordinary sequence linking.
+The model's list order created edges between otherwise unconnected changes. The prompt asked for two
+source numbers without distinguishing a second account of one event from an independent episode.
+
+**Fix.** Keep sequence links for sources and merge representatives. Give rules and topics their evidence
+links alone. Ask for a short connection across episodes and leave the details in the cited passages.
+
+**Verify.** Both new cases failed first in `DreamingTests` and passed after the change.
+`Proposal_order_creates_no_sequence_edges_but_sources_keep_theirs` checks the projected graph.
+`A_dream_distinguishes_two_accounts_of_one_event_from_a_connection_across_events` checks the instructions.
+The paired runs and the fixed-proposal replay are in `docs/memory-measurements.md` §5.
+
+**Introduced by.** `a847d2da` (2026-12-17), the original prompt and projection.
+
+---
+
 ## 2026-12-17 — Dreaming lost valid proposals, misreported a failure and spent calls on lone records
 
 **Symptom.** A string citation lost the whole window. A fallback with no configuration took credit for
