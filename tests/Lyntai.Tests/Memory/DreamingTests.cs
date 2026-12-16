@@ -142,7 +142,7 @@ public class DreamingTests
     }
 
     [Fact]
-    public async Task Refinements_have_separate_slots_and_wander_can_start_at_either_end()
+    public async Task A_matching_rule_replaces_its_sources_and_wander_can_start_at_either_end()
     {
         using var db = new TempDb();
         using var host = Host(db, Observations);
@@ -158,13 +158,14 @@ public class DreamingTests
         var lesson = Assert.Single(near.Additions, i => i.Reach?.Kind == "refined-by" && i.Headline.Contains("resolution"));
         Assert.Equal("Inspect shared path resolution first", lesson.Headline);
         var far = await graph.ExpandAsync(new MemoryExpansion(lesson.Reference) { Lens = MemoryLenses.Wander, Chosen = false });
-        Assert.Contains(far.Additions, i => i.Headline.StartsWith("tests") && i.Reach?.Kind == "learns-from");
+        Assert.Contains(far.Items, i => i.Headline.StartsWith("tests") && i.Reach?.Kind == "learns-from");
         Assert.All(snapshot.Sources, s => Assert.Contains(snapshot.Entries, e => e.Text == s.Text && e.Change is null));
         foreach (var lens in new[] { MemoryLenses.Lookup, MemoryLenses.Wander })
         {
             var page = await graph.RecallAsync(new("task", "a", "path", Limit: 12) { Lens = lens });
-            Assert.Contains(page.Items, i => i.Reference == original.Reference);
-            Assert.Contains(page.Additions, i => i.Reference == lesson.Reference);
+            Assert.DoesNotContain(page.Items, i => i.Reference == original.Reference);
+            Assert.Contains(page.Items, i => i.Reference == lesson.Reference);
+            Assert.Empty(page.Additions);
         }
     }
 
@@ -404,12 +405,12 @@ public class DreamingTests
         var graph = await saved.BuildAsync();
         var recall = await graph.RecallAsync(new("task", "a", "discovery", Detail: MemoryDetail.Full)
             { Lens = MemoryLenses.Lookup });
-        var page = Assert.Single(recall.Additions);
+        var page = Assert.Single(recall.Items);
         Assert.Equal("topic", page.Metadata!["dream.kind"]);
         Assert.Equal(id.ToString(), page.Metadata["dream.id"]);
         var expanded = await graph.ExpandAsync(new(page.Reference) { TaskKey = "task", Lens = MemoryLenses.Wander });
-        Assert.Contains(expanded.Additions, i => i.Headline.Contains("probe") && i.Reach?.Kind == "groups");
-        Assert.Contains(expanded.Additions, i => i.Headline.Contains("runner"));
+        Assert.Contains(expanded.Items, i => i.Headline.Contains("probe") && i.Reach?.Kind == "groups");
+        Assert.Contains(expanded.Items, i => i.Headline.Contains("runner"));
         Assert.Empty((await graph.ExpandAsync(new(page.Reference) { TaskKey = "other", Lens = MemoryLenses.Wander })).Additions);
         Assert.True(await journal.UndoAsync(book, id, saved.Revision));
         Assert.False(await journal.UndoAsync(book, id, saved.Revision));

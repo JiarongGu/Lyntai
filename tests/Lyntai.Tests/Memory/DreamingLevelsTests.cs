@@ -95,7 +95,7 @@ public sealed class DreamingLevelsTests : IDisposable
         Assert.Empty(snapshot.Sources);
         var graph = await snapshot.BuildAsync();
         var result = await graph.RecallAsync(new("t", "s", "Blue", Detail: MemoryDetail.Full) { Lens = MemoryLenses.Lookup });
-        var text = Assert.Single(result.Additions).Content;
+        var text = Assert.Single(result.Items).Content;
         Assert.Contains("Blue chose A due to timeouts", text);
         Assert.Contains("Red chose A due to lost writes", text);
     }
@@ -178,6 +178,29 @@ public sealed class DreamingLevelsTests : IDisposable
         Assert.Equal(relation, edge.Relation);
         Assert.True(edge.AssertedByThis);
         Assert.Equal(2, (await Notes.ListAsync(enabledOnly: true)).Count);
+    }
+
+    [Fact]
+    public async Task Direct_relations_are_visible_when_the_endpoints_arrive_on_different_steps()
+    {
+        var book = await Book();
+        await Add("Unrelated task");
+        await Add("Revised schedule");
+        var plan = await Ask(book, """
+            {"kind":"link","text":"Correction","reason":"update","evidence":[{"source":4},{"source":1}]}
+            """);
+        Assert.True(await Journal.ApplyAsync(plan.WithRelation(0, MemoryRelation.Amends)));
+        var graph = await (await Journal.ReadAsync(book)).BuildAsync(DreamReading.Links);
+        var walk = await graph.WalkAsync(new("t", "s", "Blue"),
+            new() { Lens = MemoryLenses.Wander, MaxItems = 4 }).ToListAsync();
+        Assert.Single(walk[0].Items);
+        Assert.Contains(walk[1].Additions, i => i.Reach?.Kind == "reminds-of");
+        Assert.Empty(walk[^1].Additions);
+        Assert.Equal(4, walk[^1].Items.Count);
+        var blue = Assert.Single(walk[^1].Items, i => i.Headline.StartsWith("Blue"));
+        var revision = Assert.Single(walk[^1].Items, i => i.Headline.StartsWith("Revised"));
+        Assert.False(Assert.Single(blue.Relations ?? []).AssertedByThis);
+        Assert.True(Assert.Single(revision.Relations ?? []).AssertedByThis);
     }
 
     [Fact]
@@ -302,36 +325,103 @@ public sealed class DreamingLevelsTests : IDisposable
     }
 
     [Fact]
-    public async Task Every_original_slot_and_walk_step_survives_a_crowded_index()
+    public async Task An_unrelated_top_summary_cannot_hide_the_one_covering_the_only_slot()
     {
         var book = await Book();
-        await Add("Monitoring retries");
-        await Add("Idle workers");
-        await Add("Another queue A");
-        var baseline = await (await Journal.ReadAsync(book)).BuildAsync();
-        var many = Enumerable.Range(0, 16).Select(i => Lesson.Replace("Jobs use", $"Queue {i} jobs use"));
-        Assert.True(await Journal.ApplyAsync(await Ask(book, string.Join(",", many) + """
-            ,{"kind":"link","text":"Worker","reason":"job","evidence":[{"source":5},{"source":1}]}
+        await Add("Slow transfers");
+        await Add("Fast transfers");
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson + """
+            ,{"kind":"topic","text":"Fast transfers bypass the queue","reason":"speed","evidence":[{"source":3},{"source":4}]}
             """)));
         var graph = await (await Journal.ReadAsync(book)).BuildAsync();
-        var query = new MemoryQuery("t", "s", "queue", 2, 55, Detail: MemoryDetail.Full);
+        var query = new MemoryQuery("t", "s", "queue", 1) { Lens = MemoryLenses.Lookup };
+        var page = await graph.RecallAsync(query);
+        Assert.Contains("job", Assert.Single(page.Original.Items).Headline);
+        Assert.Equal("Jobs use queue A", Assert.Single(page.Items).Headline);
+    }
+
+    [Fact]
+    public async Task One_matching_refinement_replaces_its_hits_once_and_leaves_other_hits_in_order()
+    {
+        var book = await Book();
+        await Add("Monitor queue B");
+        await Add("Idle queue C");
+        await Add("Another queue A");
+        var many = Enumerable.Range(0, 16).Select(i => Lesson.Replace("Jobs use", $"Queue {i} jobs use"));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, string.Join(",", many))));
+        var graph = await (await Journal.ReadAsync(book)).BuildAsync();
+        var query = new MemoryQuery("t", "s", "queue", 5, 100, Detail: MemoryDetail.Full);
         foreach (var lens in new[] { MemoryLenses.Lookup, MemoryLenses.Wander })
         {
-            var expected = await baseline.RecallAsync(query with { Lens = lens });
+            var expected = await graph.Originals.RecallAsync(query with { Lens = lens });
             var actual = await graph.RecallAsync(query with { Lens = lens });
-            Assert.Equal(2, expected.Items.Count);
-            Assert.Equal(expected.Items.Select(i => i.Content), actual.Items.Select(i => i.Content));
-            Assert.Equal(2, actual.Additions.Count);
-            Assert.All(actual.Additions, item => Assert.Equal("rule", item.Metadata!["dream.kind"]));
+            Assert.Equal(5, expected.Items.Count);
+            Assert.Empty(actual.Additions);
+            var summary = Assert.Single(actual.Items, i => i.Metadata!.ContainsKey("dream.kind"));
+            Assert.Equal(expected.Items.Select(i => i.Headline.Contains("job") ? summary.Reference : i.Reference).Distinct(),
+                actual.Items.Select(i => i.Reference));
+            Assert.True(actual.Items.Sum(i => i.Content!.Length) <= query.CharBudget);
         }
-        var options = new MemoryWalkOptions { Lens = MemoryLenses.Wander, MaxItems = 4, SeedsPerStep = 1 };
-        var steps = await baseline.WalkAsync(query, options).ToListAsync();
-        var walked = await graph.WalkAsync(query, options).ToListAsync();
-        Assert.True(steps.Count > 1);
-        Assert.Contains(walked, s => s.Additions.Any(i => i.Reach?.Kind == "reminds-of"));
-        Assert.All(walked, s => Assert.InRange(s.Additions.Count, 0, 4));
-        for (var i = 0; i < steps.Count; i++)
-            Assert.Equal(steps[i].Items.Select(x => x.Content), walked[i].Items.Select(x => x.Content));
+    }
+
+    [Theory]
+    [InlineData(MemoryLenses.Lookup)]
+    [InlineData(MemoryLenses.Wander)]
+    public async Task Opening_a_refinement_reaches_every_source_even_without_associations(string lens)
+    {
+        var book = await Book();
+        await Add("Third job uses queue A");
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson.Replace("{\"source\":2}", "{\"source\":2},{\"source\":3}"))));
+        var graph = await (await Journal.ReadAsync(book)).BuildAsync(DreamReading.Refinements);
+        var page = await graph.RecallAsync(new("t", "s", "queue", Limit: 1) { Lens = lens });
+        var hit = Assert.Single(page.Items);
+        Assert.Equal("Jobs use queue A", hit.Headline);
+        var request = new MemoryExpansion(hit.Reference) { Lens = lens, TaskKey = "t", Detail = MemoryDetail.Full };
+        var opened = await graph.ExpandAsync(request);
+        Assert.Equal(4, opened.Items.Count);
+        Assert.Equal(hit.Reference, opened.Items[0].Reference);
+        Assert.All(opened.Items.Skip(1), i =>
+        {
+            Assert.Equal("learns-from", i.Reach!.Kind);
+            Assert.Equal(hit.Reference, i.Reach.From);
+            Assert.Equal(graph.Originals.Name, i.Reference.Engine);
+            Assert.NotNull(i.Content);
+        });
+        Assert.Empty(opened.Additions);
+        Assert.Empty((await graph.ExpandAsync(request with { TaskKey = "other" })).Items);
+        Assert.Single((await graph.ExpandAsync(request with { Hops = 0 })).Items);
+        Assert.Single((await graph.ExpandAsync(request with { CharBudget = 1 })).Items);
+    }
+
+    [Fact]
+    public async Task The_walk_selects_the_visible_refinement_and_charges_its_citations_to_MaxItems()
+    {
+        var book = await Book();
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson)));
+        var graph = await (await Journal.ReadAsync(book)).BuildAsync();
+        var query = new MemoryQuery("t", "s", "queue", Detail: MemoryDetail.Full);
+        var options = new MemoryWalkOptions { Lens = MemoryLenses.Wander, MaxItems = 2,
+            SeedSelector = step => step.NewItems.Where(i => i.Headline == "Jobs use queue A") };
+        var steps = await graph.WalkAsync(query, options).ToListAsync();
+        Assert.Equal("Jobs use queue A", Assert.Single(steps[0].Items).Headline);
+        Assert.Equal(2, steps.Count);
+        Assert.Equal("learns-from", Assert.Single(steps[1].Original.NewItems).Reach?.Kind);
+        Assert.Equal(2, steps[1].Items.Count);
+        Assert.Empty(steps[1].Additions);
+    }
+
+    [Fact]
+    public async Task A_long_refinement_cannot_evict_an_uncovered_hit_under_the_character_limit()
+    {
+        var book = await Book();
+        await Add("Idle queue");
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson.Replace("Jobs use", new string('x', 60)))));
+        var graph = await (await Journal.ReadAsync(book)).BuildAsync();
+        var query = new MemoryQuery("t", "s", "queue", 3, 55, Detail: MemoryDetail.Full) { Lens = MemoryLenses.Lookup };
+        var page = await graph.RecallAsync(query);
+        Assert.Equal(3, page.Items.Count);
+        Assert.Empty(page.Additions);
+        Assert.Equal((await graph.Originals.RecallAsync(query)).Items.Select(i => i.Reference), page.Items.Select(i => i.Reference));
     }
 
     [Fact]
@@ -350,7 +440,7 @@ public sealed class DreamingLevelsTests : IDisposable
             var seed = Assert.Single((await graph.RecallAsync(new("t", "s", "Blue") { Lens = MemoryLenses.Lookup })).Items);
             var near = await graph.ExpandAsync(new MemoryExpansion(seed.Reference) { Lens = MemoryLenses.Wander, Chosen = false });
             var all = await graph.RecallAsync(new("t", "s", "queue") { Lens = MemoryLenses.Lookup });
-            Assert.Equal(reading is DreamReading.Refinements or DreamReading.Both, all.Additions.Any(i => i.Headline == "Jobs use queue A"));
+            Assert.Equal(reading is DreamReading.Refinements or DreamReading.Both, all.Items.Any(i => i.Headline == "Jobs use queue A"));
             Assert.Equal(reading is DreamReading.Links or DreamReading.Both, near.Additions.Any(i => i.Reach?.Kind == "reminds-of"));
             Assert.Equal(reading == DreamReading.Both, near.Additions.Any(i => i.Reach?.Kind == "refined-by"));
         }
@@ -449,7 +539,7 @@ public sealed class DreamingLevelsTests : IDisposable
         var saved = await Journal.ReadAsync(book);
         Assert.Equal(5, saved.Entries.Length);
         var graph = await saved.BuildAsync();
-        var seed = (await graph.RecallAsync(new("t", "s", "retries") { Lens = MemoryLenses.Lookup })).Additions.First();
+        var seed = (await graph.RecallAsync(new("t", "s", "retries") { Lens = MemoryLenses.Lookup })).Items.First();
         Assert.Equal("Job retries", seed.Headline);
         var near = await graph.ExpandAsync(new MemoryExpansion(seed.Reference) { Lens = MemoryLenses.Wander });
         Assert.Contains(near.Additions, i => i.Headline == "Jobs use queue A" && i.Reach?.Kind == "builds-on");

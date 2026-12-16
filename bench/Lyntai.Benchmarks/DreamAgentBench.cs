@@ -109,7 +109,7 @@ internal static partial class DreamAgentBench
                 var snapshot = await host.GetRequiredService<DreamJournal>().ReadAsync(book.Id);
                 if (snapshot.Active == null || !snapshot.Sources.Select(s => s.Text).SequenceEqual(turns.Select(TurnText)))
                     throw new InvalidDataException("Changed or incomplete source book.");
-                var prefix = $"{root}-walk-{id}-{repeat}";
+                var prefix = $"{root}-substitution-{id}-{repeat}";
                 if (File.Exists(prefix + ".json"))
                 {
                     if (args.Contains("--resume")) continue;
@@ -138,10 +138,9 @@ internal static partial class DreamAgentBench
                         var arm = (DreamReading)((i + n + repeat) % 4);
                         row[arm] = await AnswerAsync(reader, http, graphs[arm], q, repeat, gold, ct);
                     }
-                    var original = row[DreamReading.Originals];
-                    if (row.Values.Any(t => !t.LookupHits.SequenceEqual(original.LookupHits) ||
-                        !t.OriginalHits.SequenceEqual(original.OriginalHits)))
-                        throw new InvalidDataException("An original page moved.");
+                    foreach (var (a, b) in new[] { (DreamReading.Originals, DreamReading.Links), (DreamReading.Refinements, DreamReading.Both) })
+                        if (!row[a].LookupHits.SequenceEqual(row[b].LookupHits) || !row[a].Hits.SequenceEqual(row[b].Hits))
+                            throw new InvalidDataException("Associations changed a starting page.");
                     if (Interlocked.Increment(ref done) % 25 == 0) Console.WriteLine($"{id}/{repeat}: {done} paired questions");
                 });
                 await File.WriteAllTextAsync(prefix + ".json", JsonSerializer.Serialize(rows));
@@ -159,46 +158,24 @@ internal static partial class DreamAgentBench
         var page = await graph.RecallAsync(query with { Lens = MemoryLenses.Wander }, ct);
         if (page.Original.Ran == MemorySources.None || lookup.Original.Ran == MemorySources.None)
             throw new InvalidDataException("No recall.");
-        var seen = page.Items.ToList();
-        var extras = new HashSet<MemoryRef>();
-        void Append(IEnumerable<MemoryItem> incoming, bool extra)
+        var counts = new Dictionary<string, int>();
+        async Task<int> Count(string memory)
         {
-            foreach (var item in incoming)
-            {
-                if (!extra && extras.Remove(item.Reference)) seen.RemoveAll(s => s.Reference == item.Reference);
-                if (seen.Any(s => s.Reference == item.Reference)) continue;
-                if (extra ? extras.Count >= 4 : seen.Count - extras.Count >= 10) break;
-                if (extra) extras.Add(item.Reference);
-                seen.Add(item);
-            }
-        }
-        Append(page.Additions, true);
-        var start = seen.ToArray();
-        var opened = new HashSet<MemoryRef>();
-        int spent = 0, calls = 0;
-        var answer = "unknown";
-        while (true)
-        {
-            string Label(MemoryItem item) => !extras.Contains(item.Reference) ? "" :
-                item.Metadata?.ContainsKey("dream.kind") == true ? "(refinement) " : "(linked original) ";
-            var memory = string.Join('\n', seen.Select((s, i) => $"[{i + 1}] {Label(s)}{s.Content}"));
+            if (counts.TryGetValue(memory, out var cached)) return cached;
             using var count = await http.PostAsJsonAsync($"{SweepDoubles.ChatBaseUrl}/tokenize",
                 new { content = memory, add_special = false }, ct);
             count.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await count.Content.ReadAsStringAsync(ct));
-            var tokens = json.RootElement.GetProperty("tokens").GetArrayLength();
-            if (tokens + spent > 1200)
-            {
-                var trim = seen.FindLastIndex(i => extras.Contains(i.Reference));
-                if (trim < 0) trim = seen.Count - 1;
-                extras.Remove(seen[trim].Reference);
-                seen.RemoveAt(trim);
-                continue;
-            }
-            if (tokens == 0) throw new InvalidDataException("No memory delivered.");
-            spent += tokens;
-            calls++;
-            var expand = calls < 3 && spent + tokens + 20 <= 1200 && seen.Count - extras.Count < 10;
+            return counts[memory] = json.RootElement.GetProperty("tokens").GetArrayLength();
+        }
+        var context = new DreamContext(page.Items);
+        var seen = context.Seen;
+        var opened = new HashSet<MemoryRef>();
+        var answer = "unknown";
+        while (true)
+        {
+            var memory = await context.DeliverAsync(Count);
+            var expand = context.CanOpen;
             var openedLines = opened.Select(r => seen.FindIndex(s => s.Reference == r) + 1).Where(n => n > 0);
             var action = expand
                 ? $"Choose an action. To search further reply OPEN followed by one promising line number (e.g. OPEN 2). " +
@@ -218,19 +195,24 @@ internal static partial class DreamAgentBench
             if (!opened.Add(seed)) break;
             var near = await graph.ExpandAsync(new MemoryExpansion(seed)
                 { Lens = MemoryLenses.Wander, Detail = MemoryDetail.Full, Chosen = false, Hops = 1 }, ct);
-            Append(near.Items, extras.Contains(seed));
-            Append(near.Additions, true);
+            context.Append(near.Items, context.Extras.Contains(seed));
+            context.Append(near.Additions, true);
         }
+        clock.Stop();
+        Task<string[][]> Readings(DreamPage start, string lens) =>
+            new DreamContext(start.Items).ReadingsAsync(Count, async item =>
+                (await graph.ExpandAsync(new(item.Reference) { Lens = lens, Detail = MemoryDetail.Full, Chosen = false }, ct)).Items);
         bool Hit(MemoryItem item) => gold.Contains(item.Content!);
-        return new(question.Id, repeat, answer, spent, calls, clock.Elapsed.TotalMilliseconds, lookup.Items.Any(Hit),
+        return new(question.Id, repeat, answer, context.Spent, context.Calls, clock.Elapsed.TotalMilliseconds, lookup.Items.Any(Hit),
             [.. seen.Where(i => i.Reach != null).Select(i => i.Reach!.Kind)], page.Items.Any(Hit))
         {
             Reached = [.. seen.Where(i => i.Reach != null).Select(i =>
                 $"{i.Reach!.Origin.Id}/{i.Reach.Steps}/{i.Reach.From.Id}/{i.Reach.Kind}/{i.Reference.Id}")],
-            Hits = [.. start.Select(i => MemoryContentKey.Of(i.Content!))],
-            OriginalHits = [.. page.Items.Select(i => MemoryContentKey.Of(i.Content!))],
+            Hits = [.. page.Items.Select(i => MemoryContentKey.Of(i.Content!))],
             LookupHits = [.. lookup.Items.Select(i => MemoryContentKey.Of(i.Content!))],
-            Extras = extras.Count,
+            Extras = context.Extras.Count,
+            LookupReadings = await Readings(lookup, MemoryLenses.Lookup),
+            WanderReadings = await Readings(page, MemoryLenses.Wander),
         };
     }
 }

@@ -381,7 +381,8 @@ every addition.
 - **Dreaming is available as a host recipe** in `samples/Lyntai.Dreaming` (**D398**). Approve individual
   refinements and two-way associations, revise earlier summaries and select short rules for context.
   Call `DreamAsync` to group without embeddings and check claims and fold reasons before review.
-  Both lenses return refinements and new paths separately from the original evidence budget.
+  Both lenses substitute matching refinements for the ordinary hits they cite. Open a refinement
+  to read its originals. Direct links keep their separate allowance on `wander`.
   Originals remain searchable by default. An explicit destructive fold removes supporting records and
   gives up undo. See `docs/memory.md` for the calls and the host's withdrawal responsibilities.
 

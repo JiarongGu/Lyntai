@@ -9324,8 +9324,14 @@ cites the originals directly. Only a journal output can be revised. The host sel
 An explicit destructive fold trades re-reading and undo for space. Keep the identifiers and dates and use
 the surviving summary as the next source. The host owns synchronization and removal in each source store.
 
-**Amended 2026-12-17 — preserve the original reading.** The host calls `dream` alongside `lookup` and `wander`.
-Reserve the entire original search and walk for evidence. Give summaries and new paths a small separate
-allowance because ranking them together displaced evidence. Use words, stored links and threads for grouping.
+**Amended 2026-12-17 — check the reading.** The host calls `dream` alongside `lookup` and `wander`.
+Use words, stored links and threads for grouping.
 Vector probes added cost without helping in the host trial. Check claims independently against their citations.
 A fold must retain each source's fact and any reason it gave, even when deletion is requested.
+
+**Amended 2026-12-17 — substitute within the page.** Preserving every original slot and adding summaries
+cost more tokens and correct answers. A matching refinement takes the first place of the ordinary hits
+it cites. Keep unrelated hits in order and exact facts intact. Opening the refinement spends ordinary
+slots on its sources. Direct links keep their separate allowance. Measure whether the complete answer
+is reachable within budget, including through citations. A first-page source count alone misses both a
+useful synthesis and a citation too expensive to open.

@@ -170,7 +170,7 @@ public sealed class DreamSnapshot
             seams: new() { Linking = [new SourceSequence()] });
         // SQLite shares term statistics across partitions. A second engine name alone cannot isolate rank.
         var pages = new GraphMemoryEngine($"{graph.Name}-pages", new InMemoryMemoryGraphStore(),
-            seams: new() { Linking = [new SourceSequence()] });
+            options: new GraphMemoryOptions { CandidateMultiplier = 1 }, seams: new() { Linking = [new SourceSequence()] });
         var refinements = reading is DreamReading.Both or DreamReading.Refinements;
         var associations = reading is DreamReading.Both or DreamReading.Links;
         var targets = new Dictionary<string, MemoryRef>();
@@ -206,19 +206,22 @@ public sealed class DreamSnapshot
         var additions = new List<DreamEdge>();
         void Connect(string from, string to, string forward, string reverse, MemoryRelation? relation = null)
         {
-            if (!associations || !targets.TryGetValue(from, out var a) || !targets.TryGetValue(to, out var b) || a == b) return;
+            if (!targets.TryGetValue(from, out var a) || !targets.TryGetValue(to, out var b) || a == b) return;
             additions.Add(new(a, b, forward, relation == null ? null : new(relation.Value, b, true)));
-            additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false)));
+            if (associations)
+                additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false)));
         }
         foreach (var output in Active?.Outputs ?? [])
         {
             if (output.Kind == "link")
             {
-                Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", output.Relation);
+                if (associations)
+                    Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", output.Relation);
                 continue;
             }
-            foreach (var parent in output.Parents)
-                Connect(output.Key, parent, "builds-on", "refined-by");
+            if (associations)
+                foreach (var parent in output.Parents)
+                    Connect(output.Key, parent, "builds-on", "refined-by");
             foreach (var source in output.Evidence)
                 Connect(output.Key, source.Key, output.Kind == "rule" ? "learns-from" : "groups", "refined-by");
         }

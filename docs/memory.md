@@ -1218,10 +1218,10 @@ Reference the project or take its sources including the linked vector collection
 Use `lookup` to find evidence, `wander` to follow associations and `dream` to propose refinements.
 The first two are lenses. The third is an explicit host operation with a separate approval step.
 
-**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-separate-budgets-2026-12-17)
-measures answers and reading cost. The [incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
-measures whether a walk reached the evidence. On the measured reader, supplying every addition
-reduced correct answers and supported claims per token. Start with originals and test additions separately.
+**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-substitution-2026-12-17)
+measures answers, reading cost and whether the reader could reach a complete answer within budget.
+The [incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
+counts original evidence reached by a walk. Start with originals and test each reading separately.
 
 1. In `AddLyntai`, use storage whose `ICuratedMemoryStore` implements `IRevisionedCuratedMemoryStore`
    (for example SQLite). For this selection add `.AddMemoryEngine("work", e => e.UseGraph())`.
@@ -1264,19 +1264,23 @@ with Dreaming source keys and events with malformed JSON metadata. Supply `IsOri
 records in that input count as originals.
 The log has no metadata. Omit it if you cannot distinguish original entries from derived text.
 
-**Read the two lists separately.** For example, call
+**Read a refinement in place of its sources.** For example, call
 `var page = await graph.RecallAsync(new MemoryQuery(task, scope, question, Limit: 5) { Lens = MemoryLenses.Lookup })`.
-`page.Items` keeps all five original slots, the character budget and the authoritative reserve.
-`page.Additions` returns up to two matching refinements from a separate in-memory index with a
-1,600-character budget. Ignore it or use `graph.Originals` directly for the original graph alone.
-Equal strings share a node with all their keys. Every new lesson, combined wording or topic has
-associative grade. Only originals get sequence links.
+Use `page.Items` under either lens. A matching refinement takes the first slot of its cited
+associative hits and appears once. Other hits keep their order. The substitution must fit the
+character budget without evicting them. Authoritative hits stay whole. A match on new wording
+alone can fill a vacant slot. The separate in-memory index keeps summary text out of the original
+ranking. Use `page.Original` for that search and its diagnostics, or `graph.Originals` to walk it.
+Equal strings share a node with all their keys. Only originals get sequence links.
 
-With `MemoryLenses.Wander`, each walk step keeps the original `Items`, seed choices and `MaxItems`.
-Its cumulative `Additions` can include the two hits and up to two further neighbours across the walk.
-Inspect `Reach` for the path. A manual `ExpandAsync` follows up to two extra links one hop per opening.
-Opening a summary also returns that summary first in `Additions`. Walk from an experience via
-`refined-by` and back via `learns-from` or `groups`.
+Open a hit with `await graph.ExpandAsync(new MemoryExpansion(hit.Reference) { Lens = MemoryLenses.Lookup, Detail = MemoryDetail.Full })`.
+The first item is the hit itself. For a refinement, the remaining items are its cited originals within
+the requested character budget. Use `Hops = 0` for just the hit. Both lenses can open citations even
+with `DreamReading.Refinements` alone. A walk selects from the visible entries and counts citations
+toward `MaxItems`. Inspect `Reach` for the path through `learns-from` or `groups`.
+
+With `MemoryLenses.Wander`, `Additions` carries up to two associations per manual opening or two
+across a walk. In the combined reading, follow `refined-by` from a source or `builds-on` to a parent.
 A direct association adds `reminds-of` both ways without a searchable entry. A host can mark a direct
 proposal with `plan.WithRelation(index, MemoryRelation.Disputes)` or `MemoryRelation.Amends` before approval.
 The first citation makes that assertion about the second in the projection. Both stay current.
