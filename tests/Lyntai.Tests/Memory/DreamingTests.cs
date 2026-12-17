@@ -820,6 +820,33 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task Linked_rows_show_known_links_both_ways_and_a_link_needs_its_use()
+    {
+        using var db = new TempDb();
+        var related = new Dictionary<string, string[]>();
+        using var host = Host(db, Observations with { Related = s => related.GetValueOrDefault(s.Key, []) });
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        var keys = (await journal.ReadAsync(book)).Sources.Select(s => s.Key).ToArray();
+        related[keys[2]] = [keys[3], "note/elsewhere"];
+        _first.Replies.Enqueue(new("""
+            {"changes":[
+              {"kind":"link","text":"Same path","evidence":[{"source":1},{"source":4}]},
+              {"kind":"link","text":"Both failed on a path","use":"Check the path before rerunning a failed job","evidence":[{"source":1},{"source":2}]}
+            ]}
+            """, ProviderVerdict.Ok));
+        var plan = await journal.DreamAsync(book, new("reflect") { Recipe = DreamRecipe.Understanding });
+        var request = Assert.Single(_first.Calls);
+        Assert.Contains("\"use\"", request.JsonSchema);
+        using var doc = System.Text.Json.JsonDocument.Parse(request.Messages.Last().Content!);
+        int[] Linked(int row) => doc.RootElement.GetProperty("rows")[row].TryGetProperty("linked", out var l)
+            ? [.. l.EnumerateArray().Select(e => e.GetInt32())] : [];
+        Assert.Equal([[], [], [4], [3]], Enumerable.Range(0, 4).Select(Linked));
+        var link = Assert.Single(plan.After.Changes);
+        Assert.Equal("Both failed on a path Use: Check the path before rerunning a failed job", link.Text);
+    }
+
+    [Fact]
     public async Task A_later_generation_has_its_own_review_and_cannot_be_undone_by_an_old_handle()
     {
         using var db = new TempDb();

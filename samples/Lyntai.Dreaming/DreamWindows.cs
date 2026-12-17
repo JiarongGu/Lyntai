@@ -18,12 +18,16 @@ internal static class DreamWindows
 
     internal static async IAsyncEnumerable<(DreamSource[] Sources, string Data, string? Rebuild)> Group(DreamSnapshot snapshot,
         Dictionary<string, DreamChange> previous, DreamOptions options, IMemoryGraphStore? index, int overhead,
-        [EnumeratorCancellation] CancellationToken ct)
+        [EnumeratorCancellation] CancellationToken ct, Func<DreamSource, IEnumerable<string>>? relations = null)
     {
         var limit = options.WindowSize ?? 12;
         var compact = options.Recipe.HasFlag(DreamRecipe.CompactRows);
         var capacity = options.MaxPromptBytes - overhead - 2 - (compact ? CompactHeader : 0);
-        int RowSize(DreamSource s) => Size(compact ? Compact(s, limit, true, true).ToJsonString(Unescaped) : Row(s, limit));
+        var linked = compact && options.Recipe.HasFlag(DreamRecipe.LinkedRows) ? Linked(snapshot, relations) : null;
+        // Each listed row costs at most its number and a comma.
+        int RowSize(DreamSource s) => compact
+            ? Size(Compact(s, limit, true, true).ToJsonString(Unescaped)) + (linked?.GetValueOrDefault(s.Key) is { Count: > 0 } l ? 12 + 4 * l.Count : 0)
+            : Size(Row(s, limit));
         string Data(IReadOnlyList<DreamSource> rows)
         {
             if (!compact) return "[" + string.Join(',', rows.Select((s, i) => Row(s, i + 1))) + "]";
@@ -32,7 +36,14 @@ internal static class DreamWindows
             var date = rows.Select(Date).Distinct().Count() == 1;
             if (kind) same["kind"] = rows[0].Kind;
             if (date) same["date"] = Date(rows[0]);
-            var body = new JsonArray([.. rows.Select((s, i) => Compact(s, i + 1, !kind, !date))]);
+            var number = rows.Select((s, i) => (s.Key, i + 1)).ToDictionary();
+            var body = new JsonArray([.. rows.Select((s, i) =>
+            {
+                var row = Compact(s, i + 1, !kind, !date);
+                var near = linked?.GetValueOrDefault(s.Key)?.Where(number.ContainsKey).Select(k => number[k]).Where(n => n != i + 1).Order().ToArray() ?? [];
+                if (near.Length > 0) row["linked"] = new JsonArray([.. near.Select(n => (JsonNode)n)]);
+                return row;
+            })]);
             return new JsonObject { ["same"] = same, ["rows"] = body }.ToJsonString(Unescaped);
         }
         if (capacity <= 0 || limit < 2) yield break;
@@ -132,6 +143,26 @@ internal static class DreamWindows
     private static int Size(string row) => Encoding.UTF8.GetByteCount(row);
     private static HashSet<string> Words(string text) => Regex.Matches(text, @"[\p{L}\p{N}_]+")
         .Select(m => m.Value.ToUpperInvariant()).ToHashSet();
+    // Symmetric: a link known from either end shows on both rows.
+    private static Dictionary<string, HashSet<string>> Linked(DreamSnapshot snapshot, Func<DreamSource, IEnumerable<string>>? related)
+    {
+        var map = new Dictionary<string, HashSet<string>>();
+        void Add(string a, string b)
+        {
+            if (a == b) return;
+            (map.TryGetValue(a, out var x) ? x : map[a] = []).Add(b);
+            (map.TryGetValue(b, out var y) ? y : map[b] = []).Add(a);
+        }
+        foreach (var l in snapshot.Links.Where(l => l.Kind != MemoryEdgeKinds.Resembles))
+            Add(FormattableString.Invariant($"graph/{l.From}"), FormattableString.Invariant($"graph/{l.To}"));
+        foreach (var c in snapshot.Active?.Outputs.Where(c => c.Kind == "link" && c.Evidence.Length == 2) ?? [])
+            Add(c.Evidence[0].Key, c.Evidence[1].Key);
+        if (related != null)
+            foreach (var s in snapshot.Sources)
+            foreach (var k in related(s)) Add(s.Key, k);
+        return map;
+    }
+
     private static string Date(DreamSource s) => s.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static JsonObject Compact(DreamSource s, int number, bool kind, bool date)

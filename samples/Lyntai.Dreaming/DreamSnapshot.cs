@@ -37,8 +37,15 @@ public enum DreamRecipe
     /// <summary>Only a fold is checked separately. The model marks its own unsupported entries and links as hunches,
     /// which become intuitions.</summary>
     SelfMarked = 2,
+    /// <summary>With CompactRows, a row lists the window rows already linked to it: graph links, the active
+    /// generation's links and the host's own relations (DreamSourcePolicy.Related).</summary>
+    LinkedRows = 4,
+    /// <summary>A link must state the use it enables for an agent, and the instruction carries invented examples.</summary>
+    LinkUse = 8,
     /// <summary>The cost variant: compact rows, self-marked entries.</summary>
     Cost = CompactRows | SelfMarked,
+    /// <summary>The understanding variant: Cost with linked rows and the link contract.</summary>
+    Understanding = Cost | LinkedRows | LinkUse,
 }
 
 public sealed record DreamSource(string Key, string Kind, string Text, DateTimeOffset CreatedAt, long? Revision,

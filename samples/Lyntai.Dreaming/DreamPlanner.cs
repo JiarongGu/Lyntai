@@ -40,15 +40,30 @@ internal static partial class DreamPlanner
         """;
 
     private const string CompactInstruction = "\nData: same holds the fields every row shares. Each row holds the rest.";
+    private const string LinkedInstruction = "\nlinked lists the rows already linked to a row: never link them again, build on them.";
+    private const string UseInstruction = """
+
+        Link contract: give each link a use, the concrete thing it lets an agent do, decide, check, avoid or find
+        when either side comes up again. No use, no link. Skip pairs that only share a subject, a plan and its later
+        completion with nothing learned, one incident told twice, or a later fact that only updates an earlier one.
+        Invented examples. Link [a parcel arrived broken when packed without corner guards] + [months later a framed
+        print cracked in the post], use "Before posting anything fragile, insist on corner guards; breakage repeated
+        without them." Link [a talk lost its room when the booking hold lapsed at noon] + [weeks later a workshop was
+        moved out at noon], use "Confirm room holds past noon; two events lost their rooms at that hour."
+        No link: [a garden plan in March] + [the garden planted in April].
+        """;
     private const string HunchInstruction =
         "\nSet hunch true on an entry or link that asserts anything its cited records do not state. It is kept as an intuition.";
 
-    private static string SchemaFor(DreamRecipe recipe) => recipe.HasFlag(DreamRecipe.SelfMarked)
-        ? Schema.Replace("\"text\":{\"type\":\"string\"},", "\"text\":{\"type\":\"string\"},\"hunch\":{\"type\":\"boolean\"},")
-        : Schema;
+    private static string SchemaFor(DreamRecipe recipe)
+    {
+        var extra = (recipe.HasFlag(DreamRecipe.SelfMarked) ? "\"hunch\":{\"type\":\"boolean\"}," : "") +
+            (recipe.HasFlag(DreamRecipe.LinkUse) ? "\"use\":{\"type\":\"string\"}," : "");
+        return Schema.Replace("\"text\":{\"type\":\"string\"},", "\"text\":{\"type\":\"string\"}," + extra);
+    }
 
     private sealed record Candidate(string Kind, string Text, string? Reason, Citation?[] Evidence,
-        int? Revises = null, bool Promote = false, bool? Hunch = null);
+        int? Revises = null, bool Promote = false, bool? Hunch = null, string? Use = null);
     private sealed record Citation(int Source, string? Quote = null);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -58,7 +73,8 @@ internal static partial class DreamPlanner
     };
 
     internal static async Task<DreamGeneration> PlanAsync(DreamSnapshot before, ITextClientFactory clients,
-        DreamOptions? options, IMemoryGraphStore? index, CancellationToken ct)
+        DreamOptions? options, IMemoryGraphStore? index, CancellationToken ct,
+        Func<DreamSource, IEnumerable<string>>? related = null)
     {
         if (options is { WindowSize: <= 0 } or { MaxTokens: <= 0 } or { MaxPromptBytes: <= 0 } or { MaxCalls: <= 0 })
             throw new ArgumentOutOfRangeException(nameof(options));
@@ -102,10 +118,12 @@ internal static partial class DreamPlanner
                 ? Instructions + "\nEvery entry replaces its sources. Keep each fact and its reason in the text. No links."
                 : Instructions;
             if (recipe.HasFlag(DreamRecipe.CompactRows)) instruction += CompactInstruction;
+            if (recipe.HasFlag(DreamRecipe.CompactRows) && recipe.HasFlag(DreamRecipe.LinkedRows)) instruction += LinkedInstruction;
             if (selfMarked) instruction += HunchInstruction;
+            if (recipe.HasFlag(DreamRecipe.LinkUse) && !options.DeleteOriginals) instruction += UseInstruction.TrimEnd();
             var schema = SchemaFor(recipe);
             var overhead = Encoding.UTF8.GetByteCount(instruction) + Encoding.UTF8.GetByteCount(schema);
-            await foreach (var (window, data, rebuild) in DreamWindows.Group(before, previous, options, index, overhead, ct))
+            await foreach (var (window, data, rebuild) in DreamWindows.Group(before, previous, options, index, overhead, ct, related))
             {
                 ct.ThrowIfCancellationRequested();
                 if (calls.Count >= options.MaxCalls) break;
@@ -181,6 +199,8 @@ internal static partial class DreamPlanner
     {
         if (candidate is not { Kind: "rule" or "merge" or "topic" or "link", Evidence.Length: >= 2 } ||
             (candidate.Hunch != null && !recipe.HasFlag(DreamRecipe.SelfMarked)) ||
+            (candidate.Use != null && !recipe.HasFlag(DreamRecipe.LinkUse)) ||
+            (candidate.Kind == "link" && recipe.HasFlag(DreamRecipe.LinkUse) && string.IsNullOrWhiteSpace(candidate.Use)) ||
             (candidate.Kind == "link" && (candidate.Evidence.Length != 2 || deleting)) ||
             string.IsNullOrWhiteSpace(candidate.Text)) return null;
 
@@ -210,7 +230,9 @@ internal static partial class DreamPlanner
             if (!used.Contains(target) || !parents.Contains(window[target - 1].Key)) return null;
             revises = window[target - 1].Key;
         }
-        return new(candidate.Kind, candidate.Text, candidate.Reason?.Trim() ?? "", [.. evidence.DistinctBy(e => e.Key)])
+        // The contract's use is what an agent reads first, so it travels in the link's own text.
+        var text = candidate is { Kind: "link", Use: { } use } ? $"{candidate.Text.Trim()} Use: {use.Trim()}" : candidate.Text;
+        return new(candidate.Kind, text, candidate.Reason?.Trim() ?? "", [.. evidence.DistinctBy(e => e.Key)])
         {
             Parents = parents.ToImmutable(), Revises = revises,
             ParentDates = window.Where(s => parents.Contains(s.Key)).ToImmutableDictionary(s => s.Key, s => s.CreatedAt),

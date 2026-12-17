@@ -69,7 +69,7 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, group.Stop.Token);
             var before = await ReadAsync(book, linked.Token);
             if (before.Stale) throw new InvalidOperationException("Undo or clear the stale generation before dreaming again.");
-            return new(before, await DreamPlanner.PlanAsync(before, clients, options, graph, linked.Token));
+            return new(before, await DreamPlanner.PlanAsync(before, clients, options, graph, linked.Token, _policy.Related));
         }
         finally
         {
