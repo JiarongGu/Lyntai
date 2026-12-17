@@ -42,6 +42,9 @@ public enum DreamRecipe
     LinkedRows = 4,
     /// <summary>A link must state the use it enables for an agent, and the instruction carries invented examples.</summary>
     LinkUse = 8,
+    /// <summary>Seed windows only with sources the active generation has not read, changed or deferred; each still
+    /// gathers its nearest neighbours and the dreams it touches. The rest keep the active generation.</summary>
+    Increment = 16,
     /// <summary>The cost variant: compact rows, self-marked entries.</summary>
     Cost = CompactRows | SelfMarked,
     /// <summary>The understanding variant: Cost with linked rows and the link contract.</summary>
@@ -159,6 +162,11 @@ public sealed partial class DreamSnapshot
     internal DreamState State { get; }
     internal IReadOnlyList<GraphLink> Links => _links;
     internal ImmutableDictionary<string, string> Fingerprints { get; }
+
+    /// <summary>Sources the active generation has not read as they are now, or deferred. All of them without one.</summary>
+    internal IEnumerable<string> Unread => Active is { } head
+        ? Sources.Where(s => head.Inputs.GetValueOrDefault(s.Key) != Fingerprints[s.Key] || head.Deferred.Contains(s.Key)).Select(s => s.Key)
+        : Sources.Select(s => s.Key);
     public long Book { get; }
     public long Revision => State.Revision;
     public DreamScope Selection => State.Selection;

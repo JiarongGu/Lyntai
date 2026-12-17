@@ -847,6 +847,38 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task An_increment_dreams_only_new_entries_beside_their_neighbours_and_keeps_the_rest()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        foreach (var text in new[] { "quartz archive", "check bananas", "buy bananas", "quartz failed" })
+            await notes.AddAsync("note", text, taskKey: "task", scope: "a");
+        var book = await journal.CreateAsync(new("task", "a"));
+        var options = new DreamOptions("reflect", WindowSize: 2) { Recipe = DreamRecipe.Understanding };
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"link","text":"Quartz","use":"Check the archive when quartz fails","evidence":[{"source":1},{"source":2}]}]}
+            """, ProviderVerdict.Ok));
+        _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, options)));
+        var earlier = _first.Calls.Count;
+        await notes.AddAsync("note", "quartz restored", taskKey: "task", scope: "a");
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Quartz failed, then was restored","evidence":[{"source":2},{"source":3}]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await journal.DreamAsync(book, options with { WindowSize = 3, Recipe = options.Recipe | DreamRecipe.Increment });
+        var data = Assert.Single(_first.Calls.Skip(earlier)).Messages.Last().Content!;
+        Assert.Contains("quartz restored", data);
+        Assert.DoesNotContain("bananas", data);
+        using var doc = System.Text.Json.JsonDocument.Parse(data);
+        Assert.Equal(2, doc.RootElement.GetProperty("rows")[0].GetProperty("linked")[0].GetInt32());
+        Assert.Equal(0, plan.After.SkippedSources);
+        Assert.True(await journal.ApplyAsync(plan));
+        Assert.Equal(["link", "topic"], (await journal.ReadAsync(book)).Active!.Outputs.Select(c => c.Kind));
+    }
+
+    [Fact]
     public async Task A_later_generation_has_its_own_review_and_cannot_be_undone_by_an_old_handle()
     {
         using var db = new TempDb();

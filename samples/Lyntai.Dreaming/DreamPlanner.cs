@@ -113,7 +113,7 @@ internal static partial class DreamPlanner
         {
             deferred.UnionWith(before.Active?.Deferred ?? []);
             deferred.IntersectWith(before.Fingerprints.Keys);
-            deferred.UnionWith(before.Sources.Select(s => s.Key));
+            deferred.UnionWith(recipe.HasFlag(DreamRecipe.Increment) ? before.Unread : before.Sources.Select(s => s.Key));
             var instruction = options.DeleteOriginals
                 ? Instructions + "\nEvery entry replaces its sources. Keep each fact and its reason in the text. No links."
                 : Instructions;

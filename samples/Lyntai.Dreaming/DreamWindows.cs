@@ -73,13 +73,17 @@ internal static class DreamWindows
             yield return (sources, data, job.Key);
         }
         var deferred = snapshot.Active?.Deferred ?? [];
+        var unread = options.Recipe.HasFlag(DreamRecipe.Increment) ? snapshot.Unread.ToHashSet() : null;
         while (pending.Count > 0 && calls < options.MaxCalls)
         {
             ct.ThrowIfCancellationRequested();
-            var seed = pending.Values.FirstOrDefault(s => !previous.ContainsKey(s.Key) &&
-                snapshot.Active?.Inputs.ContainsKey(s.Key) == false)
-                ?? deferred.Select(k => pending.GetValueOrDefault(k)).FirstOrDefault(s => s != null)
-                ?? pending.Values.First();
+            var seed = unread != null
+                ? pending.Values.FirstOrDefault(s => unread.Contains(s.Key))
+                : pending.Values.FirstOrDefault(s => !previous.ContainsKey(s.Key) &&
+                    snapshot.Active?.Inputs.ContainsKey(s.Key) == false)
+                    ?? deferred.Select(k => pending.GetValueOrDefault(k)).FirstOrDefault(s => s != null)
+                    ?? pending.Values.First();
+            if (seed == null) yield break;
             var related = new Dictionary<string, double>();
             void Boost(string key, double weight) => related[key] = related.GetValueOrDefault(key) + weight;
             foreach (var (_, to, kind) in edges[seed.Key])
