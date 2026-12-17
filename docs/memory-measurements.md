@@ -6924,6 +6924,8 @@ one was read as its last whole array. Number answered is data, not the verdict.
 | 7d | wander | 26792 | 45 | 4 | 0 | 11 | 91.8% | 1.68 |
 | 2a-codex-gen | lookup | 23964 | 54 | 1 | 0 | 5 | 98.2% | 2.25 |
 | 2a-codex-gen | wander | 25902 | 44 | 5 | 1 | 10 | 88.0% | 1.70 |
+| 7a-codex-gen | lookup | 26493 | 52 | 2 | 0 | 6 | 96.3% | 1.96 |
+| 7a-codex-gen | wander | 26524 | 45 | 3 | 0 | 12 | 93.8% | 1.70 |
 
 Generator links, judged by the separate blind Claude usefulness review (offered
 includes pairs already linked among the original edges; new excludes them). The
@@ -6940,3 +6942,8 @@ deletion-on arms (suffix d) produced no links.
 | 7a | 124 | 16 | 16 | 9 | 19 | 22 |
 | 7d | 75 | 0 | 0 | 0 | 69 | 22 |
 | 2a-codex-gen | 177 | 28 | 27 | 12 | 1 | 11 |
+| 7a-codex-gen | 171 | 37 | 36 | 10 | 6 | 22 |
+
+**Codex-made 7a (`7a-codex-gen`), one test run.** Generation of 7a (deletion off, unedited v7 recipe, own disposable copy, same prompt, inputs and budget)
+by `gpt-6.3-astra` at reasoning effort high through the owner's other Codex account; read by the same Claude reader and judged by the same blind review.
+Codex usage reported by the generation: 22 calls, no retries, 635865 input tokens including 216320 cached, 29835 output tokens.
