@@ -7381,3 +7381,12 @@ claim density. See D398 and `docs/memory-measurements.md` §5, `dream-ranked-age
 and `dream-ranked-reach-locomo-n300`.
 
 - Rank refinements on the starting page, retain dated intuitions, and measure answer quality and reach against the earlier readings.
+
+## Part 549 — Dreaming with intuition review (2026-12-18)
+
+✅ done 2026-12-18 — **Outcome** The journal records corrections, schedules dependent summaries
+for another dream and counts outcomes over time. The reader passed the repeatability test.
+The natural speaker error survived correct attribution in the refinement. See D398 and
+`docs/memory-measurements.md` §5, `dream-review-agent-locomo-n300` and `dream-speaker-pullback-locomo`.
+
+- Correct wrong intuitions, test a speaker mix-up and stabilize the comparison before using a larger memory.
