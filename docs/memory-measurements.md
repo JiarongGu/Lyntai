@@ -6947,3 +6947,39 @@ deletion-on arms (suffix d) produced no links.
 **Codex-made 7a (`7a-codex-gen`), one test run.** Generation of 7a (deletion off, unedited v7 recipe, own disposable copy, same prompt, inputs and budget)
 by `gpt-6.3-astra` at reasoning effort high through the owner's other Codex account; read by the same Claude reader and judged by the same blind review.
 Codex usage reported by the generation: 22 calls, no retries, 635865 input tokens including 216320 cached, 29835 output tokens.
+
+**Reader repeatability (same generations, same Claude reader, read three times).** The `originals`, `7a-codex-gen` and `2a-codex-gen` arms were read two more times each, both lenses, by `claude -p --model claude-sonnet-5-5` (60 frozen questions, same prompt, page budget and blind answer judge; the judge cache is shared, so an identical answer with identical evidence keeps its grade). Repetition 1 is the earlier reading. Only the reader varies; each generation is one run.
+
+| Arm | Lens | Rep | Right | Wrong | Stale | Unanswered | Right share | Right per 1k tokens | Page tokens |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| originals | lookup | 1 | 49 | 4 | 0 | 7 | 92.5% | 1.95 | 25098 |
+| originals | lookup | 2 | 50 | 3 | 0 | 7 | 94.3% | 1.98 | 25258 |
+| originals | lookup | 3 | 49 | 3 | 0 | 8 | 94.2% | 1.95 | 25175 |
+| originals | wander | 1 | 39 | 5 | 0 | 16 | 88.6% | 1.34 | 29127 |
+| originals | wander | 2 | 35 | 5 | 0 | 20 | 87.5% | 1.29 | 27111 |
+| originals | wander | 3 | 38 | 5 | 0 | 17 | 88.4% | 1.46 | 26076 |
+| 7a-codex-gen | lookup | 1 | 52 | 2 | 0 | 6 | 96.3% | 1.96 | 26493 |
+| 7a-codex-gen | lookup | 2 | 51 | 4 | 0 | 5 | 92.7% | 1.97 | 25834 |
+| 7a-codex-gen | lookup | 3 | 50 | 4 | 0 | 6 | 92.6% | 2.09 | 23972 |
+| 7a-codex-gen | wander | 1 | 45 | 3 | 0 | 12 | 93.8% | 1.70 | 26524 |
+| 7a-codex-gen | wander | 2 | 45 | 5 | 0 | 10 | 90.0% | 1.56 | 28759 |
+| 7a-codex-gen | wander | 3 | 43 | 4 | 0 | 13 | 91.5% | 1.50 | 28628 |
+| 2a-codex-gen | lookup | 1 | 54 | 1 | 0 | 5 | 98.2% | 2.25 | 23964 |
+| 2a-codex-gen | lookup | 2 | 55 | 2 | 0 | 3 | 96.5% | 2.07 | 26615 |
+| 2a-codex-gen | lookup | 3 | 51 | 3 | 0 | 6 | 94.4% | 2.06 | 24767 |
+| 2a-codex-gen | wander | 1 | 44 | 5 | 1 | 10 | 88.0% | 1.70 | 25902 |
+| 2a-codex-gen | wander | 2 | 43 | 5 | 1 | 11 | 87.8% | 1.53 | 28115 |
+| 2a-codex-gen | wander | 3 | 46 | 6 | 0 | 8 | 88.5% | 1.82 | 25279 |
+
+| Arm | Lens | Right share, min to max | Right per 1k, min to max | Questions whose grade differs between readings | Right in some readings, not all |
+|---|---|---|---|---:|---:|
+| originals | lookup | 92.5 to 94.3% (1.9 pts) | 1.95 to 1.98 (0.03) | 7 of 60 | 6 |
+| originals | wander | 87.5 to 88.6% (1.1 pts) | 1.29 to 1.46 (0.17) | 8 of 60 | 5 |
+| 7a-codex-gen | lookup | 92.6 to 96.3% (3.7 pts) | 1.96 to 2.09 (0.12) | 8 of 60 | 8 |
+| 7a-codex-gen | wander | 90.0 to 93.8% (3.8 pts) | 1.50 to 1.70 (0.19) | 11 of 60 | 9 |
+| 2a-codex-gen | lookup | 94.4 to 98.2% (3.7 pts) | 2.06 to 2.25 (0.19) | 8 of 60 | 8 |
+| 2a-codex-gen | wander | 87.8 to 88.5% (0.7 pts) | 1.53 to 1.82 (0.29) | 15 of 60 | 12 |
+
+Reading: the reader's own spread is 0.7 to 3.8 points of right share and 0.03 to 0.29 right per 1k tokens, and 7 to 15 of 60 questions flip between readings. The first-reading gap 2a-codex-gen over 7a-codex-gen on lookup (1.9 points) is inside that spread; on lookup the three-reading means are 96.4% and 93.9%, with overlapping ranges. On wander the first gap (7a ahead by 5.8 points) shrinks to 3.7 points between means (91.8% against 88.1%); the ranges just separate (88.5 against 90.0) but the gap equals the spread of 7a, so it is suggestive, not established. Right per 1k tokens overlaps between the two on both lenses. Both Codex-made arms sit at or above `originals` on lookup (93.7% mean). Generation noise is not measured here.
+
+Claude usage for the two extra readings: 63 reader calls (3 retries), 558971 input including cache creation, 1298891 cached reads, 44257 output tokens; 6 judge calls, 132086 input, 9276 cached, 10169 output; no usage limit reached.
