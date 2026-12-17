@@ -232,7 +232,7 @@ public sealed partial class DreamSnapshot
         // An export can include edges to another scope. Only endpoints present in this reading travel.
         var links = new List<GraphLink>();
         var additions = new List<DreamEdge>();
-        void Connect(string from, string to, string forward, string reverse, MemoryRelation? relation = null)
+        void Connect(string from, string to, string forward, string reverse, MemoryRelation? relation = null, string? text = null)
         {
             if (!targets.TryGetValue(from, out var a) || !targets.TryGetValue(to, out var b) || a == b) return;
             var x = long.Parse(a.Id, CultureInfo.InvariantCulture);
@@ -243,9 +243,9 @@ public sealed partial class DreamSnapshot
                 ahead.Add(x);
             }
             if (associations || forward is "learns-from" or "groups")
-                additions.Add(new(a, b, forward, relation == null ? null : new(relation.Value, b, true)));
+                additions.Add(new(a, b, forward, relation == null ? null : new(relation.Value, b, true), text));
             if (!associations) return;
-            additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false)));
+            additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false), text));
             links.Add(new(x, y, "dream." + forward, 1, 0, 0, 0, 0));
             links.Add(new(y, x, "dream." + reverse, 1, 0, 0, 0, 0));
         }
@@ -254,7 +254,8 @@ public sealed partial class DreamSnapshot
             if (output.Kind == "link")
             {
                 if (associations)
-                    Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", output.Relation);
+                    Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", output.Relation,
+                        output.DisplayText);
                 continue;
             }
             foreach (var source in output.Evidence)

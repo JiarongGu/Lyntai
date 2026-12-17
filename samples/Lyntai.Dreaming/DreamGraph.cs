@@ -17,10 +17,13 @@ public sealed record DreamStep(MemoryWalkStep Original, IReadOnlyList<MemoryItem
     public IReadOnlyList<MemoryItem> Items => Original.Items;
 }
 
-internal sealed record DreamEdge(MemoryRef From, MemoryRef To, string Kind, MemoryItemRelation? Relation)
+internal sealed record DreamEdge(MemoryRef From, MemoryRef To, string Kind, MemoryItemRelation? Relation, string? Text = null)
 {
     internal bool Citation => Kind is "learns-from" or "groups";
 }
+
+/// <summary>One direct association a dream drew from an entry, with the text the dream gave it.</summary>
+public sealed record DreamAssociation(MemoryRef To, string Text);
 
 /// <summary>A point-in-time reading. Keep the index and its references local to this snapshot.</summary>
 public sealed class DreamGraph
@@ -41,6 +44,11 @@ public sealed class DreamGraph
         var ranked = await Index.RecallAsync(query, ct);
         return new(ranked with { Items = WithRelations(ranked.Items) }, []);
     }
+
+    /// <summary>The direct associations of one entry in this reading, so a host can show them beside a hit
+    /// without opening it. Empty when the reading leaves associations out.</summary>
+    public IReadOnlyList<DreamAssociation> AssociationsOf(MemoryRef entry) =>
+        [.. _edges[entry].Where(e => e.Kind == "reminds-of").Select(e => new DreamAssociation(e.To, e.Text ?? ""))];
 
     private static int Cost(MemoryItem item) =>
         item.Content?.Length ?? item.Headline.Length + (item.Span?.Text.Length ?? 0);

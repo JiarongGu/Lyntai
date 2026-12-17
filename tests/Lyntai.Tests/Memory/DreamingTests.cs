@@ -197,6 +197,30 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task A_hit_lists_its_dreamed_associations_with_the_text_the_dream_gave_them()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"link","text":"Check the path before rerunning","evidence":[{"source":1},{"source":4}]},
+                        {"kind":"topic","text":"Diagnosing command discovery","evidence":[{"source":1},{"source":3}]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
+        var snapshot = await journal.ReadAsync(book);
+        var graph = await snapshot.BuildAsync();
+        async Task<MemoryItem> Hit(DreamGraph g, string term) =>
+            Assert.Single((await g.RecallAsync(new("task", "a", term) { Lens = MemoryLenses.Lookup })).Items);
+        var (runner, inspect) = (await Hit(graph, "runner"), await Hit(graph, "inspect"));
+        var seen = Assert.Single(graph.AssociationsOf(runner.Reference));
+        Assert.Equal((inspect.Reference, "Check the path before rerunning"), (seen.To, seen.Text));
+        Assert.Equal(runner.Reference, Assert.Single(graph.AssociationsOf(inspect.Reference)).To);
+        var refinements = await snapshot.BuildAsync(DreamReading.Refinements);
+        Assert.Empty(refinements.AssociationsOf((await Hit(refinements, "runner")).Reference));
+    }
+
+    [Fact]
     public async Task Grouping_brings_a_distant_entry_back_across_windows()
     {
         using var db = new TempDb();
