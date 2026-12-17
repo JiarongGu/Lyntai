@@ -221,6 +221,34 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task A_blended_page_gives_some_places_to_the_other_lens_and_shows_no_entry_twice()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
+        var graph = await (await journal.ReadAsync(book)).BuildAsync();
+        var wander = new MemoryQuery("task", "a", "path", Limit: 3, Detail: MemoryDetail.Full) { Lens = MemoryLenses.Wander };
+        var lookup = wander with { Lens = MemoryLenses.Lookup };
+        async Task<List<MemoryRef>> Page(MemoryQuery q, DreamBlend? blend = null) =>
+            [.. (await graph.RecallAsync(q, blend == null ? null : new DreamArrangement { Blend = blend })).Items.Select(i => i.Reference)];
+        List<MemoryRef> Expected(List<MemoryRef> first, List<MemoryRef> then) => [.. first.Concat(then).Distinct().Take(3)];
+        var (own, other) = (await Page(wander), await Page(lookup));
+        Assert.Equal(3, own.Count);
+        Assert.Equal(own, await Page(wander, null));
+        Assert.Equal(own, [.. (await graph.RecallAsync(wander, new DreamArrangement())).Items.Select(i => i.Reference)]);
+        Assert.Equal(Expected([other[0]], own), await Page(wander, new(MemoryLenses.Lookup, 1, Lead: true)));
+        Assert.Equal(Expected(other[..2], own), await Page(lookup, new(MemoryLenses.Wander, 1)));
+        var all = await Page(wander with { Limit = 12 }, new(MemoryLenses.Lookup, 12, Lead: true));
+        Assert.Equal(all.Distinct().Count(), all.Count);
+        var tight = await graph.RecallAsync(wander with { CharBudget = 1 },
+            new DreamArrangement { Blend = new(MemoryLenses.Lookup, 1, Lead: true) });
+        Assert.Equal(other[0], Assert.Single(tight.Items).Reference);
+    }
+
+    [Fact]
     public async Task Grouping_brings_a_distant_entry_back_across_windows()
     {
         using var db = new TempDb();
