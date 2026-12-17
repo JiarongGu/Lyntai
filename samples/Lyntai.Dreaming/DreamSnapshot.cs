@@ -45,6 +45,9 @@ public enum DreamRecipe
     /// <summary>Seed windows only with sources the active generation has not read, changed or deferred; each still
     /// gathers its nearest neighbours and the dreams it touches. The rest keep the active generation.</summary>
     Increment = 16,
+    /// <summary>With Increment, each new entry brings only its three nearest read neighbours and a window reopens
+    /// at most three earlier dreams that share its seed's words, so one window holds many new entries.</summary>
+    NearestOnly = 32,
     /// <summary>The cost variant: compact rows, self-marked entries.</summary>
     Cost = CompactRows | SelfMarked,
     /// <summary>The understanding variant: Cost with linked rows and the link contract.</summary>

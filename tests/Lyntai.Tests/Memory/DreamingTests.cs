@@ -878,6 +878,35 @@ public class DreamingTests
         Assert.Equal(["link", "topic"], (await journal.ReadAsync(book)).Active!.Outputs.Select(c => c.Kind));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_increment_can_bring_only_each_new_entrys_nearest_neighbours(bool nearest)
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        foreach (var text in new[] { "quartz archive", "plum orchard", "check bananas", "quartz failed", "plum jam", "buy bananas" })
+            await notes.AddAsync("note", text, taskKey: "task", scope: "a");
+        var book = await journal.CreateAsync(new("task", "a"));
+        // Room for every source and the reopened topic, so only the recipe decides what a window holds.
+        var options = new DreamOptions("reflect", WindowSize: 9) { Recipe = DreamRecipe.Understanding };
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Quartz archive failed","evidence":[{"source":1},{"source":4}]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, options)));
+        var earlier = _first.Calls.Count;
+        foreach (var text in new[] { "quartz restored", "ripe bananas" })
+            await notes.AddAsync("note", text, taskKey: "task", scope: "a");
+        var recipe = options.Recipe | DreamRecipe.Increment | (nearest ? DreamRecipe.NearestOnly : 0);
+        var plan = await journal.DreamAsync(book, options with { Recipe = recipe });
+        var data = Assert.Single(_first.Calls.Skip(earlier)).Messages.Last().Content!;
+        Assert.All(new[] { "quartz restored", "ripe bananas", "quartz failed", "check bananas", "buy bananas" }, t => Assert.Contains(t, data));
+        Assert.Equal(!nearest, data.Contains("plum"));
+        Assert.Equal(0, plan.After.SkippedSources);
+    }
+
     [Fact]
     public async Task A_later_generation_has_its_own_review_and_cannot_be_undone_by_an_old_handle()
     {

@@ -74,6 +74,27 @@ internal static class DreamWindows
         }
         var deferred = snapshot.Active?.Deferred ?? [];
         var unread = options.Recipe.HasFlag(DreamRecipe.Increment) ? snapshot.Unread.ToHashSet() : null;
+        var close = unread != null && options.Recipe.HasFlag(DreamRecipe.NearestOnly);
+        const int Nearest = 3;
+        async Task<Dictionary<string, double>> Near(DreamSource anchor)
+        {
+            var near = new Dictionary<string, double>();
+            void Boost(string key, double weight) => near[key] = near.GetValueOrDefault(key) + weight;
+            foreach (var (_, to, kind) in edges[anchor.Key])
+                Boost(FormattableString.Invariant($"graph/{to}"), kind switch
+                {
+                    MemoryEdgeKinds.Precedes or MemoryEdgeKinds.Follows => 0.05,
+                    MemoryEdgeKinds.PrecedesInThread or MemoryEdgeKinds.FollowsInThread => 2,
+                    _ => 1,
+                });
+            if (index != null && snapshot.Selection.GraphEngine is { } engine)
+                foreach (var match in await index.SeedAsync(engine, snapshot.Selection.TaskKey, snapshot.Selection.Scope, anchor.Text, limit, ct))
+                    if (match.Matched == true) Boost(FormattableString.Invariant($"graph/{match.Id}"), 1);
+            return near;
+        }
+        double Close(DreamSource anchor, Dictionary<string, double> near, DreamSource s) => near.GetValueOrDefault(s.Key) +
+            words[s.Key].Where(words[anchor.Key].Contains).Sum(w => 1d / frequency[w]) +
+            (anchor.Sequence != null && s.Sequence != null ? 0.1 / (1 + Math.Abs(anchor.Sequence.Value - s.Sequence.Value)) : 0);
         while (pending.Count > 0 && calls < options.MaxCalls)
         {
             ct.ThrowIfCancellationRequested();
@@ -118,7 +139,8 @@ internal static class DreamWindows
             Add(seed);
             pending.Remove(seed.Key);
             foreach (var parent in previous.Values.Where(p => p.Evidence.Any(e => e.Quote.Length > 0))
-                .OrderByDescending(c => Words(c.Text).Count(words[seed.Key].Contains)))
+                .OrderByDescending(c => Words(c.Text).Count(words[seed.Key].Contains))
+                .Where(c => !close || Words(c.Text).Any(words[seed.Key].Contains)).Take(close ? Nearest : int.MaxValue))
             {
                 // Reopen the complete support together. A compacted parent has no surviving originals.
                 var support = parent.Evidence.Where(e => e.Quote.Length > 0).Select(e => e.Key)
@@ -131,11 +153,28 @@ internal static class DreamWindows
                 foreach (var key in support) pending.Remove(key);
                 parents.Add(page);
             }
-            foreach (var source in pending.Values.OrderByDescending(Affinity).ToArray())
+            if (close)
             {
-                if (window.Count == limit) break;
-                if (Add(source)) pending.Remove(source.Key);
+                // Each new entry brings its nearest read neighbours; the next new entry is the one closest to the seed.
+                for (var anchor = seed; ;)
+                {
+                    var near = await Near(anchor);
+                    foreach (var source in pending.Values.Where(s => !unread!.Contains(s.Key))
+                        .Select(s => (Source: s, Score: Close(anchor, near, s))).Where(x => x.Score > 0)
+                        .OrderByDescending(x => x.Score).Take(Nearest).Select(x => x.Source).ToArray())
+                        if (Add(source)) pending.Remove(source.Key);
+                    var next = pending.Values.Where(s => unread!.Contains(s.Key)).OrderByDescending(Affinity).FirstOrDefault();
+                    if (next == null || !Add(next)) break;
+                    pending.Remove(next.Key);
+                    anchor = next;
+                }
             }
+            else
+                foreach (var source in pending.Values.OrderByDescending(Affinity).ToArray())
+                {
+                    if (window.Count == limit) break;
+                    if (Add(source)) pending.Remove(source.Key);
+                }
             if (!window.Any(s => s.Text != seed.Text)) continue;
             var sorted = ordered.Where(window.Contains).Concat(parents).ToArray();
             var data = Data(sorted);
