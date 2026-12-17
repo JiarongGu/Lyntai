@@ -20,6 +20,8 @@ internal static partial class DreamPlanner
         topic: concise searchable summary with names and details. A connection may be a hunch. Cite the originals.
         merge: duplicate facts only. State each original's fact AND its stated why in the text or skip.
         Keep speaker attribution, dates, plans vs completed actions. Never contradict a source.
+        Name the speaker for each personal claim. Keep each person's habits separate even in a joint summary.
+        Asking about another person's activity does not imply doing it. Keep offering possible connections.
         link: connect exactly two related originals directly. Include useful links even without a summary.
         Cite earlier dreams to summarize again. If later evidence contradicts one, cite it and the new evidence
         and set revises to its number. Only revise dreams. Otherwise omit revises. No outside tools or files.
@@ -60,6 +62,11 @@ internal static partial class DreamPlanner
         var texts = before.Sources.Select(s => s.Text).ToHashSet();
         var previous = (before.Active?.Outputs ?? []).Where(c => c.Kind != "link" && !texts.Contains(c.Text))
             .ToDictionary(c => c.Key);
+        foreach (var row in before.Intuitions.Where(i => i.CorrectedAt.HasValue))
+        {
+            texts.Add(row.Claim.Text);
+            texts.Add(row.Claim.DisplayText);
+        }
         var protectedKeys = before.Sources.Where(s => s.Grade == MemoryGrade.Authoritative).Select(s => s.Key).ToHashSet();
         texts.UnionWith(previous.Values.Select(c => c.Text));
         texts.UnionWith(previous.Values.Select(c => c.DisplayText));
@@ -82,13 +89,14 @@ internal static partial class DreamPlanner
                 ? Instructions + "\nEvery entry replaces its sources. Keep each fact and its reason in the text. No links."
                 : Instructions;
             var overhead = Encoding.UTF8.GetByteCount(instruction) + Encoding.UTF8.GetByteCount(Schema);
-            await foreach (var (window, data) in DreamWindows.Group(before, previous, options, index, overhead, ct))
+            await foreach (var (window, data, rebuild) in DreamWindows.Group(before, previous, options, index, overhead, ct))
             {
                 ct.ThrowIfCancellationRequested();
                 if (calls.Count >= options.MaxCalls) break;
                 deferred.ExceptWith(window.Select(s => s.Key));
                 var indexOfCall = calls.Count;
-                var (call, proposals) = await AskAsync(clients, options, instruction, Schema, "changes", data, ct);
+                var prompt = rebuild == null ? instruction : instruction + DreamWindows.Rebuild;
+                var (call, proposals) = await AskAsync(clients, options, prompt, Schema, "changes", data, ct);
                 calls.Add(call);
                 var rejected = 0;
                 var pending = new List<DreamChange>();
@@ -96,6 +104,7 @@ internal static partial class DreamPlanner
                 {
                     var change = Validate(ParseCandidate(element), window, previous, options.DeleteOriginals);
                     if (change is null || texts.Contains(change.Text) ||
+                        (rebuild != null && (change.Kind is not ("topic" or "rule") || change.Key == rebuild)) ||
                         (options.DeleteOriginals && change.Evidence.Any(e => protectedKeys.Contains(e.Key))) ||
                         (change.Kind == "merge" && change.Evidence.Any(e => merged.Contains(e.Key))))
                     {
@@ -111,6 +120,7 @@ internal static partial class DreamPlanner
                     var proposal = change with
                     {
                         CallIndex = indexOfCall,
+                        Rebuilds = rebuild,
                         IntuitionAt = check?.Support.Any(ids => ids.Length == 0) == true ? proposedAt : null,
                     };
                     if ((change.Kind != "link" && check == null) ||
@@ -126,6 +136,8 @@ internal static partial class DreamPlanner
                     if (change.Kind == "merge") merged.UnionWith(change.Evidence.Select(e => e.Key));
                     changes.Add(proposal with { Promote = proposal.Promote && proposal.DisplayText.Length <= 240 });
                 }
+                if (!options.DeleteOriginals && before.Active != null && calls.Count < options.MaxCalls)
+                    await ReviewAsync(window, before.Active, previous, changes, indexOfCall, revised, clients, options, calls, ct);
                 if (rejected > 0) calls[indexOfCall] = call with
                 {
                     Rejected = rejected,
@@ -135,6 +147,10 @@ internal static partial class DreamPlanner
             }
         }
         ct.ThrowIfCancellationRequested();
+        // A second proposal in this pass may have used a parent that another proposal retires.
+        foreach (var parent in previous.Values)
+            if (parent.Parents.Any(revised.Contains)) revised.Add(parent.Key);
+        changes.RemoveAll(c => c.Parents.Any(p => p != c.Revises && revised.Contains(p)));
         return new(Guid.NewGuid(), proposedAt, before.Fingerprints, changes.ToImmutable(), calls.ToImmutable())
         {
             SkippedSources = deferred.Count,

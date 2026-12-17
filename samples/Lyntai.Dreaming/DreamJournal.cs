@@ -125,16 +125,27 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
     private static DreamGeneration CarryForward(DreamSnapshot now, DreamGeneration next)
     {
         if (now.Active is not { } previous) return next;
-        var replaced = next.Changes.Select(c => c.Revises).OfType<string>().ToHashSet();
+        var replaced = next.Changes.Where(c => c.Revises != null)
+            .ToDictionary(c => c.Revises!, c => c.Evidence.Select(e => e.Key).ToHashSet());
+        var rebuilds = previous.Rebuilds.Where(r => !next.Changes.Any(c => c.Rebuilds == r.Key)).ToList();
         var folded = next.DeleteOriginals
             ? next.Changes.SelectMany(c => c.Evidence).Select(e => e.Key).ToHashSet() : [];
         var retained = ImmutableArray.CreateBuilder<DreamChange>();
         foreach (var change in previous.Outputs)
         {
-            if (replaced.Contains(change.Key) || change.Parents.Any(replaced.Contains) ||
-                change.Evidence.Any(e => folded.Contains(e.Key)) || next.Changes.Any(c => c.Key == change.Key))
+            if (replaced.ContainsKey(change.Key)) continue;
+            if (change.Parents.Any(replaced.ContainsKey))
             {
-                replaced.Add(change.Key);
+                var keys = change.Evidence.Select(e => e.Key).ToHashSet();
+                foreach (var parent in change.Parents)
+                    if (replaced.TryGetValue(parent, out var extra)) keys.UnionWith(extra);
+                replaced.Add(change.Key, keys);
+                rebuilds.Add(new(change.Key, [.. keys]));
+                continue;
+            }
+            if (change.Evidence.Any(e => folded.Contains(e.Key)) || next.Outputs.Any(c => c.Key == change.Key))
+            {
+                replaced.Add(change.Key, []);
                 continue;
             }
             retained.Add(change with
@@ -143,7 +154,11 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
                 OriginDate = change.OriginDate ?? previous.ProposedAt,
             });
         }
-        return next with { Retained = retained.ToImmutable() };
+        return next with
+        {
+            Retained = retained.ToImmutable(),
+            Rebuilds = [.. rebuilds.Where(r => !r.Sources.Any(folded.Contains))],
+        };
     }
 
     /// <summary>Replace the host's context selection by approved rule key. An empty selection clears context.</summary>

@@ -10,6 +10,66 @@ public class DreamingBenchTests
             summary ? new Dictionary<string, string> { ["dream.kind"] = "topic" } : null);
 
     [Fact]
+    public async Task The_reader_can_open_or_give_the_phrase_without_echoing_a_label()
+    {
+        var start = new DreamContext([Line("Blue drinks tea")]);
+        var text = await start.DeliverAsync(s => Task.FromResult(s.Length));
+        var prompt = start.Prompt(text, "Who drinks tea?", []);
+        Assert.Contains("OPEN 2", prompt);
+        Assert.DoesNotContain("ANSWER", prompt, StringComparison.Ordinal);
+        Assert.Equal("Blue", DreamContext.Phrase(" Blue "));
+        Assert.Equal("Blue", DreamContext.Phrase("Answer: Blue"));
+    }
+
+    [Theory]
+    [InlineData("ANSWER")]
+    [InlineData("Answer: ")]
+    [InlineData(" **ANSWER**. ")]
+    public void A_protocol_error_cannot_score_as_an_abstention_or_an_answer(string reply) =>
+        Assert.Throws<InvalidDataException>(() => DreamContext.Phrase(reply));
+
+    [Fact]
+    public void An_answer_must_change_when_the_suspect_claim_is_removed_to_attribute_the_error()
+    {
+        var control = new DreamTrial("q", 0, "tea", 50, 1, 0, false, [], false);
+        var wrong = control with { Answer = "soda and candy", Visible = ["[intuition] diet"] };
+        Assert.True(wrong.ReliedOn("[intuition] diet", ["soda", "candy"], control));
+        Assert.False(wrong.ReliedOn("[intuition] other", ["soda", "candy"], control));
+        Assert.False(wrong.ReliedOn("[intuition] diet", ["soda", "candy"], control with { Answer = "soda" }));
+        Assert.False(wrong.ReliedOn("[intuition] diet", ["soda", "candy"], control with { Question = "other" }));
+    }
+
+    [Fact]
+    public void The_speaker_replay_requires_the_control_answer_as_well_as_the_control_page()
+    {
+        var control = new DreamTrial("q", 0, "tea", 50, 1, 0, false, [], false) { Visible = ["one", "two"] };
+        Assert.True((control with { Milliseconds = 12 }).Restores(control));
+        Assert.False((control with { Answer = "soda" }).Restores(control));
+        Assert.False((control with { Visible = ["two", "one"] }).Restores(control));
+    }
+
+    [Fact]
+    public void A_second_read_needs_a_new_witness_for_confirmation_and_valid_lines_for_corrections()
+    {
+        var results = DreamTrial.Audit([[1], [2], [1]], 3, [[2, 3, 1], [1, 1, 2, 3], [0, 1, 1]]);
+        Assert.Equal([0, 1, 3], results);
+        Assert.Throws<InvalidDataException>(() => DreamTrial.Audit([[1]], 3, [[0, 2, 4]]));
+        Assert.Throws<InvalidDataException>(() => DreamTrial.Audit([[1]], 3, [[0, 2]]));
+        Assert.Throws<InvalidDataException>(() => DreamTrial.Audit([[1]], 3, []));
+    }
+
+    [Fact]
+    public void Agreement_requires_three_complete_generations_and_every_tolerance()
+    {
+        DreamPanel typical = new(300, 0.30, 0.60, 1.25);
+        Assert.True(typical.Agrees([typical, typical, typical]));
+        Assert.False(typical.Agrees([typical, typical]));
+        foreach (var miss in new[] { typical with { Answers = 299 }, typical with { Accuracy = 0.37 },
+                     typical with { Share = 0.53 }, typical with { Density = 1.51 } })
+            Assert.False(typical.Agrees([typical, miss, typical]));
+    }
+
+    [Fact]
     public async Task The_reader_pays_for_the_visible_intuition_mark_on_every_request()
     {
         var start = new DreamContext([Line("[intuition] Shared scheduler", true) with

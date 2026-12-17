@@ -1218,7 +1218,7 @@ Reference the project or take its sources including the linked vector collection
 Use `lookup` to find evidence, `wander` to follow associations and `dream` to propose refinements.
 The first two are lenses. The third is an explicit host operation with a separate approval step.
 
-**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-ranked-refinements-and-intuitions-2026-12-17)
+**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-intuition-review-2026-12-18)
 measures answers, reading cost and whether the reader could reach a complete answer within budget.
 The [incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
 counts original evidence reached by a walk. Start with originals and test each reading separately.
@@ -1277,11 +1277,21 @@ Equal strings share a node with all their keys. Only originals get sequence link
 
 **Read an intuition as a hunch.** Look for `[intuition]` at the start of the entry, including
 in a promoted rule. The mark counts toward the rule length limit. The metadata key
-`dream.intuitionAt` carries the UTC proposal time. For later evaluation, enumerate
-`snapshot.History.SelectMany(g => g.Changes).Where(c => c.IntuitionAt.HasValue)` to get each
-approved intuition once with its date, unmarked text and evidence. `Retained` can repeat a
-previous generation's entries. Journal withdrawal, undo and destructive folds limit this history.
-The recipe does not score intuitions.
+`dream.intuitionAt` carries the UTC proposal time. Keep `dream.key` for claims an answer uses.
+
+**Review an intuition.** For a wrong answer use
+`await journal.ApplyAsync(snapshot.Review(key, DreamFeedback.WrongAnswer, note))`
+with the specific intuition the answer relied on. Seeing an entry on the page alone gives
+no grounds for a verdict. Use `Corrected` or `Confirmed` for direct feedback. Give a nonempty
+note. The review needs an active intuition and the same journal revision and sources at publication.
+The note stays in history. It supplies no searchable evidence. Reopen and rebuild after success.
+
+`snapshot.Intuitions` lists each approved claim with its evidence and first date, confirmation
+and correction times. `snapshot.Score(through)` counts confirmed, corrected and open intuitions
+through an inclusive instant. Omit the date to include the whole available history. A correction
+takes precedence over confirmation. Retaining an entry adds no observation. An unreviewed
+intuition remains open even if a parent revision retired it. Undo, withdrawal, source validity
+and destructive folds limit this history.
 
 Open a hit with `await graph.ExpandAsync(new MemoryExpansion(hit.Reference) { Lens = MemoryLenses.Lookup, Detail = MemoryDetail.Full })`.
 The first item is the hit itself. For a refinement, the remaining items are its cited originals within
@@ -1302,10 +1312,14 @@ and revisions. `dream.parents` and `builds-on` point to earlier summaries. Only 
 outputs can re-enter a pass. The planner includes the original passages alongside their summaries or
 leaves the summaries out when the group cannot fit. A correction targets an earlier output by its window
 number. On approval, that output and its dependent summaries leave the current reading. Unrelated
-outputs remain in `Active.Outputs`. The [level tests](../tests/Lyntai.Tests/Memory/DreamingLevelsTests.cs)
+outputs remain in `Active.Outputs`. The next named-client pass requests fresh summaries for
+`Active.Rebuilds` from their original passages, including new corrective evidence. Oversized
+groups and unsuccessful or declined replacements remain pending. Increase the limits if needed.
+The [level tests](../tests/Lyntai.Tests/Memory/DreamingLevelsTests.cs)
 exercise the review and restart boundaries.
 
-**Budget and routing.** Omit the options for exact merges only. New originals seed windows first.
+**Budget and routing.** Omit the options for exact merges only. In additive mode rebuilds
+precede ordinary windows. New originals seed ordinary windows first.
 Grouping uses shared words, event order, selected graph links including threads and the graph store's
 lexical index. It skips stored `resembles` edges and makes no embedding calls.
 With a named client, `DreamOptions` limits each window
@@ -1319,8 +1333,12 @@ Oversized passages stay whole in the originals and out of the prompt.
 Windows with fewer than two distinct texts cost no call. Exact merges still see all selected originals.
 Each call uses the memory consumer. Inspect its `Status`, `Rejected` count, issue, usage and observed
 provider/model. A readable response can contain invalid candidates. Each is checked independently.
-Calls marked `Checking` test support, contradiction and fold retention. A missing, invalid or
-unaffordable check excludes the entry.
+Calls marked `Checking` test support, speaker attribution, contradiction and fold retention.
+A missing, invalid or unaffordable claim check excludes the entry. With room in the same call
+and prompt budgets, an additive pass also compares prior intuitions in a window with new originals
+and independently supported proposals. A later dream can revise an intuition. Only a new original
+can confirm it in this comparison. Review every proposed verdict. A missed pairing, unavailable
+review or ambiguous result supplies no verdict.
 Exact duplicates retain their text without a model. Direct links add no searchable text and need only
 endpoint validation. A failed window leaves the other proposals available for review.
 The [agent bench](../bench/Lyntai.Benchmarks/DreamAgentBench.cs) selects a strong route at the host,

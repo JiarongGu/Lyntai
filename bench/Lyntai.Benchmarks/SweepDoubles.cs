@@ -585,16 +585,17 @@ internal static class SweepDoubles
         /// caller never sends. <see cref="AskAsync"/> is now this method with a single user turn, so nothing
         /// that already used it moves.</para></summary>
         public async Task<string?> AskTurnsAsync(IReadOnlyList<(string Role, string Content)> turns,
-            CancellationToken ct = default, int maxTokens = 4)
+            CancellationToken ct = default, int maxTokens = 4, int? seed = null)
         {
-            using var response = await http.PostAsJsonAsync($"{baseUrl}/v1/chat/completions",
-                new
-                {
-                    model,
-                    messages = turns.Select(t => new { role = t.Role, content = t.Content }).ToArray(),
-                    temperature = 0,
-                    max_tokens = maxTokens,
-                }, ct);
+            var body = new Dictionary<string, object>
+            {
+                ["model"] = model,
+                ["messages"] = turns.Select(t => new { role = t.Role, content = t.Content }).ToArray(),
+                ["temperature"] = 0,
+                ["max_tokens"] = maxTokens,
+            };
+            if (seed.HasValue) body.Add("seed", seed.Value);
+            using var response = await http.PostAsJsonAsync($"{baseUrl}/v1/chat/completions", body, ct);
             if (!response.IsSuccessStatusCode) return null;
 
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));

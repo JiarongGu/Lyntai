@@ -14,9 +14,11 @@ internal sealed class DreamProvider(string id) : IModelProvider
     internal List<TextRequest> Calls => _planner.Calls;
     internal Action? OnComplete { set => _planner.OnComplete = value; }
     internal FakeTextProvider Checker { get; } = new(id);
+    internal FakeTextProvider Reviewer { get; } = new(id);
 
     public Task<TextResponse> CompleteAsync(TextRequest request, CancellationToken ct = default)
     {
+        if (request.JsonSchema?.Contains("\"reviews\"") == true) return Reviewer.CompleteAsync(request, ct);
         if (request.JsonSchema?.Contains("\"checks\"") != true) return _planner.CompleteAsync(request, ct);
         if (Checker.Replies.Count == 0)
         {

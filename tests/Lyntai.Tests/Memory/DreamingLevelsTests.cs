@@ -146,6 +146,26 @@ public sealed class DreamingLevelsTests : IDisposable
     }
 
     [Fact]
+    public async Task The_checker_distinguishes_a_swapped_speaker_from_a_hunch()
+    {
+        await Add("Blue: I drink tea on Sundays");
+        await Add("Red: Is it easy to brew?");
+        var book = await Journal.CreateAsync(new("t", "s"));
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[]],"wrongSpeaker":true,"contradicts":false,"kept":[]},
+                       {"id":2,"support":[[]],"wrongSpeaker":false,"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Ask(book, """
+            {"kind":"topic","text":"Red drinks tea on Sundays","evidence":[{"source":1},{"source":2}]},
+            {"kind":"topic","text":"Red may want to learn about tea","evidence":[{"source":1},{"source":2}]}
+            """);
+        var offered = Assert.Single(plan.After.Changes);
+        Assert.Equal("Red may want to learn about tea", offered.Text);
+        Assert.NotNull(offered.IntuitionAt);
+        Assert.Contains("wrongSpeaker", _provider.Checker.Calls.Single().Messages.First().Content);
+    }
+
+    [Fact]
     public async Task An_association_needs_no_reason_and_no_claim_check()
     {
         var book = await Book();
@@ -542,6 +562,228 @@ public sealed class DreamingLevelsTests : IDisposable
         var plan = await Journal.DreamAsync(book, new("dream", WindowSize: 2, MaxCalls: 1));
         Assert.Empty(plan.After.Changes);
         Assert.DoesNotContain("Jobs use queue A", _provider.Calls.Last().Messages.Last().Content);
+    }
+
+    [Fact]
+    public async Task A_host_verdict_cannot_consume_a_new_original_before_the_next_dream()
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson)));
+        await Add("Red no longer uses queue A");
+        var snapshot = await Journal.ReadAsync(book);
+        var key = Assert.Single(snapshot.Intuitions).Claim.Key;
+        Assert.True(await Journal.ApplyAsync(snapshot.Review(key, DreamFeedback.Confirmed, "Earlier observation")));
+        _provider.Reviewer.Replies.Enqueue(new("""
+            {"reviews":[{"target":1,"source":1,"outcome":"corrected"}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Ask(book, "");
+        Assert.Equal(key, Assert.Single(plan.After.Changes).Revises);
+        Assert.True(await Journal.ApplyAsync(plan));
+        Assert.Equal(new IntuitionScore(0, 1, 0), (await Journal.ReadAsync(book)).Score());
+    }
+
+    [Fact]
+    public async Task A_duplicate_verdict_and_a_dream_confirming_itself_settle_nothing()
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson.Replace("Jobs use", "Blue might use"))));
+        _provider.Reviewer.Replies.Enqueue(new("""
+            {"reviews":[{"target":1,"source":1,"outcome":"confirmed"}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Ask(book, Lesson);
+        Assert.Equal(3, plan.After.Calls.Length);
+        Assert.Null(Assert.Single(plan.After.Changes).Revises);
+        await Add("Blue has moved");
+        _provider.Reviewer.Replies.Enqueue(new("""
+            {"reviews":[{"target":1,"source":1,"outcome":"corrected"},{"target":1,"source":1,"outcome":"confirmed"}]}
+            """, ProviderVerdict.Ok));
+        Assert.Empty((await Ask(book, "")).After.Changes);
+        Assert.Equal(2, _provider.Reviewer.Calls.Count);
+        Assert.Equal(new IntuitionScore(0, 0, 1), (await Journal.ReadAsync(book)).Score());
+    }
+
+    [Fact]
+    public async Task Later_evidence_can_settle_an_intuition_without_proposing_a_replacement()
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson)));
+        await Add("All jobs use A");
+        _provider.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        _provider.Reviewer.Replies.Enqueue(new("""
+            {"reviews":[{"target":1,"source":1,"outcome":"confirmed"}]}
+            """, ProviderVerdict.Ok));
+        var confirm = await Journal.DreamAsync(book, new("dream"));
+        Assert.True(await Journal.ApplyAsync(confirm));
+        Assert.Equal(new IntuitionScore(1, 0, 0), (await Journal.ReadAsync(book)).Score());
+        await Add("No job uses A any more");
+        _provider.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        _provider.Reviewer.Replies.Enqueue(new("""
+            {"reviews":[{"target":1,"source":1,"outcome":"corrected"}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, new("dream"));
+        var verdict = Assert.Single(plan.After.Changes);
+        Assert.Contains(verdict.Evidence, e => e.Quote.StartsWith("No job"));
+        Assert.True(await Journal.ApplyAsync(plan));
+        var saved = await Journal.ReadAsync(book);
+        Assert.Equal(new IntuitionScore(0, 1, 0), saved.Score());
+        Assert.Empty(saved.Active!.Outputs);
+        Assert.Equal(4, saved.Entries.Length);
+    }
+
+    [Fact]
+    public async Task A_later_checked_dream_can_itself_supply_the_revision()
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson.Replace("Jobs use queue A", "Only Blue uses A"))));
+        _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
+        _provider.Reviewer.Replies.Enqueue(new("""
+            {"reviews":[{"target":1,"source":1,"outcome":"corrected"}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, new("dream", MaxCalls: 3));
+        Assert.NotNull(Assert.Single(plan.After.Changes).Revises);
+        Assert.True(await Journal.ApplyAsync(plan));
+        var saved = await Journal.ReadAsync(book);
+        Assert.Equal("Jobs use queue A", Assert.Single(saved.Active!.Outputs).Text);
+        Assert.Equal(new IntuitionScore(0, 1, 0), saved.Score());
+    }
+
+    [Fact]
+    public async Task The_wrong_answer_pulls_back_only_its_named_intuition_and_keeps_a_dated_trail()
+    {
+        await Add("Blue: I still enjoy soda and candy");
+        await Add("Red: Have you considered a substitute?");
+        var book = await Journal.CreateAsync(new("t", "s"));
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[]],"contradicts":false,"kept":[]},
+                       {"id":2,"support":[[]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        var start = await Ask(book, """
+            {"kind":"rule","text":"Red wants to give up soda and candy","promote":true,"evidence":[{"source":1},{"source":2}]},
+            {"kind":"topic","text":"Blue may want advice","evidence":[{"source":1},{"source":2}]}
+            """);
+        Assert.True(await Journal.ApplyAsync(start.Select([0, 1], [0])));
+        var before = await Journal.ReadAsync(book);
+        Assert.Equal(new IntuitionScore(0, 0, 2), before.Score());
+        var hit = Assert.Single((await (await before.BuildAsync()).RecallAsync(
+            new("t", "s", "candy", 1) { Lens = MemoryLenses.Lookup })).Items);
+        var key = hit.Metadata!["dream.key"];
+        Assert.Equal(start.After.Changes[0].Key, key);
+        var feedback = before.Review(key, DreamFeedback.WrongAnswer, "That habit was Blue's.");
+        Assert.True(await Journal.ApplyAsync(feedback));
+        Assert.False(await Journal.ApplyAsync(feedback));
+        var reopened = await new DreamJournal(Notes, _host.GetRequiredService<ITextClientFactory>(),
+            policy: new(Grade: _ => MemoryGrade.Associative)).ReadAsync(book);
+        Assert.Empty(reopened.Context);
+        Assert.Equal(new IntuitionScore(0, 1, 1), reopened.Score());
+        Assert.Equal(new IntuitionScore(0, 0, 2), reopened.Score(feedback.After.ProposedAt.AddTicks(-1)));
+        var corrected = Assert.Single(reopened.Intuitions, i => i.CorrectedAt != null);
+        Assert.Equal(start.After.ProposedAt, corrected.Claim.IntuitionAt);
+        Assert.Equal(feedback.After.ProposedAt, corrected.CorrectedAt);
+        Assert.Equal(2, corrected.Claim.Evidence.Length);
+        Assert.Equal(key, Assert.Single(reopened.Active!.Changes).Revises);
+        Assert.Equal("Blue may want advice", Assert.Single(reopened.Active.Outputs).Text);
+        Assert.DoesNotContain(reopened.Entries, e => e.Text.Contains("Red wants") || e.Text.Contains("habit"));
+        Assert.Throws<ArgumentException>(() => reopened.Review(key, DreamFeedback.Corrected, "again"));
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson.Replace("Jobs use queue A", "Blue might prefer tea"))));
+        Assert.Equal(new IntuitionScore(0, 1, 2), (await Journal.ReadAsync(book)).Score());
+    }
+
+    [Fact]
+    public async Task A_person_can_correct_a_confirmation_and_undo_just_that_review()
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        var first = await Ask(book, Lesson);
+        Assert.True(await Journal.ApplyAsync(first));
+        var key = first.After.Changes[0].Key;
+        var saved = await Journal.ReadAsync(book);
+        Assert.Throws<ArgumentException>(() => saved.Review(saved.Sources[0].Key, DreamFeedback.Corrected, "original"));
+        Assert.Throws<ArgumentException>(() => saved.Review(key, DreamFeedback.Confirmed, " "));
+        Assert.True(await Journal.ApplyAsync(saved.Review(key, DreamFeedback.Confirmed, "Checked")));
+        var held = await Journal.ReadAsync(book);
+        Assert.Equal(new IntuitionScore(1, 0, 0), held.Score());
+        Assert.True(await Journal.ApplyAsync(held.Review(key, DreamFeedback.Corrected, "Exception")));
+        var after = await Journal.ReadAsync(book);
+        Assert.Equal(new IntuitionScore(0, 1, 0), after.Score());
+        Assert.Equal(new IntuitionScore(1, 0, 0), after.Score(held.Active!.ProposedAt));
+        Assert.True(await Journal.UndoAsync(book, after.HeadId!.Value, after.Revision));
+        Assert.Equal(held.Score(), (await Journal.ReadAsync(book)).Score());
+    }
+
+    [Fact]
+    public async Task A_later_revision_rebuilds_dependents_from_originals_before_unrelated_work()
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync((await Ask(book, Lesson)).Select([0], [0])));
+        await Add("Retry the blue job");
+        Assert.True(await Journal.ApplyAsync(await Ask(book, """
+            {"kind":"topic","text":"Old retry summary","evidence":[{"source":4},{"source":3}]}
+            """)));
+        await Add("Blue job moved to queue B");
+        var revision = await Ask(book, """
+            {"kind":"topic","text":"Blue moved","revises":5,"evidence":[{"source":5},{"source":4}]}
+            """);
+        Assert.True(await Journal.ApplyAsync(revision));
+        var saved = await Journal.ReadAsync(book);
+        Assert.Empty(saved.Context);
+        Assert.Equal("Blue moved", Assert.Single(saved.Active!.Outputs).Text);
+        Assert.Equal(new IntuitionScore(0, 1, 0), saved.Score());
+        Assert.Single(saved.Active.Rebuilds);
+        await Add("Unrelated holiday");
+        var limited = await Journal.DreamAsync(book, new("dream", MaxCalls: 1));
+        Assert.False(await Journal.ApplyAsync(limited));
+        Assert.Single((await Journal.ReadAsync(book)).Active!.Rebuilds);
+        var next = await Ask(book, """
+            {"kind":"topic","text":"Retry Blue on B","evidence":[{"source":3},{"source":4}]}
+            """);
+        var first = _provider.Calls[4].Messages;
+        Assert.Contains("Rebuild", first.First().Content);
+        Assert.Contains("Retry the blue", first.Last().Content);
+        Assert.Contains("moved to queue B", first.Last().Content);
+        Assert.DoesNotContain("holiday", first.Last().Content);
+        Assert.DoesNotContain("Old retry summary", first.Last().Content);
+        Assert.True(await Journal.ApplyAsync(next));
+        Assert.Contains((await Journal.ReadAsync(book)).Entries, e => e.Text == "Retry Blue on B");
+        Assert.Empty((await Journal.ReadAsync(book)).Active!.Rebuilds);
+    }
+
+    [Fact]
+    public async Task A_corrected_intuition_cannot_return_verbatim_or_via_a_parallel_summary()
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson)));
+        await Add("Only Blue uses B");
+        var next = await Ask(book, """
+            {"kind":"topic","text":"Blue moved","revises":4,"evidence":[{"source":4},{"source":3}]},
+            {"kind":"topic","text":"Still on A","evidence":[{"source":4},{"source":1}]}
+            """);
+        Assert.True(await Journal.ApplyAsync(next));
+        var after = await Journal.ReadAsync(book);
+        Assert.DoesNotContain(after.Entries, e => e.Text == "Still on A");
+        Assert.Empty((await Ask(book, Lesson)).After.Changes);
     }
 
     [Fact]

@@ -7,6 +7,21 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-18 — The Dreaming reader returned a bare ANSWER on three sampled questions
+
+**Symptom.** Three replies in the ranked comparison's 30-answer review contained only the action label.
+
+**Root cause.** The reader was asked to prefix a phrase with ANSWER. It could stop at the label,
+and the parser only stripped a prefix followed by a colon or whitespace.
+
+**Fix.** Ask for a short phrase directly or an OPEN command. Refuse an empty label before scoring,
+including when a reader wraps it in punctuation. An invalid reply cannot earn abstention credit.
+
+**Verify.** The prompt and three empty-label cases in `DreamingBenchTests` failed on the extracted
+protocol. The fresh panel is recorded in `docs/memory-measurements.md` §5.
+
+**Introduced by.** `1b14aed7` (2026-12-17), the first answering-agent comparison.
+
 ## 2026-12-17 — Dream summaries displaced original evidence and could omit a decision's reason
 
 **Symptom.** Refinements filled original search slots and a merged decision lost its rationale.

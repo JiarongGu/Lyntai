@@ -9329,15 +9329,16 @@ Use words, stored links and threads for grouping.
 Vector probes added cost without helping in the host trial. Check claims independently against their citations.
 A fold must retain each source's fact and any reason it gave, even when deletion is requested.
 
-**Amended 2026-12-17 — substitute within the page.** Preserving every original slot and adding summaries
-cost more tokens and correct answers. A matching refinement takes the first place of the ordinary hits
-it cites. Keep unrelated hits in order and exact facts intact. Opening the refinement spends ordinary
-slots on its sources. Direct links keep their separate allowance. Measure whether the complete answer
-is reachable within budget, including through citations. A first-page source count alone misses both a
-useful synthesis and a citation too expensive to open.
+**Amended 2026-12-17 — rank the first page.** Reserving original slots cost tokens and answers.
+Substitution lost most of the gain. Rank matching refinements ahead of their sources in one index.
+Under either lens opening citations costs ordinary slots. Direct links have a separate allowance.
+Report complete answers lost and gained within budget, including openings. Accept displacement when
+answers improve. An association needs no explanation. Reject contradictions, keep the fold check
+and mark and date unsupported refinements as intuitions.
 
-**Amended 2026-12-17 — rank the first page.** Substitution lost most of the answer gain.
-Rank matching refinements ahead of their sources in one index. Keep direct links and open citations
-under either lens. Report reach losses and gains separately. Accept displacement when answers improve.
-An association needs no explanation. Reject contradictions and keep the fold check. When support
-is missing, show the refinement as an intuition and save its date for later evaluation.
+**Amended 2026-12-18 — correct the reading.** Keep the verdict with the dated journal
+generation that names the intuition. A graph supersession would end an original or a temporary
+copy, neither of which owns the inference. A wrong answer needs attribution to a particular
+intuition. Mere exposure is insufficient. Retire dependent summaries and request fresh ones
+from their originals. Keep the same proposal and support criteria after a correction.
+Count open claims separately so silence cannot raise measured precision.

@@ -8,7 +8,9 @@ namespace Lyntai.Dreaming;
 
 internal static class DreamWindows
 {
-    internal static async IAsyncEnumerable<(DreamSource[] Sources, string Data)> Group(DreamSnapshot snapshot,
+    internal const string Rebuild = "\nRebuild a retired summary afresh from these originals only. Return one topic or rule. Keep who said what.";
+
+    internal static async IAsyncEnumerable<(DreamSource[] Sources, string Data, string? Rebuild)> Group(DreamSnapshot snapshot,
         Dictionary<string, DreamChange> previous, DreamOptions options, IMemoryGraphStore? index, int overhead,
         [EnumeratorCancellation] CancellationToken ct)
     {
@@ -27,6 +29,19 @@ internal static class DreamWindows
             .SelectMany(l => new[] { (l.From, l.To, l.Kind), (l.To, l.From, l.Kind) })
             .ToLookup(l => FormattableString.Invariant($"graph/{l.Item1}"));
         var calls = 0;
+        var rebuilds = options.DeleteOriginals ? [] : snapshot.Active?.Rebuilds ?? [];
+        foreach (var job in rebuilds)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (calls >= options.MaxCalls) yield break;
+            var sources = ordered.Where(s => job.Sources.Contains(s.Key)).ToArray();
+            if (sources.Length != job.Sources.Length || sources.Length > limit ||
+                sources.DistinctBy(s => s.Text).Count() < 2) continue;
+            var data = "[" + string.Join(',', sources.Select((s, i) => Row(s, i + 1))) + "]";
+            if (Size(data) + Size(Rebuild) > capacity + 2) continue;
+            calls++;
+            yield return (sources, data, job.Key);
+        }
         var deferred = snapshot.Active?.Deferred ?? [];
         while (pending.Count > 0 && calls < options.MaxCalls)
         {
@@ -91,7 +106,7 @@ internal static class DreamWindows
             var sorted = ordered.Where(window.Contains).Concat(parents).ToArray();
             var data = "[" + string.Join(',', sorted.Select((s, i) => Row(s, i + 1))) + "]";
             calls++;
-            yield return (sorted, data);
+            yield return (sorted, data, null);
         }
     }
 

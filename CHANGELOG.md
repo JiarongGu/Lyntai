@@ -387,7 +387,9 @@ every addition.
   Call `DreamAsync` to group without embeddings and check claims and fold reasons before review.
   Both lenses rank matching refinements alongside originals. Open a refinement to read its sources.
   Contradictions are rejected. Unsupported claims carry a visible intuition mark and a proposal
-  date. Direct links need no explanation and keep their separate allowance on `wander`.
+  date. Review an intuition after new evidence, a wrong answer or direct feedback. Read the
+  dated outcomes with `snapshot.Score()` and rebuild dependent summaries on the next dream.
+  Direct links need no explanation and keep their separate allowance on `wander`.
   Originals remain searchable by default. An explicit destructive fold removes supporting records and
   gives up undo. See `docs/memory.md` for the calls and the host's withdrawal responsibilities.
 

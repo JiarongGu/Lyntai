@@ -153,6 +153,7 @@ internal static partial class DreamAgentBench
             }
         }
         await File.WriteAllTextAsync($"{root}-ranked-{arms.Length}-sample.jsonl", string.Join('\n', review) + "\n");
+        var stable = true;
         foreach (var arm in arms)
         {
             var all = rows.Select(row => row[arm]).ToList();
@@ -194,9 +195,20 @@ internal static partial class DreamAgentBench
                 Console.WriteLine($"  {lens} direct={pairs.Count(p => Direct(p.Trial))} reachable={pairs.Count(p => p.After)}/{pairs.Count} " +
                     $"lost={pairs.Count(p => p.Before && !p.After)} gained={pairs.Count(p => !p.Before && p.After)}");
             }
-            foreach (var repeat in all.GroupBy(t => t.Repeat))
-                Console.WriteLine($"  generation {repeat.Key} density={repeat.Average(t => t.Density(Grade(t))):F4} correct={repeat.Count(t => Grade(t).Correct)}");
+            DreamPanel Measure(IEnumerable<DreamTrial> trials)
+            {
+                var supported = trials.Sum(t => Grade(t).Supported);
+                return new(trials.Count(), trials.Average(t => Grade(t).Correct ? 1d : 0),
+                    (double)supported / (supported + trials.Sum(t => Grade(t).Unsupported)),
+                    trials.Average(t => t.Density(Grade(t))));
+            }
+            var repeats = all.GroupBy(t => t.Repeat).OrderBy(g => g.Key).Select(Measure).ToArray();
+            foreach (var repeat in repeats)
+                Console.WriteLine($"  density={repeat.Density:F5} correct={repeat.Accuracy * repeat.Answers:F0} share={repeat.Share:P2}");
+            var agrees = Measure(all).Agrees(repeats);
+            Console.WriteLine($"  within repeat tolerances={agrees}");
+            stable &= agrees;
         }
-        return 0;
+        return stable ? 0 : 1;
     }
 }

@@ -39,6 +39,8 @@ public sealed record DreamChange(string Kind, string Text, string Reason, Immuta
     public DateTimeOffset? IntuitionAt { get; init; }
     internal string DisplayText => IntuitionAt.HasValue ? "[intuition] " + Text : Text;
     public string? Revises { get; init; }
+    public string? Rebuilds { get; init; }
+    public DreamFeedback? Feedback { get; init; }
     public bool Promote { get; init; }
     public bool Accepted { get; init; }
     public Guid? Origin { get; init; }
@@ -63,7 +65,8 @@ public sealed record DreamGeneration(Guid Id, DateTimeOffset ProposedAt, Immutab
     public ImmutableArray<string> Deferred { get; init; } = [];
     public bool DeleteOriginals { get; init; }
     public ImmutableArray<DreamChange> Retained { get; init; } = [];
-    [JsonIgnore] public IEnumerable<DreamChange> Outputs => Retained.Concat(Changes);
+    public ImmutableArray<DreamRebuild> Rebuilds { get; init; } = [];
+    [JsonIgnore] public IEnumerable<DreamChange> Outputs => Retained.Concat(Changes.Where(c => c.Feedback is null));
 
     /// <summary>Distinct observed provider/model pairs. A cache hit or a refusal before routing names no provider.</summary>
     [JsonIgnore]
@@ -105,7 +108,7 @@ public sealed record DreamEntry(string Text, MemoryGrade Grade, ImmutableArray<s
 public enum DreamReading { Originals, Refinements, Links, Both }
 
 /// <summary>A point-in-time reading. Reopen after a source edit or withdrawal.</summary>
-public sealed class DreamSnapshot
+public sealed partial class DreamSnapshot
 {
     private readonly IReadOnlyList<GraphLink> _links;
 
@@ -118,7 +121,7 @@ public sealed class DreamSnapshot
         Fingerprints = sources.ToImmutableDictionary(s => s.Key, s => MemoryContentKey.Of(JsonSerializer.Serialize(s)));
         History = [.. state.History.Where(g =>
         {
-            var cited = g.Outputs.SelectMany(c => c.Evidence).Where(e => e.Quote.Length > 0).Select(e => e.Key);
+            var cited = g.Retained.Concat(g.Changes).SelectMany(c => c.Evidence).Where(e => e.Quote.Length > 0).Select(e => e.Key);
             if (cited.Any(k => !Fingerprints.TryGetValue(k, out var hash) || hash != g.Inputs.GetValueOrDefault(k))) return false;
             // A later original with the same content would silently absorb a derived node on graph insertion.
             var derived = g.Outputs.Where(c => c.Kind != "link").SelectMany(c => new[] { c.Text, c.DisplayText }).ToHashSet();
@@ -211,6 +214,7 @@ public sealed class DreamSnapshot
             {
                 metadata["dream.id"] = Active!.Id.ToString();
                 metadata["dream.kind"] = change.Kind;
+                metadata["dream.key"] = change.Key;
                 metadata["dream.reason"] = change.Reason;
                 if (change.IntuitionAt is { } date) metadata["dream.intuitionAt"] = date.ToString("O", CultureInfo.InvariantCulture);
                 metadata["dream.parents"] = JsonSerializer.Serialize(change.Parents);
