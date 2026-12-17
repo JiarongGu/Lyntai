@@ -62,7 +62,8 @@ internal static partial class DreamPlanner
             var statements = Regex.Split(change.Text.Trim(), @"(?<=[.!?。！？])\s+|\r?\n+");
             var hasReason = change.Reason.Length > 0;
             if (hasReason) statements = [.. statements, change.Reason];
-            string Row() => JsonSerializer.Serialize(new { id = batch.Count + 1, statements, hasReason, sources, fold });
+            string Row() => JsonSerializer.Serialize(new { id = batch.Count + 1, statements, hasReason, sources, fold },
+                options.Recipe.HasFlag(DreamRecipe.CompactRows) ? DreamWindows.Unescaped : null);
             var row = Row();
             if (Encoding.UTF8.GetByteCount(row) > capacity) continue;
             if (Encoding.UTF8.GetByteCount(row) > remaining)

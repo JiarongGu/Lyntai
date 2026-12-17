@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Lyntai.Memory;
 
@@ -9,20 +12,36 @@ namespace Lyntai.Dreaming;
 internal static class DreamWindows
 {
     internal const string Rebuild = "\nRebuild a retired summary afresh from these originals only. Return one topic or rule. Keep who said what.";
+    internal static readonly JsonSerializerOptions Unescaped = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    // The shared fields and the wrapper of a compact window.
+    private const int CompactHeader = 128;
 
     internal static async IAsyncEnumerable<(DreamSource[] Sources, string Data, string? Rebuild)> Group(DreamSnapshot snapshot,
         Dictionary<string, DreamChange> previous, DreamOptions options, IMemoryGraphStore? index, int overhead,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var limit = options.WindowSize ?? 12;
-        var capacity = options.MaxPromptBytes - overhead - 2;
+        var compact = options.Recipe.HasFlag(DreamRecipe.CompactRows);
+        var capacity = options.MaxPromptBytes - overhead - 2 - (compact ? CompactHeader : 0);
+        int RowSize(DreamSource s) => Size(compact ? Compact(s, limit, true, true).ToJsonString(Unescaped) : Row(s, limit));
+        string Data(IReadOnlyList<DreamSource> rows)
+        {
+            if (!compact) return "[" + string.Join(',', rows.Select((s, i) => Row(s, i + 1))) + "]";
+            var same = new JsonObject();
+            var kind = rows.Select(s => s.Kind).Distinct().Count() == 1;
+            var date = rows.Select(Date).Distinct().Count() == 1;
+            if (kind) same["kind"] = rows[0].Kind;
+            if (date) same["date"] = Date(rows[0]);
+            var body = new JsonArray([.. rows.Select((s, i) => Compact(s, i + 1, !kind, !date))]);
+            return new JsonObject { ["same"] = same, ["rows"] = body }.ToJsonString(Unescaped);
+        }
         if (capacity <= 0 || limit < 2) yield break;
         DreamSource Page(DreamChange c) => new(c.Key, "dream", c.DisplayText, c.OriginDate ?? snapshot.Active!.ProposedAt,
             null, MemoryGrade.Associative);
         var ordered = snapshot.Sources.OrderBy(s => s.CreatedAt)
             .Concat(previous.Values.Where(p => p.Evidence.All(e => e.Quote.Length == 0)).Select(Page)).ToList();
         var pending = ordered.Where(s => s.Text.Length <= capacity && s.Kind.Length <= capacity &&
-            Size(Row(s, limit)) <= capacity).ToDictionary(s => s.Key);
+            RowSize(s) <= capacity).ToDictionary(s => s.Key);
         var words = pending.Values.ToDictionary(s => s.Key, s => Words(s.Text));
         var frequency = words.Values.SelectMany(w => w).CountBy(w => w).ToDictionary();
         var edges = snapshot.Links.Where(l => l.Kind != MemoryEdgeKinds.Resembles)
@@ -37,7 +56,7 @@ internal static class DreamWindows
             var sources = ordered.Where(s => job.Sources.Contains(s.Key)).ToArray();
             if (sources.Length != job.Sources.Length || sources.Length > limit ||
                 sources.DistinctBy(s => s.Text).Count() < 2) continue;
-            var data = "[" + string.Join(',', sources.Select((s, i) => Row(s, i + 1))) + "]";
+            var data = Data(sources);
             if (Size(data) + Size(Rebuild) > capacity + 2) continue;
             calls++;
             yield return (sources, data, job.Key);
@@ -74,7 +93,7 @@ internal static class DreamWindows
             var remaining = capacity;
             bool Add(DreamSource source)
             {
-                var bytes = Size(Row(source, limit));
+                var bytes = RowSize(source);
                 if (window.Count == limit || bytes > remaining) return false;
                 remaining -= bytes + 1;
                 window.Add(source);
@@ -92,7 +111,7 @@ internal static class DreamWindows
                 if (support.Any(k => !pending.ContainsKey(k))) continue;
                 var page = Page(parent);
                 var group = support.Select(k => pending[k]).Append(page).ToList();
-                if (window.Count + group.Count > limit || group.Sum(s => Size(Row(s, limit)) + 1) > remaining + 1) continue;
+                if (window.Count + group.Count > limit || group.Sum(s => RowSize(s) + 1) > remaining + 1) continue;
                 foreach (var item in group) Add(item);
                 foreach (var key in support) pending.Remove(key);
                 parents.Add(page);
@@ -104,7 +123,7 @@ internal static class DreamWindows
             }
             if (!window.Any(s => s.Text != seed.Text)) continue;
             var sorted = ordered.Where(window.Contains).Concat(parents).ToArray();
-            var data = "[" + string.Join(',', sorted.Select((s, i) => Row(s, i + 1))) + "]";
+            var data = Data(sorted);
             calls++;
             yield return (sorted, data, null);
         }
@@ -113,6 +132,17 @@ internal static class DreamWindows
     private static int Size(string row) => Encoding.UTF8.GetByteCount(row);
     private static HashSet<string> Words(string text) => Regex.Matches(text, @"[\p{L}\p{N}_]+")
         .Select(m => m.Value.ToUpperInvariant()).ToHashSet();
+    private static string Date(DreamSource s) => s.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static JsonObject Compact(DreamSource s, int number, bool kind, bool date)
+    {
+        var row = new JsonObject { ["source"] = number };
+        if (kind) row["kind"] = s.Kind;
+        if (date) row["date"] = Date(s);
+        row["text"] = s.Text;
+        return row;
+    }
+
     private static string Row(DreamSource s, int number) => JsonSerializer.Serialize(new
     {
         source = number, kind = s.Kind, createdAt = s.CreatedAt, sequence = s.Sequence, revision = s.Revision,

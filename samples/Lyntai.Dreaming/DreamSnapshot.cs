@@ -20,7 +20,26 @@ public sealed record DreamScope(string TaskKey, string Scope, string? ThreadId =
 /// requested tokens and the pass by named-client calls. Null uses 12 records or 1536 tokens.
 /// The host's route and provider determine retries and billing.</summary>
 public sealed record DreamOptions(string ClientName, int? WindowSize = null, int? MaxTokens = null,
-    int MaxPromptBytes = 32768, int MaxCalls = 8, bool DeleteOriginals = false);
+    int MaxPromptBytes = 32768, int MaxCalls = 8, bool DeleteOriginals = false)
+{
+    /// <summary>Recipe variants, alone or together. The default is the checked recipe.</summary>
+    public DreamRecipe Recipe { get; init; }
+}
+
+/// <summary>Switches a host turns on to measure a recipe variant against the checked default.</summary>
+[Flags]
+public enum DreamRecipe
+{
+    /// <summary>Full rows, and a separate check of every rule, topic and merge.</summary>
+    Checked = 0,
+    /// <summary>Rows carry only number, kind, date and text, unescaped. A field every row of a window shares is stated once.</summary>
+    CompactRows = 1,
+    /// <summary>Only a fold is checked separately. The model marks its own unsupported entries and links as hunches,
+    /// which become intuitions.</summary>
+    SelfMarked = 2,
+    /// <summary>The cost variant: compact rows, self-marked entries.</summary>
+    Cost = CompactRows | SelfMarked,
+}
 
 public sealed record DreamSource(string Key, string Kind, string Text, DateTimeOffset CreatedAt, long? Revision,
     MemoryGrade Grade, long? Sequence = null);

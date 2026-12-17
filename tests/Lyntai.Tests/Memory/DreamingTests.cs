@@ -768,6 +768,58 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task Compact_rows_state_a_shared_field_once_and_keep_text_unescaped()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var book = await Seed(host);
+        await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", "海 path", taskKey: "task", scope: "a");
+        await host.GetRequiredService<DreamJournal>().DreamAsync(book, new("reflect") { Recipe = DreamRecipe.CompactRows });
+        var data = Assert.Single(_first.Calls).Messages.Last().Content!;
+        Assert.Contains("海 path", data);
+        using var doc = System.Text.Json.JsonDocument.Parse(data);
+        Assert.Equal(["date"], doc.RootElement.GetProperty("same").EnumerateObject().Select(p => p.Name));
+        var rows = doc.RootElement.GetProperty("rows").EnumerateArray().ToArray();
+        Assert.Equal(5, rows.Length);
+        Assert.All(rows, row => Assert.Equal(["source", "kind", "text"], row.EnumerateObject().Select(p => p.Name)));
+        Assert.Equal("note", rows[4].GetProperty("kind").GetString());
+        Assert.Equal(5, rows[4].GetProperty("source").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_self_marked_recipe_checks_only_folds_and_keeps_its_own_hunches_as_intuitions()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        const string reply = """
+            {"changes":[
+              {"kind":"rule","text":"Inspect shared path resolution first","evidence":[{"source":1},{"source":2}]},
+              {"kind":"topic","text":"Command discovery may hide a path bug","hunch":true,"evidence":[{"source":1},{"source":3}]},
+              {"kind":"merge","text":"Probe the command path","evidence":[{"source":3},{"source":4}]},
+              {"kind":"link","text":"Same path","hunch":true,"evidence":[{"source":2},{"source":4}]}
+            ]}
+            """;
+        _first.Replies.Enqueue(new(reply, ProviderVerdict.Ok));
+        var plan = await journal.DreamAsync(book, new("reflect") { Recipe = DreamRecipe.SelfMarked });
+        Assert.Contains("\"hunch\"", Assert.Single(_first.Calls).JsonSchema);
+        var checkedRows = Assert.Single(_first.Checker.Calls).Messages.Last().Content!;
+        Assert.Contains("Probe the command path", checkedRows);
+        Assert.DoesNotContain("Inspect shared", checkedRows);
+        var made = plan.After.Changes.ToDictionary(c => c.Kind);
+        Assert.Equal(["rule", "topic", "merge", "link"], made.Keys);
+        Assert.Null(made["rule"].IntuitionAt);
+        Assert.Null(made["merge"].IntuitionAt);
+        Assert.NotNull(made["topic"].IntuitionAt);
+        Assert.NotNull(made["link"].IntuitionAt);
+        // The default recipe keeps its strict schema: a field it never asked for refuses the candidate.
+        _first.Replies.Enqueue(new(reply, ProviderVerdict.Ok));
+        var strict = await journal.DreamAsync(book, new("reflect"));
+        Assert.Equal(["rule", "merge"], strict.After.Changes.Select(c => c.Kind));
+    }
+
+    [Fact]
     public async Task A_later_generation_has_its_own_review_and_cannot_be_undone_by_an_old_handle()
     {
         using var db = new TempDb();
