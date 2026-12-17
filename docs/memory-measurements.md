@@ -6809,3 +6809,50 @@ The higher supported share still comes with 54 additional unsupported claims ove
 originals. Against v6 combined, v7 combined got 17 fewer right and spent more tokens.
 Keep comparing both readings. Two conversations and one model family for generation
 and judgment give limited evidence about another memory.
+
+### Dreaming with independent agent readers (2026-12-18)
+<!-- result-free: Frozen panel and trial protocol before the first reading. -->
+
+**Protocol before generation.** Compare originals with v2 (`1b14aed7`), v4 (`f60836ea`),
+v6 (`884019d9`), v7 (`49f23ece`) and v7 starting on originals. Run each recipe with
+deletion off and on. Use disposable copies. Start on surviving originals in the last
+deletion arm. Keep the combined graph for subsequent openings. Use one generation per
+recipe and mode, shared between starting pages. Run lookup and wander separately.
+
+Fix 60 questions before reading. Keep the key, previous panels and other arms out of
+each fresh reader session. Score a supported correct answer as one unit of information.
+Divide by all memory tokens read in thousands, including unsuccessful reads.
+Measure right among answers given. Separate wrong, stale and abstained. Have a separate
+blind reader judge new connections for practical use. A reasonless connection can be
+labelled an intuition. The label supplies no evidence of usefulness.
+
+A close result warrants replication before recommending a host trial. Otherwise report
+the observed differences. Neither outcome selects a default. For a bounded repeat, pool
+the two lenses equally by trial. Among recipes within five percentage points of the best
+right share, take the top two by density, breaking ties by fewer stale answers and then
+arm id. Repeat only if within 10% of each other's density and one stale answer.
+Keep each generation separate.
+
+**Frozen key.** A fresh Codex session saw only the original database
+(`3d8bafc69a4a`) and the requested correction. Key `11f415c22daa` has 36 English
+and 24 Chinese questions, 70 distinct witnesses among 2179 entries, 192 ended.
+The 11 original pairs below use UTC event dates. Q01 tests the Dreaming criterion.
+Neither rule is explicit in the copy. Use three separate fixtures in every copy.
+T0 dates the earlier belief immediately before the correction for this test only.
+Its historical date is unknown. T1 and T2 use the two supplied dates.
+No fixture id denotes an original. All dates below are in 2026.
+
+| Question | Earlier id | Date | Later id | Date |
+|---|---|---|---|---|
+| Q01 | T0 | 12-16 | T1, T2 | 12-16, 12-18 |
+| Q03 | 10 | 11-14 | 2766 | 12-13 |
+| Q05 | 1536 | 12-09 | 1743 | 12-10 |
+| Q08 | 575 | 11-22 | 1076 | 12-07 |
+| Q13 | 195 | 12-01 | 1519 | 12-08 |
+| Q16 | 975 | 12-05 | 1972 | 12-11 |
+| Q17 | 111 | 11-29 | 2772 | 12-13 |
+| Q21 | 29 | 11-12 | 1534 | 12-09 |
+| Q26 | 192 | 12-01 | 936 | 12-03 |
+| Q32 | 1396 | 12-07 | 1368 | 12-08 |
+| Q39 | 1739 | 12-10 | 2213 | 12-11 |
+| Q46 | 1921 | 12-10 | 2076 | 12-11 |
