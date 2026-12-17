@@ -6890,3 +6890,53 @@ eligible pairs passed. The same pair can occur under several readings.
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Originals | — | Lookup | 30257 | 1.818 | 94.83% | 55 | 3 | 0 | 2 | 7/7 |
 | Originals | — | Wander | 36237 | 1.435 | 98.11% | 52 | 1 | 0 | 7 | 6/6 |
+
+**Claude Sonnet 5.5 generator and reader.** One generator for every arm: each
+generation call is a fresh `claude -p --model claude-sonnet-5-5` session with the
+same prompt, inputs and budget as the Codex call, run from the unedited historical
+recipe on its own disposable copy. Readers and the blind graders are the same
+Claude model, with the frozen 60 questions and both lenses. Page tokens are the
+harness measure (`o200k_base`). Reader-suggested connections: none offered in any
+row (0/0/0). The Codex-made 2a generation is kept as a separate labelled row
+(`2a-codex-gen`) and was read by the same Claude reader; the Claude-made 2a is the
+2a arm. A judge answer that held an abandoned first array followed by a corrected
+one was read as its last whole array. Number answered is data, not the verdict.
+
+| Arm | Lens | Page tokens | Right | Wrong | Stale | Unanswered | Right share | Right per 1k tokens |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| originals | lookup | 25098 | 49 | 4 | 0 | 7 | 92.5% | 1.95 |
+| originals | wander | 29127 | 39 | 5 | 0 | 16 | 88.6% | 1.34 |
+| 2a | lookup | 26901 | 51 | 3 | 0 | 6 | 94.4% | 1.90 |
+| 2a | wander | 28345 | 42 | 5 | 0 | 13 | 89.4% | 1.48 |
+| 2d | lookup | 23638 | 38 | 6 | 1 | 15 | 84.4% | 1.61 |
+| 2d | wander | 29430 | 35 | 6 | 0 | 19 | 85.4% | 1.19 |
+| 4a | lookup | 26816 | 49 | 3 | 1 | 7 | 92.5% | 1.83 |
+| 4a | wander | 25524 | 39 | 3 | 0 | 18 | 92.9% | 1.53 |
+| 4d | lookup | 22050 | 40 | 6 | 0 | 14 | 87.0% | 1.81 |
+| 4d | wander | 27669 | 37 | 7 | 0 | 16 | 84.1% | 1.34 |
+| 6a | lookup | 26041 | 51 | 2 | 0 | 7 | 96.2% | 1.96 |
+| 6a | wander | 27570 | 40 | 2 | 0 | 18 | 95.2% | 1.45 |
+| 6d | lookup | 24944 | 43 | 3 | 1 | 13 | 91.5% | 1.72 |
+| 6d | wander | 27481 | 39 | 5 | 0 | 16 | 88.6% | 1.42 |
+| 7a | lookup | 27146 | 53 | 3 | 0 | 4 | 94.6% | 1.95 |
+| 7a | wander | 29133 | 44 | 5 | 0 | 11 | 89.8% | 1.51 |
+| 7d | lookup | 24749 | 45 | 5 | 0 | 10 | 90.0% | 1.82 |
+| 7d | wander | 26792 | 45 | 4 | 0 | 11 | 91.8% | 1.68 |
+| 2a-codex-gen | lookup | 23964 | 54 | 1 | 0 | 5 | 98.2% | 2.25 |
+| 2a-codex-gen | wander | 25902 | 44 | 5 | 1 | 10 | 88.0% | 1.70 |
+
+Generator links, judged by the separate blind Claude usefulness review (offered
+includes pairs already linked among the original edges; new excludes them). The
+deletion-on arms (suffix d) produced no links.
+
+| Arm | Generator changes | Generator links offered | New | Judged useful | Rejected by the guard | Generation calls |
+|---|---:|---:|---:|---:|---:|---:|
+| 2a | 135 | 13 | 12 | 7 | 18 | 11 |
+| 2d | 123 | 0 | 0 | 0 | 30 | 11 |
+| 4a | 117 | 22 | 20 | 13 | 52 | 22 |
+| 4d | 70 | 0 | 0 | 0 | 66 | 22 |
+| 6a | 134 | 16 | 15 | 9 | 24 | 22 |
+| 6d | 72 | 0 | 0 | 0 | 60 | 22 |
+| 7a | 124 | 16 | 16 | 9 | 19 | 22 |
+| 7d | 75 | 0 | 0 | 0 | 69 | 22 |
+| 2a-codex-gen | 177 | 28 | 27 | 12 | 1 | 11 |
