@@ -249,6 +249,38 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task A_folding_page_gives_the_place_of_an_original_a_refinement_above_it_cites_to_the_next_entry()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
+        await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", "a spare path", taskKey: "task", scope: "a");
+        var graph = await (await journal.ReadAsync(book)).BuildAsync();
+        var query = new MemoryQuery("task", "a", "path", Detail: MemoryDetail.Full) { Lens = MemoryLenses.Lookup };
+        string[] Keys(MemoryItem i) => System.Text.Json.JsonSerializer.Deserialize<string[]>(i.Metadata!["sources"])!;
+        bool Refinement(MemoryItem i) => i.Metadata!.ContainsKey("dream.kind");
+        bool CitedAbove(IReadOnlyList<MemoryItem> page, int at) => !Refinement(page[at]) &&
+            page.Take(at).Any(r => Refinement(r) && Keys(page[at]).All(Keys(r).Contains));
+        var ranked = (await graph.RecallAsync(query with { Limit = 12 })).Items;
+        var changed = 0;
+        foreach (var limit in new[] { 2, 3, 4, 5 })
+        {
+            var expected = new List<MemoryItem>();
+            foreach (var item in ranked)
+                if (expected.Count < limit && !CitedAbove([.. expected, item], expected.Count)) expected.Add(item);
+            var plain = (await graph.RecallAsync(query with { Limit = limit })).Items;
+            var folded = (await graph.RecallAsync(query with { Limit = limit }, new DreamArrangement { FoldCited = true })).Items;
+            Assert.Equal(expected.Select(i => i.Reference), folded.Select(i => i.Reference));
+            Assert.DoesNotContain(folded.Select((_, at) => at), at => CitedAbove(folded, at));
+            if (!plain.Select(i => i.Reference).SequenceEqual(folded.Select(i => i.Reference))) changed++;
+        }
+        Assert.True(changed > 0);
+    }
+
+    [Fact]
     public async Task Grouping_brings_a_distant_entry_back_across_windows()
     {
         using var db = new TempDb();

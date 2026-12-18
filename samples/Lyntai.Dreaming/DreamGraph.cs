@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Lyntai.Memory;
 using Lyntai.Memory.Engines;
 
@@ -35,6 +36,11 @@ public sealed record DreamArrangement
 {
     /// <summary>Places given to another lens's ranking, or null for none.</summary>
     public DreamBlend? Blend { get; init; }
+
+    /// <summary>Leave out an original whose every source a refinement already on the page cites, and give its place
+    /// to the next entry, so a page does not spend its places on what a refinement above already groups. The
+    /// original stays one open away, among that refinement's citations. An authoritative original is never left out.</summary>
+    public bool FoldCited { get; init; }
 }
 
 /// <summary>A point-in-time reading. Keep the index and its references local to this snapshot.</summary>
@@ -62,14 +68,20 @@ public sealed class DreamGraph
     /// budget, cut by the engine's rule, and Original keeps the query's own ranking and diagnostics.</summary>
     public async Task<DreamPage> RecallAsync(MemoryQuery query, DreamArrangement? arrangement, CancellationToken ct = default)
     {
-        if (arrangement?.Blend is not { } blend) return await RecallAsync(query, ct);
+        if (arrangement is null || (arrangement.Blend is null && !arrangement.FoldCited)) return await RecallAsync(query, ct);
         var own = await Index.RecallAsync(query, ct);
-        var other = (await Index.RecallAsync(query with { Lens = blend.Lens }, ct)).Items;
+        IReadOnlyList<MemoryItem> other = arrangement.Blend is { } b ? (await Index.RecallAsync(query with { Lens = b.Lens }, ct)).Items : [];
         var limit = query.Limit ?? Math.Max(own.Items.Count, other.Count);
-        var given = Math.Clamp(blend.Count, 0, limit);
-        var order = blend.Lead
-            ? other.Take(given).Concat(own.Items).Concat(other.Skip(given))
-            : own.Items.Take(limit - given).Concat(other).Concat(own.Items.Skip(limit - given));
+        IEnumerable<MemoryItem> order = own.Items;
+        if (arrangement.Blend is { } blend)
+        {
+            var given = Math.Clamp(blend.Count, 0, limit);
+            order = blend.Lead
+                ? other.Take(given).Concat(own.Items).Concat(other.Skip(given))
+                : own.Items.Take(limit - given).Concat(other).Concat(own.Items.Skip(limit - given));
+        }
+        // A folded place is refilled from the query's own ranking, read twice as deep.
+        if (arrangement.FoldCited) order = order.Concat((await Index.RecallAsync(query with { Limit = limit * 2 }, ct)).Items);
         var seen = new HashSet<MemoryRef>();
         var page = new List<MemoryItem>();
         var spent = 0L;
@@ -77,6 +89,7 @@ public sealed class DreamGraph
         {
             if (page.Count == limit) break;
             if (seen.Contains(item.Reference)) continue;
+            if (arrangement.FoldCited && Cited(item, page)) continue;
             // The engine's cut: skip what does not fit, never an authoritative entry, always the first.
             var cost = Cost(item);
             if (query.CharBudget is { } budget && item.Grade != MemoryGrade.Authoritative && page.Count > 0 &&
@@ -86,6 +99,17 @@ public sealed class DreamGraph
             page.Add(item);
         }
         return new(own with { Items = WithRelations(page) }, []);
+    }
+
+    private static string[] Keys(MemoryItem item) =>
+        item.Metadata?.TryGetValue("sources", out var json) == true ? JsonSerializer.Deserialize<string[]>(json) ?? [] : [];
+
+    private static bool Refinement(MemoryItem item) => item.Metadata?.ContainsKey("dream.kind") == true;
+
+    private static bool Cited(MemoryItem item, List<MemoryItem> page)
+    {
+        if (Refinement(item) || item.Grade == MemoryGrade.Authoritative || Keys(item) is not { Length: > 0 } keys) return false;
+        return page.Any(p => Refinement(p) && keys.All(Keys(p).Contains));
     }
 
     /// <summary>The direct associations of one entry in this reading, so a host can show them beside a hit
