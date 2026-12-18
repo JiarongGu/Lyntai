@@ -24,6 +24,21 @@ public sealed record DreamOptions(string ClientName, int? WindowSize = null, int
 {
     /// <summary>Recipe variants, alone or together. The default is the checked recipe.</summary>
     public DreamRecipe Recipe { get; init; }
+
+    /// <summary>How hard the separate check is on each proposal. The default is Hard.</summary>
+    public DreamCheck Check { get; init; }
+}
+
+/// <summary>How hard the separate check judges a proposal against its sources.</summary>
+public enum DreamCheck
+{
+    /// <summary>Every claim is audited in detail, and a merge must keep every original it folds.</summary>
+    Hard = 0,
+    /// <summary>Only a contradiction or a misattribution rejects. A summary may leave details out unless it deletes
+    /// the originals it folds. An unsupported statement becomes an intuition.</summary>
+    Soft = 1,
+    /// <summary>No separate check.</summary>
+    Off = 2,
 }
 
 /// <summary>Switches a host turns on to measure a recipe variant against the checked default.</summary>

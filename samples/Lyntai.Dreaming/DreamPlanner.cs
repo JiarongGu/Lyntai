@@ -84,7 +84,7 @@ internal static partial class DreamPlanner
         var selfMarked = recipe.HasFlag(DreamRecipe.SelfMarked);
         bool Folds(DreamChange c) => c.Kind == "merge" || options!.DeleteOriginals;
         // Self-marked entries skip the separate check. A fold still needs it: it removes or merges originals.
-        bool NeedsCheck(DreamChange c) => selfMarked ? Folds(c) : c.Kind != "link";
+        bool NeedsCheck(DreamChange c) => options?.Check != DreamCheck.Off && (selfMarked ? Folds(c) : c.Kind != "link");
         var changes = ImmutableArray.CreateBuilder<DreamChange>();
         var calls = ImmutableArray.CreateBuilder<DreamCall>();
         var merged = new HashSet<string>();
@@ -147,7 +147,7 @@ internal static partial class DreamPlanner
                     }
                     pending.Add(change);
                 }
-                var verified = await CheckAsync(selfMarked ? [.. pending.Where(Folds)] : pending, window, previous,
+                var verified = await CheckAsync([.. pending.Where(NeedsCheck)], window, previous,
                     clients, options, calls, ct);
                 foreach (var change in pending)
                 {

@@ -165,6 +165,49 @@ public sealed class DreamingLevelsTests : IDisposable
         Assert.Contains("wrongSpeaker", _provider.Checker.Calls.Single().Messages.First().Content);
     }
 
+    [Theory]
+    [InlineData(DreamCheck.Soft, "merge", false, 1, 1)]
+    [InlineData(DreamCheck.Off, "merge", false, 1, 0)]
+    [InlineData(DreamCheck.Soft, "rule", true, 0, 1)]
+    public async Task A_lighter_check_offers_a_summary_that_drops_a_detail_unless_it_deletes_the_original(
+        DreamCheck check, string kind, bool delete, int offered, int checks)
+    {
+        await Add("Blue chose A because B timed out.");
+        await Add("Red chose A because B lost writes.");
+        var book = await Journal.CreateAsync(new("t", "s"));
+        _provider.Replies.Enqueue(new($$"""
+            {"changes":[{"kind":"{{kind}}","text":"Blue chose A because B timed out. Red also chose A.",
+             "reason":"shared choice","evidence":[{"source":1},{"source":2,"quote":"Red chose A"}]}]}
+            """, ProviderVerdict.Ok));
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[1],[2],[1,2]],"contradicts":false,"misattributed":false,"kept":[1]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, new("dream", DeleteOriginals: delete) { Check = check });
+        Assert.Equal(offered, plan.After.Changes.Count());
+        Assert.Equal(checks, _provider.Checker.Calls.Count());
+    }
+
+    [Fact]
+    public async Task A_soft_check_rejects_a_misattributed_statement_and_states_its_rules_in_general_words()
+    {
+        await Add("Blue: I drink tea on Sundays");
+        await Add("Red: Is it easy to brew?");
+        var book = await Journal.CreateAsync(new("t", "s"));
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[1]],"misattributed":true,"contradicts":false,"kept":[]},
+                       {"id":2,"support":[[1,2]],"misattributed":false,"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        _provider.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Red drinks tea on Sundays","evidence":[{"source":1},{"source":2}]},
+                        {"kind":"topic","text":"Blue drinks tea and Red asked about brewing","evidence":[{"source":1},{"source":2}]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, new("dream") { Check = DreamCheck.Soft });
+        Assert.Equal("Blue drinks tea and Red asked about brewing", Assert.Single(plan.After.Changes).Text);
+        var instructions = _provider.Checker.Calls.Single().Messages.First().Content;
+        Assert.Contains("misattributed", instructions);
+        Assert.DoesNotContain("speaker", instructions);
+    }
+
     [Fact]
     public async Task An_association_needs_no_reason_and_no_claim_check()
     {
