@@ -281,6 +281,29 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task A_current_first_page_puts_the_entry_with_the_latest_dated_source_first_and_keeps_ties_in_rank()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
+        var snapshot = await journal.ReadAsync(book);
+        var graph = await snapshot.BuildAsync();
+        var query = new MemoryQuery("task", "a", "path", Limit: 6, Detail: MemoryDetail.Full) { Lens = MemoryLenses.Lookup };
+        string[] Keys(MemoryItem i) => System.Text.Json.JsonSerializer.Deserialize<string[]>(i.Metadata!["sources"])!;
+        var day = snapshot.Sources.Select((s, n) => (s.Key, Day: s.Text.StartsWith("probe") ? 9 : n % 2))
+            .ToDictionary(x => x.Key, x => DateTimeOffset.UnixEpoch.AddDays(x.Day));
+        DateTimeOffset Newest(MemoryItem i) => Keys(i).Max(k => day[k]);
+        var ranked = (await graph.RecallAsync(query)).Items;
+        var current = (await graph.RecallAsync(query, new DreamArrangement { Dated = k => day.GetValueOrDefault(k) })).Items;
+        Assert.Equal(ranked.OrderByDescending(Newest).Select(i => i.Reference), current.Select(i => i.Reference));
+        Assert.Contains("probe", Keys(current[0]).Select(k => snapshot.Sources.Single(s => s.Key == k).Text).First());
+        Assert.NotEqual(ranked.Select(i => i.Reference), current.Select(i => i.Reference));
+    }
+
+    [Fact]
     public async Task Grouping_brings_a_distant_entry_back_across_windows()
     {
         using var db = new TempDb();

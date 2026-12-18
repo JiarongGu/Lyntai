@@ -41,6 +41,12 @@ public sealed record DreamArrangement
     /// to the next entry, so a page does not spend its places on what a refinement above already groups. The
     /// original stays one open away, among that refinement's citations. An authoritative original is never left out.</summary>
     public bool FoldCited { get; init; }
+
+    /// <summary>Dates a source by its key, or null where the host knows no date. When set, the page is ordered by each
+    /// entry's latest dated source, newest first, so the current state of a thing leads its earlier states; entries
+    /// with equal dates keep their rank, and an entry with no dated source follows every dated one. A host passes the
+    /// event date where it differs from when the source was written.</summary>
+    public Func<string, DateTimeOffset?>? Dated { get; init; }
 }
 
 /// <summary>A point-in-time reading. Keep the index and its references local to this snapshot.</summary>
@@ -68,7 +74,8 @@ public sealed class DreamGraph
     /// budget, cut by the engine's rule, and Original keeps the query's own ranking and diagnostics.</summary>
     public async Task<DreamPage> RecallAsync(MemoryQuery query, DreamArrangement? arrangement, CancellationToken ct = default)
     {
-        if (arrangement is null || (arrangement.Blend is null && !arrangement.FoldCited)) return await RecallAsync(query, ct);
+        if (arrangement is null || (arrangement.Blend is null && !arrangement.FoldCited && arrangement.Dated is null))
+            return await RecallAsync(query, ct);
         var own = await Index.RecallAsync(query, ct);
         IReadOnlyList<MemoryItem> other = arrangement.Blend is { } b ? (await Index.RecallAsync(query with { Lens = b.Lens }, ct)).Items : [];
         var limit = query.Limit ?? Math.Max(own.Items.Count, other.Count);
@@ -98,6 +105,8 @@ public sealed class DreamGraph
             spent += cost;
             page.Add(item);
         }
+        if (arrangement.Dated is { } dated)
+            page = [.. page.OrderByDescending(item => Keys(item).Select(dated).Max())];
         return new(own with { Items = WithRelations(page) }, []);
     }
 
