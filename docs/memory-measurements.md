@@ -7097,3 +7097,55 @@ Reading:
 Claude usage for these readings: 227 reader calls (17 retries), 2041344 input including cache creation,
 4874938 cached reads, 166859 output tokens. Judge calls numbered 40, including the stripped-use re-judging:
 895805 input, 115086 cached, 55120 output.
+
+**Generation noise and check isolated.** <!-- result: id=dream-generation-noise-n60x3 arm="v7 baseline and recipe B each generated three times (7a-codex-gen, 7a2, 7a3; B, B2, B3), v2 plus v7's check pass alone over the Codex-made v2 outputs (2chk), and v4 (4acx) and v6 (6acx) once; all by gpt-6.3-astra at effort high, each read three times by the Claude Sonnet 5.5 reader" metric=answered-vs-raw n="60 questions per lens, three readings per generation" value="generation spread of v7 and B is as large as their difference: right share pooled 91.6-92.9 against 89.2-91.6, wander right per 1k 1.48-1.63 against 1.45-1.56; v7 against B differs beyond noise on no metric in either lens; v2 plus check is below v2 on every metric, beyond the noise band on pooled right share, right per 1k and wrong plus stale, but v2 has one generation only" ships=no status=CURRENT -->
+Same criteria, reader, pages, judges and frozen 60 questions as above. Generations 2 and 3 of v7 and of B used the
+same prompts, inputs, Codex home and command-line settings as their first generation (different random draw only).
+The mean of a generation is the mean of its three readings; the spread is the min-max of the generation means.
+
+| Recipe | Generation (journal id) | Lookup right share % | Lookup right per 1k | Lookup wrong+stale | Wander right share % | Wander right per 1k | Wander wrong+stale | Links useful/new/offered |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| originals | (0) | 93.7 | 1.96 | 3.3 | 88.2 | 1.36 | 5.0 | - |
+| v2 | 2a-codex-gen | 96.4 | 2.13 | 2.0 | 88.1 | 1.68 | 6.0 | 12/27/28 |
+| v2 plus check | 2chk | 92.6 | 1.99 | 4.0 | 84.8 | 1.54 | 7.3 | 12/27/28 |
+| v4 | 4acx | 93.8 | 1.94 | 3.3 | 91.5 | 1.76 | 4.3 | 41/47/57 |
+| v6 | 6acx | 92.7 | 1.95 | 4.0 | 87.4 | 1.63 | 6.7 | 20/31/31 |
+| v7 | 7a-codex-gen | 93.9 | 2.01 | 3.3 | 91.7 | 1.59 | 4.0 | 10/36/37 |
+| v7 | 7a2 | 91.4 | 1.97 | 4.7 | 92.7 | 1.48 | 3.3 | 15/35/36 |
+| v7 | 7a3 | 94.9 | 1.96 | 2.7 | 88.0 | 1.63 | 6.0 | 14/39/39 |
+| B | B | 92.9 | 1.93 | 3.7 | 90.2 | 1.56 | 4.7 | 49/81/82 |
+| B | B2 | 89.9 | 1.89 | 5.3 | 88.4 | 1.47 | 5.7 | 48/76/76 |
+| B | B3 | 92.6 | 1.98 | 4.0 | 85.1 | 1.45 | 6.7 | 33/70/71 |
+| A, C, C2 (one generation each) | A / C / C2 | 94.5 / 94.5 / 94.3 | 2.06 / 1.96 / 2.03 | 3.0 / 3.0 / 3.0 | 86.5 / 92.2 / 90.4 | 1.66 / 1.65 / 1.56 | 7.0 / 4.0 / 4.7 | 8/47/47, 82/134/136, 65/108/109 |
+
+Spread across generations (min-max of the three generation means; pooled lens in brackets):
+
+| Recipe | Right share % lookup | wander | pooled | Right per 1k lookup | wander | pooled | Wrong+stale lookup | wander | pooled |
+|---|---|---|---|---|---|---|---|---|---|
+| v7 | 91.4-94.9 | 88.0-92.7 | 91.6-92.9 | 1.96-2.01 | 1.48-1.63 | 1.71-1.79 | 2.7-4.7 | 3.3-6.0 | 7.3-8.7 |
+| B | 89.9-92.9 | 85.1-90.2 | 89.2-91.6 | 1.89-1.98 | 1.45-1.56 | 1.67-1.73 | 3.7-5.3 | 4.7-6.7 | 8.3-11.0 |
+
+- Generation noise is of the same size as the differences between recipes seen so far: v7 alone moves 3.5 points
+  of lookup right share and 4.7 of wander right share between generations, and 0.15 right per 1k in wander.
+  The first v7 generation was a favourable draw in wander; its lead over v2 in wander (91.7 against 88.1) is
+  within what v7 itself shows across generations (88.0-92.7).
+- v7 against B: the means differ in v7's favour on every metric (pooled right share 92.1 against 90.0, wrong plus
+  stale 8.0 against 10.0), but the generation ranges overlap on every metric and Welch t on the generation means
+  stays under 2.78 everywhere (largest, pooled wrong plus stale, t = -2.2). Not different beyond generation plus
+  reader noise. B's generator links stay far more numerous (33-49 useful of 70-81 new against 10-15 of 35-39); with
+  the stated use stripped 26-31 of 70-81 remain useful in each B generation.
+- v2 against v2 plus check: one generation on each side, so the generation noise of v2 is unknown and v7's and B's
+  ranges stand in for it. The check pass lowers every metric (lookup right share 96.4 to 92.6, wander 88.1 to 84.8,
+  pooled right per 1k 1.90 to 1.76, pooled wrong plus stale 8.0 to 11.3). Beyond the noise band on pooled right
+  share, pooled right per 1k and pooled wrong plus stale, and on lookup right share and right per 1k; within it on
+  wander. The check kept 162 of 177 outputs (merges 15 to 2, 16 rejected) and dropped no link. The check
+  does not explain v7's wander lead; v2's lookup lead over v7 (96.4 against 93.4) is within one v2 generation's
+  unknown noise but v7 does not close it.
+- v4 and v6 (one generation each) lie inside the v7 and B ranges on right share; v4 has the best wander right
+  per 1k (1.76) and 41 useful links of 47 new, v6 sits with v7.
+
+Generation cost (calls, input, cached input, output; calls include retries): 7a2 22, 627563, 237056, 29663; 7a3 22,
+639186, 246272, 28183; B2 18, 430013, 198144, 23106; B3 17, 415902, 186112, 20957; check pass over v2 11, 238213,
+125440, 13820; 4acx 22, 595463, 239360, 26475; 6acx 22, 636622, 248576, 29954 (earlier: 7a-codex-gen 22, 635865, 216320, 29835;
+B 15, 393186, 152832, 22942). No generation call failed on the CLI and no usage limit was reached. Reader calls for
+the seven new journals: 221 (11 retries), with the usage in `usage/calls.jsonl`.
