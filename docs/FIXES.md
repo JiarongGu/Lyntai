@@ -7,6 +7,23 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A blend found update candidates in a member no superseding write could reach
+
+**Symptom.** A code reading found that `CompositeMemoryEngine.FindUpdatesAsync` asked the first member that offers candidates and
+stores the write's grade, though its remarks name the member a write would reach among those holding valid time; a member over a
+store without valid time, listed first, offered candidates that no `Supersedes` write could end.
+
+**Root cause.** The member was chosen by capability alone, without the valid-time filter `RememberAsync` applies to a write that
+supersedes.
+
+**Fix.** The grade routing is one helper both calls use, and `FindUpdatesAsync` asks the first member of it that holds valid time; one
+there that cannot offer candidates offers none.
+
+**Verify.** `MemoryUpdateCandidatesTests.The_blend_asks_the_member_a_superseding_write_would_reach` failed first (the untimed member
+answered) and passes after; the composite, candidate and write-tool suites pass unchanged.
+
+**Introduced by.** `a183bbc7` (2026-10-30), which added update candidates (D239).
+
 ## 2026-12-20 — A policy on provenance bit 63 passed validation and always read as None
 
 **Symptom.** A code reading found that `MemoryProvenance.ValidateProvenanceBits` accepted `long.MinValue` (bit 63, a single bit), which

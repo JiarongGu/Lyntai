@@ -1089,6 +1089,8 @@ every addition.
 
 ### Fixed
 
+- **A blend's `FindUpdatesAsync` asks the member a superseding write would reach.** Through 3.5.3 it asked the first member that offered
+  candidates, even one over a store without valid time, whose candidates no `Supersedes` write could end.
 - **`ScoringVerificationPolicy` gives no opinion on a recall with a blank query.** Through 3.5.3 it scored the candidates against an
   empty query and its best `EndorseCount` were promoted; the LLM judge already abstained there.
 - **`SubjectLinkingPolicy` links at most `SubjectLinkingOptions.Links` entries per subject.** Through 3.5.3 a re-remember of an

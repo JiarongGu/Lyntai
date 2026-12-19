@@ -128,4 +128,22 @@ public class MemoryUpdateCandidatesTests
         Assert.Single(await blend.FindUpdatesAsync(Fact("the client lives in Berlin")));
         Assert.Empty(await lexicalOnly.FindUpdatesAsync(Fact("the client lives in Berlin")));
     }
+
+    // an update supersedes, and a write that supersedes reaches only a member holding valid time: one that cannot hold it
+    // offers candidates no write could end, however early it is listed
+    [Fact]
+    public async Task The_blend_asks_the_member_a_superseding_write_would_reach()
+    {
+        GraphMemoryEngine Member(string name, IMemoryGraphStore store) =>
+            new(name, store, null, new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()] });
+        var untimed = Member("blend/untimed", new DelegatingGraphStore());
+        var timed = Member("blend/timed", new InMemoryMemoryGraphStore());
+        await untimed.RememberAsync(Fact("the client lives in Paris"));
+        await timed.RememberAsync(Fact("the client lives in Paris"));
+        var blend = new CompositeMemoryEngine("blend", [untimed, timed]);
+
+        var found = await blend.FindUpdatesAsync(Fact("the client lives in Berlin"));
+
+        Assert.Equal("blend/timed", Assert.Single(found).Item.Reference.Engine);
+    }
 }
