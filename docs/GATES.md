@@ -771,7 +771,8 @@ the frozen surface, where a second copy here would add nothing.
 
 **The D46 claim was retired for the opposite reason: it could not fail on the drift it was written for.**
 It matched `DOMAINS are SEVEN` in `CLAUDE.md` with the word hard-coded as an alternative, so an eighth domain
-folder still read HELD. `check-counts` already gates that sentence against the tree, so the claim went and
+folder still read HELD. `check-counts` already gates that sentence against the tree (it lives in
+`docs/glossary.md` now), so the claim went and
 D47 now reads `check-counts`' root-level exemption registry rather than restating it — one registry for
 both gates. No predicate here reads `CLAUDE.md` any more. A registered root that is missing (D14's)
 FAILS, like every absent input this repository's gates read.
@@ -900,6 +901,14 @@ excuses.
 reason would disarm the check silently. Counts come from each result's outcome, never the trx `Counters`
 element, which reports `notExecuted="0"` for an xUnit skip.
 
+### `e2e` — the Playground against the deterministic provider-stub
+
+Runs `samples/Lyntai.Playground` end to end through `devtools/scripts/provider-stub.mjs`, so it needs no key and
+no model. The suites are the `pN.mjs` files in `devtools/scripts/e2e/`, run in numeric order (`e2e [all | pN | pN,pM]`), and the
+runner fails closed both ways: a missing suite directory and a selector matching nothing each fail. A suite that
+printed its own `e2e-<suite> PASS` line and then died in process teardown has passed. `check-counts` holds the
+suite count `CLAUDE.md` states.
+
 ### `check-sensitive` — the leak scan
 
 Runs in `verify` over the whole tree (`--tree`) and, on the staged blobs, in `devtools/hooks/pre-commit`;
@@ -981,8 +990,8 @@ Deprecation, as opposed to unlisting, is **web-UI only** — no API, so it is no
 
 ### `memory-*` — the sweeps
 
-Every `memory-*` command is a measurement rather than a gate, all out of `verify` for the same cost reason
-(tens of minutes each, and several need a live model server). What each one measures is in the command
+Every `memory-*` command is out of `verify` for the same cost reason (tens of minutes each, and several need a
+live model server), and every one but `memory-profile` is a measurement rather than a gate; that one is below. What each one measures is in the command
 table in `CLAUDE.md`; what each one FOUND is in `docs/memory-measurements.md` §5. Two are retired from the
 roster — `memory-spacing` and `memory-reinforcement` answered their questions (**D53**, **D54**); the results
 stand in that record and the instruments are in git history.

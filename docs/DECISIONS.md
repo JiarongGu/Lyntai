@@ -48,8 +48,8 @@ does not belong here. Work you did is not a decision however much reasoning it t
 discovered is not a decision because nobody chose it.
 
 Everything else has a better home, and using it is not a demotion: what a pass DID → `task-archive.md`; a
-trap nobody chose → `.agents/knowledge/pitfalls.md`; a number you measured → a record under
-`local/superpowers/records/`; a convention every task follows → the rules or knowledge tier. The full
+trap nobody chose → `.agents/knowledge/pitfalls.md`; a number you measured → the record that owns the
+measurement (`docs/memory-measurements.md` §5 for the memory engine); a convention every task follows → the rules or knowledge tier. The full
 routing table is `.claude/rules/persist-working-state.md`.
 
 **Why the bar exists, measured 2026-08-14.** This file is the default destination in most people's heads —
@@ -9380,7 +9380,7 @@ those dreams reopened by each new entry's neighbours (below X1 in every final re
 
 **Open.** Whether to dream to read better: no. Across four models of three makers no dream read above the same
 session's originals by more than the readings' noise. Every Sonnet 5.5 and Opus 5.5 dream read below them (1.60 to
-1.85 against 1.83 to 2.03); DeepSeek-V4.1-Flash at max broke even, the only one (1.84 and 1.87 against 1.83); Grok 4.7
+1.85 against 1.83 to 2.03); DeepSeek-V4.1-Flash at max broke even, the only maker whose dream did (1.84 and 1.87 against 1.83); Grok 4.7
 was read after its base dream only, inside Claude's range. Dreaming stays opt-in. A host that dreams with DeepSeek
 uses `high`, which broke even with the same session's originals (1.84 and 1.95 against 1.87) at about half of max's
 output tokens; `low` cost precision (right share 88.4% and 90.5% against 93.1%). Still open: `gpt-6.3-astra` has no same-session originals reading under this harness; the panel

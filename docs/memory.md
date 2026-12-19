@@ -12,7 +12,7 @@
 **D39**) is not the three older surfaces (`IMemoryStore`, `ISemanticMemory`, `ICuratedMemoryStore`): it
 decays by INTERFERENCE, never a clock (**D40**), BURIES rather than deletes (**D41**), and a recall is an
 n-shot WALK over headlines, not a top-k (**D100**, **D102**), so a one-shot metric measures the wrong mode.
-Its contract, headed by the five invariants no gate holds, is `docs/memory.md`; every figure is
+Its contract, headed by the five invariants no gate holds, is this document; every figure is
 `docs/memory-measurements.md` §5.
 
 ## The invariants no gate holds
@@ -34,8 +34,8 @@ members.
    `StrengthAge` is swap-safe and `GraphMemoryOptions.EdgeHalfLife` is denominated in whatever the policies
    count, never in time.
 5. **`IMemoryGraphStore` is the largest contract in the library.** A BYO store reads
-   `.agents/knowledge/extending-lyntai.md` §Add a storage backend before starting one — which members take
-   no default body, which two do and what each default silently costs, and `WriteBackAsync`'s ORDER.
+   `.agents/knowledge/extending-lyntai.md` §Add a storage backend before starting one — which one member
+   takes a default body and what it silently costs, and `WriteBackAsync`'s ORDER.
 
 ## 1. What it is
 
@@ -74,7 +74,8 @@ failure would be silent, so it is asserted:
 `GraphMemoryWiringTests.Two_named_engines_carry_independent_option_sets`.
 
 Anything not named per engine falls back to the container registration, and anything not registered falls
-back to the shipped default. That is the same three-step resolution every seam here uses.
+back to the shipped default. That three-step resolution holds for every seam `UseGraph` can name; the age,
+retention and salience policies are a property of the deployment and resolve from the container only.
 
 ## 2b. Is this part of the LLM cycle, or a generic store? — lifetime and scoping
 
@@ -307,7 +308,10 @@ recalibrated `w6`/`w7`/its own `D0` sub-formula. The form:
    <br>**Reversion is not optional**: linear damping's own factor is identically zero at `D = 10`, so
    dropping it leaves that ceiling ABSORBING.
 
-#### Salience inflates stability growth — measured, shipped, deliberately left
+#### Salience inflates stability growth once `ReinforceGain` is raised — measured, deliberately left
+
+**At the shipped `ReinforceGain = 0` this is a no-op**: the gain multiplies the whole increase term, so there
+is no growth to inflate (**D54**). It is live for a deployment that raises the gain.
 
 `ModulatedRetrievability` calls `Reinforce` with the RAW stored state, because `Reinforce`'s return is what
 gets STORED and compounding a modulated figure would bake the modulation in permanently. The consequence is
@@ -316,7 +320,7 @@ sees, so `r` reads LOW, the spacing term `e^(spacing·(1−r)) − 1` reads HIGH
 stability per recall than an equally-aged unmodulated one. **The same signal both slows decay and speeds
 growth.**
 
-Measured at the defaults, on the increase term, with a stored stability of 100:
+Measured on the increase term at every other default, with a stored stability of 100:
 
 | age/S | salience 1.5 | salience 2.5 | salience 4.0 |
 |---|---|---|---|
@@ -324,8 +328,8 @@ Measured at the defaults, on the increase term, with a stored stability of 100:
 | 1 | 1.26× | 1.77× | 2.53× |
 | 5 | 1.12× | 1.35× | 1.66× |
 
-`SalienceRetentionPolicy` is registered for every graph engine, so a consumer who never mentions salience
-still gets this. **The shipped ceiling is the 2.5 column, not the 4.0 one**: `MaxSalience` defaults to 4, but
+`SalienceRetentionPolicy` is registered for every graph engine, so a consumer who raises the gain and never
+mentions salience still gets this. **The shipped ceiling is the 2.5 column, not the 4.0 one**: `MaxSalience` defaults to 4, but
 at the shipped `NoveltyWeight` of 1.5 the reachable maximum is `1 + 1.5 x 1` = **2.5**, so the default
 ceiling sits outside the reachable range and never binds. Reaching the right-hand column takes a raised
 `NoveltyWeight` — which is the knob that scales magnitude — so read 4.0 as the headroom a re-tuned
@@ -524,7 +528,8 @@ whether a verdict merely reorders or also drops, and `VerificationDepth` how man
 
 ### The seams you can replace
 
-Every one is `IMemory<Domain>Policy` (**D47**), registered in DI or passed per engine:
+Every one is `IMemory<Domain>Policy` (**D47**), registered in DI; all but age, retention and salience can
+also be passed per engine:
 
 | domain | plural? | default |
 |---|---|---|
@@ -697,7 +702,8 @@ Each of these cost a real measurement to find.
 - **A re-remember applies several update rules to the fields around the content**, and they are worth
   knowing together. **The rule for everything you supply is the same: say it and it lands, leave it out and
   what is stored survives.** `Headline` and `Grade` are overwritten only when you NAME one; `Metadata` and
-  `Signals` (and salience) keep what is stored when you supply nothing and REPLACE it wholesale when you do —
+  `Signals` (and salience) keep what is stored when you supply nothing or an EMPTY bag, so an empty bag cannot
+clear one, and REPLACE it wholesale when you supply a non-empty one —
   unless the write sets `MemoryWrite.KeepStoredGrade` or `KeepStoredMetadata`, when a stated grade or bag lands on a new
   entry only (**D361**, **D372**);
   `Difficulty` changes only when the signals bag names one; and `Stability`, `provenance_retrievability` and
@@ -913,7 +919,8 @@ and can expand for the rest. It is null when the content holds none of the query
 link) and for an expansion; **an authoritative entry still comes back whole**, because it is never returned truncated. Only a graph
 engine fills it.
 
-**`Score` is not `Relevance`.** `Relevance` is a rank position, 1 for the top hit of every recall. `Score` is 1 for an entry holding every
+**`Score` is not `Relevance`.** `Relevance` is source-specific and comparable only within one recall from one engine: a graph engine
+passes its store's normalized rank position through, and an engine that ranks by recency reports 1. `Score` is 1 for an entry holding every
 distinctive word of the query and 0 for one holding none, and a word counts by how rare it is among the entries the recall
 considered, so `what` and `did` do not make a weak hit strong. An identifier counts only whole and in the same case. It is
 lexical: a paraphrase found by an embedding reads low, and a high score is coverage, not an answer; its cosine is on the explained
@@ -1031,8 +1038,9 @@ engine and a blend implement it; the default limit is 10, because the lexical ba
 other than the write, each with the `MemoryUpdateBasis` that found it — `Lexical` (the store's own match over the write's
 words, which admits any shared token of three characters or more, so a common word brings noise) or `Similarity` (needs an
 embedder and a vector index; one that fails leaves the lexical list). It reads only: nothing is superseded, ended, linked or
-reinforced, and an ended entry, another scope or another task never appears. Each candidate is a `MemoryItem`, so its
-`Reference` and `Revision` are what `Supersedes` or `EndAsync` take. **A list the writer reads demotes nothing**: the
+reinforced, and an ended entry, another scope or another task never appears. Each candidate is a
+`MemoryUpdateCandidate(Item, Basis)` whose `Item` is a `MemoryItem`, so its `Reference` and `Revision` are what `Supersedes` or
+`EndAsync` take. **A list the writer reads demotes nothing**: the
 writer confirms (D239).
 
 **To have a host re-check a stored fact, write it with `MemoryWrite.Recheck` and record what the check concluded** — `Recheck` is an
@@ -1131,7 +1139,8 @@ implement) throws `NotSupportedException`. `MemoryChangeGate`'s agent path is un
 a host that holds the successor and calls after approval.
 
 **To read a task another host owns, ask for a view** (**D242**) — `IViewableMemory.ViewOf(taskKey, check)` on a graph engine or a blend
-returns an `IMemoryView` whose type has no write: `RecallAsync`, `ExpandAsync` and `RevisionOfAsync`, nothing else. **A read through it
+returns an `IMemoryView` whose type has no write: `RecallAsync`, `ExpandAsync` and `RevisionOfAsync`, plus the `TaskKey` it reads and
+the `Engines` whose entries it returns, nothing else. **A read through it
 moves nothing the owner holds** — no reinforcement, recalled-together edge, review-log row or age — because it is the engine's own recall and
 expansion with the write-back switched off, so it ranks and returns what the engine would. The reader builds its engine over the owner's
 store and the owner's engine name (`MemoryEngineBuilder.UseView("project/graph", "task")` does), and every result is a reference into the
@@ -1158,7 +1167,8 @@ var entry = expanded.Items[0];                    // the entry itself, full Cont
 var neighbours = expanded.Items.Skip(1);          // what it is connected to, as headlines
 ```
 
-`hops` is clamped to the engine's configured `Hops`; `charBudget` bounds the neighbours and never the entry.
+`hops` is clamped to the reading's `ExpandHops` — the lens's when it sets one, the engine's configured `Hops`
+otherwise; `charBudget` bounds the neighbours and never the entry.
 
 ### Walk outward from a recall
 
@@ -1563,7 +1573,8 @@ Console.WriteLine(mine is null
 
 Each entry carries the seed channels that matched it and its rank in each (`Ranks`, empty for a hop neighbour),
 and its `MemoryCandidateOutcome`: `Returned`, `Floored` by the ranking policy, `CutByLimit`, `FilteredByVerifier`
-(only with `VerificationFilters`) or `CutByBudget`. **Off by default, and explaining changes nothing the recall
+(only with `VerificationFilters`), `CutByBudget`, or `OutsideValidity` (gathered, but outside the query's valid-time
+reading, so never ranked). **Off by default, and explaining changes nothing the recall
 returns, reinforces or logs** — it reads the sets the recall already built, so objective (4) is not spent. A blend
 carries its members' lists, each entry naming its member, and re-reports what its own limit and budget removed;
 lexical, semantic and curated engines have no candidate stage and leave `Candidates` null.

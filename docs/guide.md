@@ -280,7 +280,8 @@ anything being wrong with it). They hang off the enum, so they read the same off
 - **Prompt overrides** live in the key-value store under `lyntai.prompt.<name>`; an override that
   drops a `{placeholder}` present in the default is rejected (falls back to the default, with a warning).
 - **Memory recall is bounded and fail-open:** FTS5 trigram match, LIKE fallback, capped per (task, scope) —
-  and it never throws into your prompt path (your own cancellation excepted).
+  and an engine's fault never throws into your prompt path; your own cancellation and your own mistake (an
+  unknown lens or ranking name) do (**D391**).
 - **Recall is not English-only, and needs no setup to not be.** A query splits into words for a spaced
   script and character **trigrams** for one without spaces, the same way on every backend, so
   `"我的配偶叫什么名字"` finds `"我的配偶是爱丽丝"`. Backends differ in how they RANK matches, never in which they find.
@@ -812,7 +813,8 @@ checkpoint, or a result over `GenerationPipelineJobOptions.MaxCheckpointBytes` (
 
 **`FalProvider` was written from fal.ai's public queue documentation and has been run against fal's own queue for
 an image model and a video model: a submit under `Key` auth, each status, a fetch, a cancel, an object-valued field
-and two failed requests were measured, as was what a failed or cancelled request bills: nothing (`docs/generation.md` §3).** Its URL segments, status vocabulary, cost fields, `ErrorField`, `AuthScheme`
+and two failed requests were measured, as was what a failed or cancelled request bills: a reported failure and a landed
+cancel bill nothing, and a cancel that does not land bills in full (`docs/generation.md` §3).** Its URL segments, status vocabulary, cost fields, `ErrorField`, `AuthScheme`
 and `QueryParameters` are options on `FalOptions`, so a host that finds a different wire corrects it in
 configuration. A free Hugging Face account can verify the wire through the Hugging Face router, which proxies
 fal's queue: `BaseUrl = "https://router.huggingface.co/fal-ai"`, `AuthScheme = "Bearer"`, an `hf_` token as the
@@ -842,8 +844,9 @@ key is unchanged, `UseTransientProviders()` builds one per call, and **cooldown 
 configuration, not the backend id**, so one tenant's rate limit never benches another's (`docs/DECISIONS.md`
 D30). A worked example: `docs/generation.md` §10.
 
-**Those routers carry no governance** — the budget, cache, rate limit and refusal screening live on the composed
-`ITextClient`. When the text providers themselves are what users edit, `UseTextProviderRegistry()` instead lets
+**The text routers carry no governance** — the budget, cache, rate limit and refusal screening live on the composed
+`ITextClient`; a media router from `IMediaRouterFactory` does carry the generation budget and rate limit when they are
+configured (`docs/generation.md` §9). When the text providers themselves are what users edit, `UseTextProviderRegistry()` instead lets
 the DEFAULT client route over them: `ITextProviderRegistry.Register(new(key, create))`, `Unregister(id)` and
 `SetDefaultCandidates(…)` take effect on the next call, and everything folded onto that client governs them. The
 provider is built at `Register`, so a mistake fails there. A named client keeps the providers it was composed

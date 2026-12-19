@@ -198,9 +198,9 @@ wrong when it writes against Lyntai:
 - A failed call returns a verdict, not an exception (your own cancellation still throws): check `reply.Verdict.IsOk()` and read `reply.Detail`. A bridge registered with `AddBridgeProvider` should report failure as a non-Ok `ProviderVerdict` on its reply; a delegate that throws is classified into a verdict by the router.
 - The `Lyntai` package is a starting set: nothing persists until you choose storage (`UseSqliteStorage` from Lyntai.Storage.Sqlite, `UsePostgresStorage` from Lyntai.Storage.Postgres, or `UseFileSystemStorage`), and media generation needs Lyntai.Generation.
 - An embedder is a registration of its own with `o.Produces = ProviderKinds.Vector`, even on a server that also hosts the chat model; `AddSemanticMemory()` then fails at startup when no embedder is registered.
-- Long-term memory goes through `AddMemory()` or `AddMemoryEngine(name, …)` and `IMemoryEngineFactory`. Graph memory decays by interference and hides rather than deletes; only an explicit `PruneAsync` or `ForgetAsync` call removes an entry.
+- Long-term memory goes through `AddMemory()` or `AddMemoryEngine(name, …)` and `IMemoryEngineFactory`. Graph memory decays by interference and buries rather than deletes; only an explicit `PruneAsync` or `ForgetAsync` call removes an entry.
 - Add a cross-cutting layer to the front door with `AddFrontDoorDecorator(order, …)` and a class derived from `DelegatingTextClient`; registering your own `ITextClient` discards the cache, budget and rate limit, silently when it is registered inside the `AddLyntai` callback or after it.
-- The builder extensions are in namespace `Lyntai`; `ITextClient`, `TextRequest`, `TextMessage` and `ProviderVerdict` are in `Lyntai.Inference`; the memory types are in `Lyntai.Memory`.
+- The builder extensions are in namespace `Lyntai`; `ITextClient`, `TextRequest`, `TextMessage` and `ProviderVerdict` are in `Lyntai.Inference`; the memory engines are in `Lyntai.Memory`, and `IMemoryStore` and `ICuratedMemoryStore` in `Lyntai.Storage`.
 <!-- agent-rules:end -->
 
 ## Contributing
@@ -212,7 +212,7 @@ Issues and pull requests are welcome. The working conventions are
 
 ## Credits
 
-Extracted from the good parts of four sibling projects: the storage/scoring/trace patterns of
+Extracted from the good parts of four sibling projects and mastra: the storage/scoring/trace patterns of
 **Gatherlight**, the provider abstraction of **Vidora**, the verdict-classification + memory of **Sonora**,
 mastra's **composable domain storage**, and odysseus's **streaming-aware fallback**.
 

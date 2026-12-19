@@ -25,7 +25,8 @@ promise is an **IL2026 / IL3050** warning, so:
 
 - **`verify` fails on any warning in a published project** (`node devtools/dev.mjs check-warnings`). That gate
   exists because four reflection-serialization calls — `JsonSerializer.Serialize(new { … })` on anonymous types,
-  in three generation backends — reached `Lyntai.Providers.Basic` while it advertised the opposite. The
+  in three generation backends, which then lived in `Lyntai.Providers.Basic` and live in `Lyntai.Generation` now —
+  reached that package while it advertised the opposite. The
   warnings were there the whole time; nothing failed on them.
 - **Build a request body with `JsonObject` or `Utf8JsonWriter`, never an anonymous type.** The reflection
   serializer is what breaks under trimming; `Payloads/OpenAiPayload.cs` is the pattern to copy.

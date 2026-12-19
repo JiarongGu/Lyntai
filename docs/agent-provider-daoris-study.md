@@ -1,6 +1,6 @@
 # The agent-provider layer against Daoris's accepted provider design — a study
 
-**Status: a study (`docs/documents.md`), 2026-10-29; every row it files is built and archived: AG10 to AG20; §10 answers a later request, A-LQ3 to A-LQ17, by rows AG25 to AG45 (A-LQ10 is declined and has none); §11 designs the run kept across turns (AG39, **D251**) and files AG46 to AG48; §12 answers a third, A-LQ18 to A-LQ24, and files AG49 to AG53, of which AG50 and AG53 wait on records (`TASKS.md` Part 518).** It reads Lyntai's layer
+**Status: a study (`docs/documents.md`), 2026-10-29; every row it files is built and archived: AG10 to AG20; §10 answers a later request, A-LQ3 to A-LQ17, by rows AG25 to AG45 (A-LQ10 is declined and has none); §11 designs the run kept across turns (AG39, **D251**) and files AG46 to AG48; §12 answers a third, A-LQ18 to A-LQ24, and files AG49 to AG53, of which AG50 and AG53 are open (their state is `TASKS.md` Part 518's roster).** It reads Lyntai's layer
 (`docs/agent-provider-layer.md`, **D219**, rows AG1 to AG9 closed in `docs/task-archive.md`) against two designs
 Daoris has since accepted, and files what a host that runs coding agents still needs from the layer as rows AG10 to
 AG20 in `TASKS.md` (all closed in `docs/task-archive.md` since) and **D233**. AG20 was ruled and built as **D234**, and §9 states how a host
@@ -421,9 +421,9 @@ no signed-in agent and no installed `codex` was used.
 | Need | Answer | Where |
 |---|---|---|
 | **A-LQ18** words that cut into the running turn, on a kept run | **built as AG49**: `IAgentRunSteering` beside `IAgentRun`, answering `injected`, `startedNewTurn` (read as a woken turn) or left to the host; `claude-agent-acp` 0.84.0 is the only record | **D347** |
-| **A-LQ19** a kept run on `codex-acp` and dsh | **planned, still blocked**: the §11.1 cells stay `Unknown`; a run here on 2026-11-15 reached dsh's wire and no key (`TASKS.md` Part 518) | AG50 |
+| **A-LQ19** a kept run on `codex-acp` and dsh | **open**: the §11.1 cells stay `Unknown`; a run here on 2026-11-15 reached dsh's wire and no key (`TASKS.md` Part 518) | AG50 |
 | **A-LQ20** another writer told apart | **built**: `AgentFailure.Conflict` `ConversationHeld`, read from `data.reason` and never the sentence | **D340** |
-| **A-LQ21** a Claude CLI kept run with stdin held | **built as AG51**: a turn per user line and a stop by the interrupt, both REAL on 2.1.281; a word on a busy run is refused, since the steer note's §8 shows it fold or become the next turn by the step, and the §11.1 column states the rest | AG51, **D375**; a word on a busy run waits on AG53's record (`TASKS.md` Part 518) |
+| **A-LQ21** a Claude CLI kept run with stdin held | **built as AG51**: a turn per user line and a stop by the interrupt, both REAL on 2.1.281; a word on a busy run is refused, since the steer note's §8 shows it fold or become the next turn by the step, and the §11.1 column states the rest | AG51, **D375**; a word on a busy run is AG53 (`TASKS.md` Part 518) |
 | **A-LQ22** Codex's sandbox, approval and effort on the exec door | **built in part**: the sandbox as `PermissionMode` and the effort; **the approval half is declined** because `exec` asks no one | **D341** |
 | **A-LQ23** sign-in state and sign-in per account home | **built**: `IAgentAuthSource`, a login handing its lines over while it waits; **ports declined** as the host's; a device-code flag is built since as `ProviderLoginRequest.DeviceCode`, which Codex carries and Claude refuses | **D342**; the device-code flag is **D345** |
 | **A-LQ24** child sessions declared, or their absence stated | **built as a statement**: `child-sessions` `Unsupported` on every door, naming the reading to rely on; declaring them as an option is built as AG52 | **D343**, **D346** |

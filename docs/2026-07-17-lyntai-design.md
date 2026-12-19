@@ -732,6 +732,7 @@ public interface IMemoryEngine {
   downstream independently checks it. **The re-admission order is not merely cosmetic**: `GraphMemoryEngine.ReinforceAsync` writes symmetric
   co-activation edges pairwise across `nodes.Take(CoActivationCap)`, so which re-admitted entries land inside
   that window — and so which edges get PERMANENTLY written to the store — depends on this ordering too.
+  *(2026-12-20: the cap this sentence names is `GraphMemoryOptions.CoRecallCap` today; the sentence is kept as written.)*
   **Ships two implementations, `MultiplicativeRankingPolicy` and `ReciprocalRankFusionPolicy` (THE DEFAULT
   as of 3.0)** — `Score = Σₛ wₛ / (K + rankₛ)`, summed over each candidate's 1-based RANK
   POSITION (never its raw value) on relevance (one term per source that matched the candidate), retrievability,
@@ -792,6 +793,8 @@ public interface IMemoryEngine {
   is the norm the other seven domains demonstrate, not a law this one was ever exempt from breaking when a
   measured defect said to. A domain earns a seam when a plausible alternative algorithm
   genuinely exists, not merely because it is a rule.
+  *(2026-12-20: the counts in this bullet are of their day; the domains are NINE today, and `.Seeding` is not
+  one of them — `docs/glossary.md` holds the list.)*
   <br>**`.Annotation` and `.Verification` are the two that read like exceptions and are not.** Both are
   MODEL-IN-THE-LOOP seams — the annotator records what a fact is ABOUT, which links entries on write and
   seeds recall from a subject the query names (D88); the verifier judges a recall's candidates — and both are
