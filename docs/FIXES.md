@@ -7,6 +7,24 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — SQLite's graph seed dropped the authoritative facts its query matched
+
+**Symptom.** A reading of `SqliteMemoryGraphStore.Merge` found that once a scope held `limit` or more authoritative facts
+the query did not match, the full-text seed returned only those and dropped every match, and that a matching
+authoritative fact ranked below the bm25 slice came back `Matched = false`, relevance 0. Postgres, in-memory and the
+file store order by grade, then match count.
+
+**Root cause.** The FTS query ranked by bm25 alone, so its `LIMIT` cut by match quality across grades, and `Merge`
+reserved `min(unmatched, limit)` slots for exact facts outside that slice before taking any match.
+
+**Fix.** The FTS query orders by grade, then bm25. `Merge` builds the page in the contract's order (matched exact
+facts, unmatched exact facts, associative matches) and renormalizes the gradient over the matches it kept.
+
+**Verify.** `MemoryGraphStoreContract.A_matching_exact_fact_survives_a_page_of_unmatched_ones` and
+`A_weakly_matching_exact_fact_is_reported_matched` failed on SQLite only and pass on all four backends.
+
+**Introduced by.** `4199069c` (2026-08-14), the 3.0 window as one commit.
+
 ## 2026-12-19 — An incremental dream marked a window read when its call failed or ran past the limit
 
 **Symptom.** Two readings of the Dreaming branch found that under `DreamRecipe.Increment`, the default, a

@@ -580,6 +580,45 @@ public static class MemoryGraphStoreContract
         Assert.All(hits, h => Assert.Equal(MemoryGrade.Authoritative, h.Grade));
     }
 
+    /// <summary>Within the authoritative block, MATCH QUALITY still orders: a scope holding <c>limit</c> or more
+    /// exact facts the query does not match keeps the one it does, first and reported matched. The defect this
+    /// guards reserved the page for the unmatched facts and dropped every match.</summary>
+    public static async Task A_matching_exact_fact_survives_a_page_of_unmatched_ones(IMemoryGraphStore store, string key)
+    {
+        await store.UpsertAsync(Write("e", key, "the meeting room is booked on fridays", MemoryGrade.Authoritative));
+        for (var i = 0; i < 4; i++)
+            await store.UpsertAsync(Write("e", key, $"an exact fact numbered {i}", MemoryGrade.Authoritative));
+        await store.UpsertAsync(Write("e", key, "the meeting notes need filing"));
+        await store.UpsertAsync(Write("e", key, "the meeting ran long"));
+
+        var hits = await store.SeedAsync("e", key, "s", "meeting", 3);
+
+        Assert.Equal(3, hits.Count);
+        Assert.All(hits, h => Assert.Equal(MemoryGrade.Authoritative, h.Grade));
+        Assert.Equal("the meeting room is booked on fridays", hits[0].Content);
+        Assert.True(hits[0].Matched);
+        Assert.True(hits[0].Relevance > 0, $"the matching exact fact must keep a positive relevance; got {hits[0].Relevance}");
+    }
+
+    /// <summary>An exact fact the query matches is reported MATCHED however weakly it matched: one that a
+    /// full-text score ranks below a page of stronger associative matches still leads the page, with a positive
+    /// relevance — never the <c>Matched = false, Relevance = 0</c> of a fact admitted by grade alone.</summary>
+    public static async Task A_weakly_matching_exact_fact_is_reported_matched(IMemoryGraphStore store, string key)
+    {
+        await store.UpsertAsync(Write("e", key,
+            "quarterly planning covers the budget, the hiring plan, the office move, the vendor review, the "
+            + "release calendar, the security audit and, near the end, one meeting", MemoryGrade.Authoritative));
+        for (var i = 0; i < 3; i++)
+            await store.UpsertAsync(Write("e", key, $"meeting meeting meeting {i}"));
+
+        var hits = await store.SeedAsync("e", key, "s", "meeting", 3);
+
+        Assert.Equal(3, hits.Count);
+        Assert.Equal(MemoryGrade.Authoritative, hits[0].Grade);
+        Assert.True(hits[0].Matched);
+        Assert.True(hits[0].Relevance > 0, $"the matching exact fact must keep a positive relevance; got {hits[0].Relevance}");
+    }
+
     /// <summary>Signals survive a round trip, including the values a careless serializer mangles. A lost
     /// signal has no symptom: the entry simply decays as if it had never been judged.</summary>
     public static async Task Signals_round_trip_through_the_store(IMemoryGraphStore store, string key)

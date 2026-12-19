@@ -1072,6 +1072,10 @@ every addition.
 
 ### Fixed
 
+- **A SQLite graph recall keeps the authoritative facts its query matched.** Through 3.5.3, once a scope held as many
+  authoritative facts as the candidate limit that the query did not match, every match was dropped from the page, and a
+  matching authoritative fact the full-text score ranked below the page reported `Matched = false` and relevance 0. The page
+  now orders matched authoritative facts, then unmatched ones, then associative matches, as the other backends do.
 - **Disposing the container releases the SQLite file `UseSqliteStorage` opened.** Through 3.5.3 the driver's connection pool kept the
   database (and its `-wal` and `-shm` files) open after the service provider was disposed, and a migration left its connections pooled
   too, so the file could not be deleted or moved until the process cleared every pool. The pool for that one file is now cleared when
