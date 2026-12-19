@@ -468,8 +468,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D396](#d396--the-vector-channels-hub-correction-runs-at-recall-from-stored-vectors-and-reports-the-score-it-ranks-by-2026-11-28) | 2026-11-28 | the vector channel's hub correction runs at recall, from stored vectors, and reports the score it… |
 | [D397](#d397--a-traversal-edge-carries-the-reached-entrys-out-degree-in-the-edges-own-kind-2026-11-29) | 2026-11-29 | a traversal edge carries the reached entry's out-degree in the edge's own kind |
 | [D398](#d398--a-dream-is-a-host-selected-reading-with-evidence-kept-at-the-source-2026-12-17) | 2026-12-17 | a dream is a host-selected reading, with evidence kept at the source |
+| [D399](#d399--a-dream-runs-over-what-was-added-and-is-checked-softly-by-default-2026-12-19) | 2026-12-19 | a dream runs over what was added and is checked softly, by default |
 
-**393 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**394 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9342,3 +9343,32 @@ copy, neither of which owns the inference. A wrong answer needs attribution to a
 intuition. Mere exposure is insufficient. Retire dependent summaries and request fresh ones
 from their originals. Keep the same proposal and support criteria after a correction.
 Count open claims separately so silence cannot raise measured precision.
+
+## D399 — a dream runs over what was added and is checked softly, by default (2026-12-19)
+
+**Standing.** Sets the defaults of D398's host recipe. The evidence is `docs/memory-measurements.md` §"Dreaming as it
+runs: a sequence replay (2026-12-18)" and §"Dreaming finished: X generated again, a touched review and consolidation
+(2026-12-19)".
+
+**Decided.** `DreamOptions` defaults to `DreamCheck.Soft` and `DreamRecipe.Incremental`: compact rows that list their
+known links, a link that states its use, windows seeded only by what the active generation has not read, and each new
+entry beside its three nearest read neighbours. Soft rejects a contradiction or a misattribution only, and a summary
+may leave details out unless it deletes the originals it folds; `Hard` and `Off` stay settings. A page may give a place
+to the other lens's ranking (`DreamArrangement.Blend`); a `wander` page that opens with lookup's top hit is its use.
+
+**Why.** A dream runs again and again over new and old entries, so its own tokens count. Without the bound an
+increment's windows grew from 6 to 12 and a tenth of the memory cost more than the base over half; with it every
+increment stays at five windows and costs about what the base did. Soft had the highest right share against Hard and
+Off in every final reading, and Hard cost most for nothing measured. Among bounded recipes the compact linked rows read
+at least as well as plain rows for about two thirds of the input, over two generations.
+
+**Rejected, kept as arms on `measure/dreaming-arms-dec19`.** The self-marked recipe (36% less input, lost wander precision);
+folding cited originals on the page and ordering it newest first (nothing added to the blend); reviewing an intuition
+only beside a touching entry (the bound had already cut reviews to at most 3% of a dream's input); an entry replacing
+the earlier dreams it cites, alone or with those dreams reopened by each new entry's neighbours (fewer entries kept,
+more input, and lower information per token than without).
+
+**Open.** Whether to dream at all is the generator's question, not the recipe's: on one private memory every dream a
+Claude Sonnet 5.5 generator made read below the originals alone on the same day, while `gpt-6.3-astra`'s read above
+them. Recommend dreaming to a host only with a generator whose bounded dream reads above that host's own originals in
+every reading.

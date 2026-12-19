@@ -1236,10 +1236,13 @@ counts original evidence reached by a walk. Start with originals and test each r
 3. Call `var plan = await journal.DreamAsync(book, new DreamOptions("reflect"))`. Review
    `plan.Before.Sources`, `plan.Before.Active`, `plan.After.Changes`, `plan.After.Tiers` and `plan.After.Calls`.
    The recipe checks references and quotations. A separate call through the named client checks each
-   proposed entry against its cited passages, including every assertion in the text and any editorial reason.
-   An association needs no explanation. A contradiction rejects the entry. A claim with no stated
+   proposed entry against its cited passages. `DreamOptions.Check` sets how hard: by default (`Soft`) only a
+   contradiction or a misattribution, a claim that states about one thing what the sources say about another,
+   rejects the entry, and a summary may leave details out unless it deletes the originals it folds. `Hard`
+   audits every assertion and any editorial reason, and a merge must keep every original's fact and reason.
+   `Off` makes no separate check. An association needs no explanation. A claim with no stated
    support marks the whole entry as an intuition for the reader to weigh.
-   A merge or destructive replacement must state each source's fact and any reason the source gave for it.
+   A destructive replacement must state each source's fact and any reason the source gave for it.
    **Review the result**, especially speakers, dates, exceptions and reasons. A model can miss a false claim.
 4. Approve all proposals with `await journal.ApplyAsync(plan)` or review a subset, for example
    `await journal.ApplyAsync(plan.Select([0, 2], promote: [2]))`. Indices start at zero.
@@ -1318,6 +1321,18 @@ groups and unsuccessful or declined replacements remain pending. Increase the li
 The [level tests](../tests/Lyntai.Tests/Memory/DreamingLevelsTests.cs)
 exercise the review and restart boundaries.
 
+**Dream what was added.** A dream runs again and again, each time over what arrived since the last one.
+The default `DreamOptions.Recipe` is `DreamRecipe.Incremental`: windows are seeded only with sources the
+active generation has not read, each new entry brings its three nearest read neighbours, and a window reopens
+at most three earlier dreams that share its seed's words, so a dream's cost follows what was added rather
+than the size of the memory. Rows are compact and list the window rows already linked to them, and a link
+must state the use it enables. `DreamRecipe.Checked` is the full-row recipe over every source, and the
+flags combine for a host that measures its own variant.
+
+**Arrange the page.** `graph.RecallAsync(query, new DreamArrangement { Blend = new(MemoryLenses.Lookup, 1, Lead: true) })`
+opens a `wander` page with lookup's top hit; `new(MemoryLenses.Wander, 1)` gives a lookup page's last place to
+wander. An entry both rankings hold is shown once. Without an arrangement the page is the query's own ranking.
+
 **Budget and routing.** Omit the options for exact merges only. In additive mode rebuilds
 precede ordinary windows. New originals seed ordinary windows first.
 Grouping uses shared words, event order, selected graph links including threads and the graph store's
@@ -1344,7 +1359,10 @@ endpoint validation. A failed window leaves the other proposals available for re
 The [agent bench](../bench/Lyntai.Benchmarks/DreamAgentBench.cs) selects a strong route at the host,
 using `AddCodexCliProvider` with `-c model_reasoning_effort=high` and a single candidate
 `codex-cli` with model `gpt-6.3-astra`. The deployment can change the model. The tier records the observed
-attempt. The CLI does not independently report what served it.
+attempt. The CLI does not independently report what served it. The generator decides whether a dream pays: on one
+private memory every dream a Claude Sonnet 5.5 generator made read below the originals alone, while
+`gpt-6.3-astra`'s read above them, so read the host's own questions against `DreamReading.Originals` before relying
+on a generator (`docs/memory-measurements.md` §"Dreaming finished: X generated again, a touched review and consolidation (2026-12-19)").
 
 **Lifetime.** One revision-checked catalogue write publishes an additive pass. It contains sensitive text and grows
 with each generation. Serialize source edits and withdrawals with publication in the host. Reopen after edits.

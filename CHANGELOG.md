@@ -390,6 +390,11 @@ every addition.
   date. Review an intuition after new evidence, a wrong answer or direct feedback. Read the
   dated outcomes with `snapshot.Score()` and rebuild dependent summaries on the next dream.
   Direct links need no explanation and keep their separate allowance on `wander`.
+  A dream runs over what was added since the last one: the default `DreamRecipe.Incremental` brings each new
+  entry beside its three nearest read neighbours, so a dream's cost follows what was added rather than the size of
+  the memory. `DreamOptions.Check` defaults to `Soft`, which rejects only a contradiction or a misattribution and
+  lets a summary leave details out; `Hard` and `Off` remain settings. `DreamArrangement.Blend` lets a page give a
+  place to the other lens's ranking, for example a `wander` page opening with lookup's top hit.
   Originals remain searchable by default. An explicit destructive fold removes supporting records and
   gives up undo. See `docs/memory.md` for the calls and the host's withdrawal responsibilities.
 
