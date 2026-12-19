@@ -7,6 +7,25 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — the in-process graph stores kept a caller's metadata dictionary by reference
+
+**Symptom.** A reading of `MemoryGraphState` found that the in-memory and file graph stores stored the very dictionary a write or
+an import passed, and handed it back on every read. A caller changing that bag, or one it read back, changed stored memory outside
+the store's lock; the file store then compared the next write against the changed bag, found no change and skipped the file, so
+the process and the disk disagreed.
+
+**Root cause.** `PlanUpsert`, `Refresh` and `PlanImportNodes` put `write.Metadata` into the record as given, and `ToNode` returned
+the record's own instance. The SQL stores serialize on write and parse on read, so they never shared one.
+
+**Fix.** `MemoryGraphState.Own` takes a read-only ordinal copy on write, refresh, import and the file store's load; a read returns
+that read-only copy, which a cast cannot change.
+
+**Verify.** `MemoryGraphStoreContract.Metadata_a_caller_changes_after_writing_or_reading_it_stays_as_stored` failed on the in-memory
+and file stores, passed on SQLite and Postgres, and passes on all four.
+
+**Introduced by.** The in-memory store held the caller's instance from the start; `aae8036d` (2026-09-23) carried it into the
+core the file store also runs (D174), where it first cost a skipped file write.
+
 ## 2026-12-20 — the file graph store's writes could land in part, on disk or in the process
 
 **Symptom.** A reading found four ways a failed step left the file store's journal, its memory files and the running process

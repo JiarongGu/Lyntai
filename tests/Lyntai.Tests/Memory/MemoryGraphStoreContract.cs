@@ -2254,6 +2254,28 @@ public static class MemoryGraphStoreContract
         Assert.DoesNotContain("stale", node.Metadata.Keys);
     }
 
+    /// <summary><b>The stored metadata is the store's own copy</b>: a caller changing the bag it wrote or imported, or one it read
+    /// back, changes nothing stored — as a SQL row cannot be changed through a dictionary.</summary>
+    public static async Task Metadata_a_caller_changes_after_writing_or_reading_it_stays_as_stored(IMemoryGraphStore store, string key)
+    {
+        var portable = Assert.IsAssignableFrom<IPortableMemoryGraphStore>(store);
+        var written = new Dictionary<string, string> { ["source"] = "runbook-v1" };
+        var id = await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "written", "written", MemoryGrade.Associative,
+            Stability, 1, written));
+        var imported = new Dictionary<string, string> { ["source"] = "runbook-v1" };
+        var import = (await portable.ImportNodesAsync("e", key, [new GraphNodeImport("s", "imported", "imported",
+            MemoryGrade.Associative, DateTimeOffset.UnixEpoch, 0, Stability, 5, MemorySignals.Empty, 0, 0, imported, [], 0, 0, 0, 0)])).Single();
+
+        written["source"] = "changed";
+        imported["source"] = "changed";
+        List<GraphNode> reads = [(await store.GetAsync("e", id))!, .. await store.SeedAsync("e", key, "s", null, 10)];
+        foreach (var read in reads)
+            if (read.Metadata is IDictionary<string, string> { IsReadOnly: false } bag) bag["source"] = "changed";
+
+        foreach (var held in new[] { id, import.Id })
+            Assert.Equal("runbook-v1", (await store.GetAsync("e", held))!.Metadata!["source"]);
+    }
+
     /// <summary><b>A write that keeps the stored metadata stamps a NEW entry only</b> (<see cref="GraphNodeWrite.KeepStoredMetadata"/>):
     /// on a held entry its bag lands neither over the stored one nor into an entry that holds none, as
     /// <see cref="GraphNodeWrite.GradeStated"/> keeps a grade. The write tools' stamp is the case: a model restating a host's entry

@@ -55,6 +55,11 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     public static bool SameRecord(GraphNodeRecord a, GraphNodeRecord b) =>
         a with { Metadata = null } == b with { Metadata = null } && SameMetadata(a.Metadata, b.Metadata);
 
+    /// <summary>The store's own read-only copy of a caller's bag: one it wrote, imported or read back can never change stored
+    /// memory outside the lock, nor leave the file store's copy on disk behind this one.</summary>
+    public static IReadOnlyDictionary<string, string>? Own(IReadOnlyDictionary<string, string>? metadata) =>
+        metadata is null ? null : new Dictionary<string, string>(metadata, StringComparer.Ordinal).AsReadOnly();
+
     private static bool SameMetadata(IReadOnlyDictionary<string, string>? a, IReadOnlyDictionary<string, string>? b) =>
         (a is null || a.Count == 0) ? (b is null || b.Count == 0)
         : b is not null && a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var v) && v == p.Value);
@@ -118,7 +123,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
         else
             change.Nodes.Add((null, new GraphRow(
                 new GraphNodeRecord(_nextId, write.Engine, write.TaskKey, write.Scope, write.Headline, write.Content,
-                    write.Grade, now, write.Metadata,
+                    write.Grade, now, Own(write.Metadata),
                     ValidFrom: Utc(write.ValidFrom ?? write.ValidFromIfUnset), ValidTo: Utc(write.ValidTo),
                     Recheck: write.Recheck),
                 new GraphNodeState(0, write.InitialStability, totals.Position, write.Signals, totals.Ordinal,
@@ -141,7 +146,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
                 // an AUTHORED headline survives a refresh that does not restate it (D91)
                 Headline = write.HeadlineStated ? write.Headline : record.Headline,
                 // an ABSENT bag is "no opinion" and keeps what is stored; a supplied one replaces it, unless it is for a new entry only
-                Metadata = write.KeepStoredMetadata || write.Metadata is null || write.Metadata.Count == 0 ? record.Metadata : write.Metadata,
+                Metadata = write.KeepStoredMetadata || write.Metadata is null || write.Metadata.Count == 0 ? record.Metadata : Own(write.Metadata),
                 // a STATED bound replaces and an unstated one keeps what is stored; the start a superseding write
                 // stamps goes only where none is held, so repeating it moves nothing
                 ValidFrom = ended ? record.ValidFrom : Utc(write.ValidFrom) ?? record.ValidFrom ?? Utc(write.ValidFromIfUnset),
@@ -572,7 +577,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             planned[identity] = id;
             change.Nodes.Add((null, new GraphRow(
                 new GraphNodeRecord(id, engine, taskKey, node.Scope, node.Headline, node.Content, node.Grade,
-                    node.CreatedAt, node.Metadata is { Count: > 0 } ? node.Metadata : null,
+                    node.CreatedAt, node.Metadata is { Count: > 0 } ? Own(node.Metadata) : null,
                     ValidFrom: Utc(node.ValidFrom), ValidTo: Utc(node.ValidTo), SupersededAt: Utc(node.SupersededAt),
                     EndedReason: node.EndedReason, Recheck: node.Recheck, ConfirmedAt: Utc(node.ConfirmedAt)),
                 new GraphNodeState(node.RecallCount, node.Stability, MemoryGraphAnchor.Behind(head.Position, node.Age),

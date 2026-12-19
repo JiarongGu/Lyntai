@@ -198,7 +198,7 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
             "authoritative" => MemoryGrade.Authoritative,
             var other => throw new FormatException($"'{other}' is not a grade"),
         },
-        h.Time("created") ?? throw new FormatException("'created' is required"), h.Map("metadata"),
+        h.Time("created") ?? throw new FormatException("'created' is required"), MemoryGraphState.Own(h.Map("metadata")),
         ValidFrom: h.Time("validFrom"), ValidTo: h.Time("validTo"), SupersededBy: h.Long("supersededBy"),
         SupersededAt: h.Time("supersededAt"), EndedReason: h.String("endedReason"), Revision: h.Long("revision") ?? 0,
         Recheck: h.String("recheck"), ConfirmedAt: h.Time("confirmedAt"));
