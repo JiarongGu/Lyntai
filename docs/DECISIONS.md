@@ -474,8 +474,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D402](#d402--the-file-graph-store-commits-a-write-with-one-journal-line-after-the-memory-files-it-cannot-rebuild-2026-12-20) | 2026-12-20 | the file graph store commits a write with one journal line, after the memory files it cannot rebuild |
 | [D403](#d403--a-graph-store-reads-a-non-finite-advance-as-none-and-drops-a-non-finite-signal-2026-12-20) | 2026-12-20 | a graph store reads a non-finite advance as none and drops a non-finite signal |
 | [D409](#d409--an-entrys-revision-moves-only-on-a-real-change-on-every-graph-store-2026-12-20) | 2026-12-20 | an entry's revision moves only on a real change, on every graph store |
+| [D410](#d410--a-graph-store-deletes-conditionally-on-the-entry-as-judged-and-the-derivable-prune-uses-it-2026-12-20) | 2026-12-20 | a graph store deletes conditionally, on the entry as judged, and the derivable prune uses it |
 
-**399 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**400 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9517,3 +9518,27 @@ reviewed before an identical re-remember read `Changed` on two backends and `End
 (**D410**) could never hold through one.
 
 **Re-opens** when a field added to the entry must count as a change, which its store's SET and `SameRecord` then both name.
+
+## D410 — a graph store deletes conditionally, on the entry as judged, and the derivable prune uses it (2026-12-20)
+
+**Standing.** Decided by the steward as a contract change, and widened from the revision by the agent who built it; built.
+
+**Decided.** `IConditionalDeleteMemoryGraphStore.DeleteIfUnchangedAsync` removes an entry only while it reads as the caller
+judged it, the read and the delete in one transaction or under the lock (SQLite's `BEGIN IMMEDIATE`; on Postgres the position, the
+entry and its outgoing edges locked in a writer's order; the file store as its `DeleteAsync`, with no journal line). What "reads as
+judged" means is `Unchanged`, one static rule beside the member: the revision, recall count, stability, difficulty, signals, the
+four ages and the connections. All four stores hold it; the derivable prune passes the entry it judged, and a store without it
+keeps the unconditional `DeleteAsync`.
+
+**Why.** The steward's guard was the revision, but a touch, a link and a re-remember that changes nothing move none (**D409**),
+and each resets what the prune judges, so a revision guard deleted the very entry a recall had just reinforced.
+
+**Rejected.** The unconditional delete after a re-read (a write in that round trip is lost). The revision alone (above). Moving
+the revision on a touch or a link (it would stale every review **D241** guards). A use counter beside the revision (a migration
+on both SQL stores and a journal change, for what the reading already says).
+
+**What it does not make whole.** Any write to the engine moves every age, so a delete racing a write elsewhere keeps the entry
+for the next prune. A re-remember of the engine's newest entry with no new signals changes nothing a judgement reads and is not
+seen; deleting it is what the judgement asked.
+
+**Re-opens** when a busy engine's prune is observed to keep too much, which a use counter beside the revision would answer.

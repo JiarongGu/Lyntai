@@ -396,6 +396,10 @@ every addition.
 
 ### Added
 
+- **A graph store can delete an entry only while it reads as judged** (**D410**). `IConditionalDeleteMemoryGraphStore`
+  (`DeleteIfUnchangedAsync`, and the `Unchanged` rule it applies) is held by all four shipped stores, and the graph engine's prune
+  under a derivable age policy deletes through it, so a touch, a link or a re-remember landing after the prune judged an entry keeps
+  it. A host's own store without it keeps the unconditional delete.
 - **Dreaming is available as a host recipe** in `samples/Lyntai.Dreaming` (**D398**). Approve individual
   refinements and two-way associations, revise earlier summaries and select short rules for context.
   Call `DreamAsync` to group without embeddings and check claims before review, and a fold's reasons whenever it

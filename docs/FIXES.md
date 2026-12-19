@@ -7,6 +7,24 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — The derivable prune deleted an entry a write had just reinforced
+
+**Symptom.** A touch, a link or a re-remember landing after the derivable prune re-read an entry and before it deleted it was lost
+with the entry: the delete removed by id, whatever had happened since the judgement.
+
+**Root cause.** `IMemoryGraphStore.DeleteAsync` takes ids and no condition, so the re-read before it narrowed the window to one round
+trip and could not close it; a revision guard would not have either, since none of those writes moves the revision (**D409**).
+
+**Fix.** `IConditionalDeleteMemoryGraphStore.DeleteIfUnchangedAsync` deletes only while the entry reads as judged
+(`IConditionalDeleteMemoryGraphStore.Unchanged`), atomically on all four stores, and `GraphMemoryEngine.PruneAsync` passes the
+entry it judged when the store holds it (**D410**).
+
+**Verify.** `MemoryAuthoritativeSurvivalTests.A_write_between_the_derivable_prune_judgement_and_its_delete_keeps_the_entry` (a touch,
+an identical re-remember) failed first and passes after; `MemoryGraphStoreContract.A_conditional_delete_keeps_an_entry_changed_since_its_judgement`
+passes on all four backends; the prune suites pass unchanged.
+
+**Introduced by.** `dec8fd71` (2026-12-20), which added the re-read and named the window it left; not a regression.
+
 ## 2026-12-20 — An identical re-remember staled a review on SQLite and Postgres and on neither in-process store
 
 **Symptom.** An end or confirmation guarded by the revision read before an identical re-remember answered `Changed` on SQLite and
