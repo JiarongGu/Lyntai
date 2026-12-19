@@ -348,8 +348,8 @@ public sealed class GraphMemoryEngine(
         CheckRecheck(write);
 
         // A repeat of a keyed write answers its receipt BEFORE the embed and the annotation, which are the costly steps
-        var call = await KeyedRememberAsync(write, ct).ConfigureAwait(false);
-        if (call.Replay is { } repeat) return await ReplayedRememberAsync(repeat, declared, ct).ConfigureAwait(false);
+        var call = await KeyedRememberAsync(write, declared, ct).ConfigureAwait(false);
+        if (call.Replay is { } repeat) return await ReplayedRememberAsync(repeat, write.TaskKey, declared, ct).ConfigureAwait(false);
 
         var prepared = await PrepareAsync(write, predecessors.Count > 0 ? _clock() : null, ct).ConfigureAwait(false);
         var (node, search, annotated, answered) = (prepared.Node, prepared.Search, prepared.Annotation, prepared.Answered);
@@ -359,7 +359,8 @@ public sealed class GraphMemoryEngine(
         {
             var keyed = await keyedStore.UpsertKeyedAsync(node, call.Key!, ct).ConfigureAwait(false);
             // a racing repeat found the key answered inside the store's own transaction, so nothing was applied here
-            if (keyed.Replayed) return await ReplayedRememberAsync(ReplayedWrite(keyed.Receipt!), declared, ct).ConfigureAwait(false);
+            if (keyed.Replayed)
+                return await ReplayedRememberAsync(ReplayedWrite(keyed.Receipt!), write.TaskKey, declared, ct).ConfigureAwait(false);
             (id, receipt) = (keyed.Value, ToReceipt(keyed.Receipt!, false));
         }
         else
@@ -378,12 +379,13 @@ public sealed class GraphMemoryEngine(
         { Receipt = receipt };
     }
 
-    /// <summary>A repeat its receipt answers still owes the links it declares: the entry and the receipt commit before they are written,
-    /// so the call that failed on them is answered here, restamped rather than weighted (<see cref="MemoryWrite.Links"/>).</summary>
-    private async Task<MemoryWriteResult> ReplayedRememberAsync(MemoryWriteResult repeat, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared,
-        CancellationToken ct)
+    /// <summary>A repeat its receipt answers still owes the declared links the first call did not write: the entry and the receipt
+    /// commit before they are written, so the call that failed on them is answered here (<see cref="MemoryWrite.Links"/>).</summary>
+    private async Task<MemoryWriteResult> ReplayedRememberAsync(MemoryWriteResult repeat, string taskKey,
+        IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
     {
-        await WriteDeclaredAsync(long.Parse(repeat.Reference.Id, CultureInfo.InvariantCulture), declared, ct).ConfigureAwait(false);
+        await WriteMissingDeclaredAsync(long.Parse(repeat.Reference.Id, CultureInfo.InvariantCulture), taskKey, declared, ct)
+            .ConfigureAwait(false);
         return repeat;
     }
 
@@ -662,12 +664,13 @@ public sealed class GraphMemoryEngine(
     private static string? StatedMetadata(MemoryWrite write) =>
         write.KeepStoredMetadata ? $"{MemoryFingerprint.Bag(write.Metadata)}/new-only" : MemoryFingerprint.Bag(write.Metadata);
 
-    // the declared links as the call stated them, in no particular order; folded in only when stated, by the same rule
-    private static string? StatedLinks(MemoryWrite write) =>
-        write.Links is not { Count: > 0 } links
+    // the declared links as resolved, so two spellings of one id are one statement, in no particular order; folded in only when
+    // stated, by the same rule
+    private static string? StatedLinks(IReadOnlyList<(long To, string Kind, bool Symmetric)> declared) =>
+        declared.Count == 0
             ? null
-            : string.Join(',', links
-                .Select(l => MemoryFingerprint.Of(MemoryOperationKind.Remember, l.To.Engine, l.To.Id, l.Kind, l.Symmetric))
+            : string.Join(',', declared
+                .Select(l => MemoryFingerprint.Of(MemoryOperationKind.Remember, l.To, l.Kind, l.Symmetric))
                 .Order(StringComparer.Ordinal));
 
     private static void RequireKeyText(string key)
@@ -690,7 +693,7 @@ public sealed class GraphMemoryEngine(
     /// <summary>A keyed write's key, its store, and — when the key already answers it — the answer, read BEFORE the embed and the
     /// annotation so a repeat costs neither. A key that answered another call refuses.</summary>
     private async Task<(IKeyedMemoryGraphStore? Store, GraphOperationKey? Key, MemoryWriteResult? Replay)> KeyedRememberAsync(
-        MemoryWrite write, CancellationToken ct)
+        MemoryWrite write, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
     {
         if (write.OperationKey is not { } operationKey) return (null, null, null);
         if (write.Supersedes is { Count: > 0 } || write.Disputes is { Count: > 0 } || write.Amends is { Count: > 0 })
@@ -699,7 +702,7 @@ public sealed class GraphMemoryEngine(
                 $"{nameof(ISupersedingMemory.SupersedeAsync)} and {nameof(IKeyedMemory.RelateKeyedAsync)}. Nothing was written.", nameof(write));
         object?[] stated = [Name, write.TaskKey, write.Scope, write.Content, write.Headline, StatedGrade(write),
             StatedMetadata(write), write.ValidFrom, write.ValidTo, write.Recheck];
-        if (StatedLinks(write) is { } links) stated = [.. stated, links];
+        if (StatedLinks(declared) is { } links) stated = [.. stated, links];
         var (keyed, key) = Keyed(new KeyedCall(operationKey, MemoryOperationKind.Remember,
             MemoryFingerprint.Of(MemoryOperationKind.Remember, stated)), write.TaskKey);
         var held = await keyed.ReceiptAsync(Name, write.TaskKey, operationKey, key.At, ct).ConfigureAwait(false);
@@ -758,16 +761,19 @@ public sealed class GraphMemoryEngine(
         GraphOperationKey? key = null;
         if (supersession.OperationKey is { } operationKey)
         {
-            var (_, made) = Keyed(new KeyedCall(operationKey, MemoryOperationKind.Supersede, MemoryFingerprint.Of(
-                MemoryOperationKind.Supersede, Name, write.TaskKey, write.Scope, write.Content, write.Headline, StatedGrade(write),
+            object?[] stated = [Name, write.TaskKey, write.Scope, write.Content, write.Headline, StatedGrade(write),
                 StatedMetadata(write), write.ValidFrom, write.ValidTo, write.Recheck, supersession.Reason.Trim(),
-                string.Join(',', ids.Select(i => FormattableString.Invariant($"{i}@{expected[i]}"))))), write.TaskKey);
+                string.Join(',', ids.Select(i => FormattableString.Invariant($"{i}@{expected[i]}")))];
+            if (StatedLinks(declared) is { } links) stated = [.. stated, links];
+            var (_, made) = Keyed(new KeyedCall(operationKey, MemoryOperationKind.Supersede,
+                MemoryFingerprint.Of(MemoryOperationKind.Supersede, stated)), write.TaskKey);
             key = made;
             var held = await atomic.ReceiptAsync(Name, write.TaskKey, operationKey, key.At, ct).ConfigureAwait(false);
             if (held is not null)
             {
                 if (held.Kind != key.Kind || !string.Equals(held.Fingerprint, key.Fingerprint, StringComparison.Ordinal))
                     throw new MemoryKeyConflictException(operationKey, write.TaskKey, held.Kind);
+                await WriteMissingDeclaredAsync(held.NodeId, write.TaskKey, declared, ct).ConfigureAwait(false);
                 return await ReplayedSupersessionAsync(held, ids, ct).ConfigureAwait(false);
             }
         }
@@ -809,8 +815,11 @@ public sealed class GraphMemoryEngine(
             return new MemorySupersessionResult(false, null, null, predecessors);
         var receipt = applied.Receipt is { } landed ? ToReceipt(landed, applied.Replayed) : null;
         if (applied.Replayed)   // a racing repeat found the key answered inside the store's own transaction
+        {
+            await WriteMissingDeclaredAsync(applied.SuccessorId!.Value, write.TaskKey, declared, ct).ConfigureAwait(false);
             return new MemorySupersessionResult(true, Ref(applied.SuccessorId!.Value), applied.SuccessorRevision?.ToString(CultureInfo.InvariantCulture),
                 predecessors) { Receipt = receipt };
+        }
 
         var successorId = applied.SuccessorId!.Value;
         var (indexed, recorded) = await AfterStoreAsync(successorId, write, prepared.Search, prepared.Annotation, declared, ct)
@@ -1286,6 +1295,19 @@ public sealed class GraphMemoryEngine(
         if (declared.Count > 0)
             await store.LinkManyAsync(Name, [.. declared.Select(d => new GraphEdgeWrite(id, d.To, d.Kind, 1, d.Symmetric) { Accumulate = false })],
                 ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The declared links a replayed keyed call owes: only those its entry does not hold, so a repeat after a write that
+    /// landed whole stamps nothing, and one after a write whose links failed heals them. Every store that holds a receipt reads
+    /// typed links (<see cref="IKeyedMemoryGraphStore"/>).</summary>
+    private async Task WriteMissingDeclaredAsync(long id, string taskKey, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared,
+        CancellationToken ct)
+    {
+        if (declared.Count == 0 || store is not ITypedLinkMemoryGraphStore typed) return;
+        var held = (await typed.LinksAmongAsync(Name, taskKey, [id, .. declared.Select(d => d.To)],
+            [.. declared.Select(d => d.Kind).Distinct(StringComparer.Ordinal)], ct).ConfigureAwait(false)).ToHashSet();
+        await WriteDeclaredAsync(id, [.. declared.Where(d => !held.Contains(new GraphTypedLink(id, d.To, d.Kind))
+            || (d.Symmetric && !held.Contains(new GraphTypedLink(d.To, id, d.Kind))))], ct).ConfigureAwait(false);
     }
 
     /// <summary>Asks every linking policy for its links and writes their union in ONE batch that restamps rather than adds, so a
@@ -2129,19 +2151,25 @@ public sealed class GraphMemoryEngine(
             && ((floorValue > 0 && Retrievability(n) < floorValue)
                 || (createdBefore is DateTimeOffset before && n.CreatedAt < before));
 
-        // the scan is a snapshot, and nothing serializes a write with it: each entry is judged again as it stands now, so one
-        // promoted, ended or reinforced since is kept. The store's delete is unconditional, so the window narrows to this read.
+        // the scan is a snapshot, and nothing serializes a write with it: each entry is judged again as it stands now and deleted
+        // straight after, so one promoted, ended or reinforced since is kept. The delete is unconditional, so a write landing between
+        // an entry's own read and its delete is still lost; that window is one round trip, never the rest of the batch.
         var doomed = new List<GraphNode>();
+        var count = 0;
         foreach (var candidate in candidates.Where(Fails))
             if (await store.GetAsync(Name, candidate.Id, ct).ConfigureAwait(false) is { } now
-                && string.Equals(now.TaskKey, taskKey, StringComparison.Ordinal) && Fails(now))
+                && string.Equals(now.TaskKey, taskKey, StringComparison.Ordinal) && Fails(now)
+                && await store.DeleteAsync(Name, [now.Id], ct).ConfigureAwait(false) is var deleted and > 0)
+            {
+                count += deleted;
                 doomed.Add(now);
+            }
 
-        if (doomed.Count == 0) return 0;
+        if (count == 0 || !_vectors.Wired) return count;
 
-        var count = await store.DeleteAsync(Name, [.. doomed.Select(n => n.Id)], ct).ConfigureAwait(false);
-        var doomedIds = doomed.Select(n => n.Id).ToHashSet();
-        await _vectors.RemoveAsync(doomed, [.. candidates.Where(n => !doomedIds.Contains(n.Id))], ct).ConfigureAwait(false);
+        // what survives is read after the deletes, so a scope another instance wrote into meanwhile keeps its collection
+        var surviving = await store.SeedAsync(Name, taskKey, scope, query: null, limit: int.MaxValue, ct).ConfigureAwait(false);
+        await _vectors.RemoveAsync(doomed, surviving, ct).ConfigureAwait(false);
         return count;
     }
 
@@ -2399,10 +2427,12 @@ public sealed class GraphMemoryEngine(
             {
                 if (nodes[i].SupersededBy is not { } by || !map.TryGetValue(by, out var successor)) continue;
                 var at = nodes[i].Node.SupersededAt!.Value;
-                if (results[i].Inserted
-                    || (await store.GetAsync(Name, results[i].Id, ct).ConfigureAwait(false) is { SupersededBy: null } held
-                        && held.SupersededAt == at))
+                if (results[i].Inserted)
                     named.Add(new GraphSupersession(results[i].Id, successor, at));
+                // matched to the microsecond, which every store keeps (Postgres keeps no finer): the file carries 100 ns ticks
+                else if (await store.GetAsync(Name, results[i].Id, ct).ConfigureAwait(false) is { SupersededBy: null, SupersededAt: { } ended } held
+                    && Math.Abs((ended - at).Ticks) < TimeSpan.TicksPerMicrosecond)
+                    named.Add(new GraphSupersession(held.Id, successor, ended));
             }
             if (named.Count > 0) await temporal.SupersedeAsync(Name, named, ct).ConfigureAwait(false);
         }

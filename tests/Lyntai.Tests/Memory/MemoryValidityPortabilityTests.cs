@@ -271,9 +271,10 @@ public class MemoryValidityPortabilityTests
         Assert.Equal((Mar, berlin.Id), (paris.SupersededAt, paris.SupersededBy));
     }
 
-    /// <summary>Stores and carries valid time like the in-process store, but cannot name a successor: the step an
-    /// import takes last.</summary>
-    private sealed class CutShortStore : DelegatingGraphStore, IPortableMemoryGraphStore, ITemporalMemoryGraphStore
+    /// <summary>Stores and carries valid time like the store it wraps (the in-process one by default), but cannot name a
+    /// successor: the step an import takes last.</summary>
+    internal sealed class CutShortStore(IMemoryGraphStore? inner = null)
+        : DelegatingGraphStore(inner), IPortableMemoryGraphStore, ITemporalMemoryGraphStore
     {
         private IPortableMemoryGraphStore Portable => (IPortableMemoryGraphStore)Inner;
 

@@ -268,11 +268,11 @@ internal static class StoreFault
 /// own body then routes through THIS double's <c>TouchAsync</c>, <c>LinkManyAsync</c> and <c>RecordReviewsAsync</c>,
 /// so a hostile or counting override still sees the write-back. A double that must intercept it re-lists
 /// <see cref="IMemoryGraphStore"/> and declares it itself.</para></summary>
-internal class DelegatingGraphStore : IMemoryGraphStore
+internal class DelegatingGraphStore(IMemoryGraphStore? inner = null) : IMemoryGraphStore
 {
-    /// <summary>The real store. Typed as the INTERFACE, because the in-process store takes the two
-    /// default-body members from the interface rather than declaring them.</summary>
-    protected IMemoryGraphStore Inner { get; } = new Lyntai.Storage.InMemory.InMemoryMemoryGraphStore();
+    /// <summary>The real store: the one given, else an in-process one. Typed as the INTERFACE, because the in-process store takes
+    /// the two default-body members from the interface rather than declaring them.</summary>
+    protected IMemoryGraphStore Inner { get; } = inner ?? new Lyntai.Storage.InMemory.InMemoryMemoryGraphStore();
 
     /// <summary>Called with the member's name before every forward.</summary>
     protected virtual void OnCall(string member) { }
