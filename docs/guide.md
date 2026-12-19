@@ -1,8 +1,9 @@
 # Lyntai guide
 
 The consuming reference for [Lyntai](../README.md): every feature, the semantics it guarantees, and a sample
-for each. The [README](../README.md) is the overview, the quickstart and the package list. Long-term memory and
-media generation have guides of their own, `docs/memory.md` and `docs/generation.md`.
+for each. The [README](../README.md) is the overview, the quickstart and the package list. Long-term memory,
+media generation and CLI agent sessions have guides of their own, `docs/memory.md`, `docs/generation.md` and
+`docs/agent-sessions.md`.
 
 **This guide documents the working tree, not only the newest package**: anything that has not shipped yet is
 listed under `## Unreleased` in `CHANGELOG.md`, so check there before assuming a member below is in the
@@ -279,10 +280,16 @@ anything being wrong with it). They hang off the enum, so they read the same off
   ```
 - **Prompt overrides** live in the key-value store under `lyntai.prompt.<name>`; an override that
   drops a `{placeholder}` present in the default is rejected (falls back to the default, with a warning).
-- **Memory recall is bounded and fail-open**: an engine's fault never throws into your prompt path; your own
-  cancellation and your own mistake (an unknown lens or ranking name) do (**D391**). Recall needs no setup for
-  a script without spaces, and a model can learn what a fact is about (`AddMemoryAnnotation()`) or judge which
-  recalled entries answered (`AddMemoryVerification()`), each opt-in: `docs/memory.md` is the contract.
+- **Memory recall is bounded and fail-open:** `IMemoryStore` caps entries per (task, scope), degrades from an
+  index match to a substring match to the most recent, and never throws on a query it cannot match. Composing
+  over an engine is fail-open too: a faulting engine leaves your prompt as it was, and only your own
+  cancellation or mistake (an unknown lens or ranking name, an incoherent reading) reaches you (**D255**).
+- **Recall is not English-only, and needs no setup to not be.** A query splits into words for a spaced
+  script and character **trigrams** for one without spaces, the same way on every backend, so
+  `"我的配偶叫什么名字"` finds `"我的配偶是爱丽丝"`. Backends differ in how they RANK matches, never in which they
+  find (**D55**).
+- **A model can learn what a fact is about** (`AddMemoryAnnotation()`) **or judge which recalled entries
+  answered** (`AddMemoryVerification()`), each opt-in: `docs/memory.md` is the contract.
 - **Name an LLM client per use.** `AddTextClient("memory-fast", c => c.UseProviders("ollama", "openai"))`,
   resolved through `ITextClientFactory`. A name selects backends — its **fallback order** — never
   permissions: every named client carries the same cache, budget, rate limit and refusal screening.
@@ -469,8 +476,10 @@ await foreach (var step in engine.WalkAsync(new MemoryQuery("proj", "code", "gat
 ```
 
 `step.Items` is everything held so far; an entry held as a headline is **upgraded** in place when a later step
-expands it. It decays by interference rather than the clock (**D40**), buries rather than deleting (**D41**),
-reserves slots for an `Authoritative` entry (**D56**), and takes its ranking and forgetting curve as seams.
+expands it. The graph engine decays by interference rather than the clock (**D40**), and decay buries rather
+than deletes: an entry is hidden because something outranks it, never because it crossed a threshold, and stays
+reachable directly or through a neighbour (**D41**). It reserves slots for an `Authoritative` entry (**D56**),
+and takes its ranking and forgetting curve as seams; `DsrRetrievability` is the only shipped curve (**D49**).
 
 Entries returned together get linked, so a later recall spreads through those links to material it never
 literally matched. Graph memory persists in memory, on SQLite and Postgres, and in files. `docs/memory.md` is
@@ -792,8 +801,9 @@ configuration, not the backend id**, so one tenant's rate limit never benches an
 D30). A worked example: `docs/generation.md` §10.
 
 **The text routers carry no governance** — the budget, cache, rate limit and refusal screening live on the composed
-`ITextClient`; a media router from `IMediaRouterFactory` does carry the generation budget and rate limit when they are
-configured (`docs/generation.md` §9). When the text providers themselves are what users edit, `UseTextProviderRegistry()` instead lets
+`ITextClient`; a media router from `IMediaRouterFactory` (`docs/generation.md` §10) does carry the generation budget
+and rate limit when they are configured (§9). When the text providers themselves are what users edit,
+`UseTextProviderRegistry()` instead lets
 the DEFAULT client route over them: `ITextProviderRegistry.Register(new(key, create))`, `Unregister(id)` and
 `SetDefaultCandidates(…)` take effect on the next call, and everything folded onto that client governs them. The
 provider is built at `Register`, so a mistake fails there. A named client keeps the providers it was composed

@@ -14,7 +14,7 @@ Rules for writing code against Lyntai:
 - An embedder is a registration of its own with `o.Produces = ProviderKinds.Vector`, even on a server that also hosts the chat model; `AddSemanticMemory()` then fails at startup when no embedder is registered.
 - Long-term memory goes through `AddMemory()` or `AddMemoryEngine(name, …)` and `IMemoryEngineFactory`. Graph memory decays by interference and buries rather than deletes; only an explicit `PruneAsync` or `ForgetAsync` call removes an entry.
 - Add a cross-cutting layer to the front door with `AddFrontDoorDecorator(order, …)` and a class derived from `DelegatingTextClient`; registering your own `ITextClient` discards the cache, budget and rate limit, silently when it is registered inside the `AddLyntai` callback or after it.
-- The builder extensions are in namespace `Lyntai`; `ITextClient`, `TextRequest`, `TextMessage` and `ProviderVerdict` are in `Lyntai.Inference`; the memory engines are in `Lyntai.Memory`, and `IMemoryStore` and `ICuratedMemoryStore` in `Lyntai.Storage`.
+- The builder extensions are in namespace `Lyntai`; `ITextClient`, `TextRequest`, `TextMessage` and `ProviderVerdict` are in `Lyntai.Inference`; `IMemoryEngine` is in `Lyntai.Memory` and the concrete engines in `Lyntai.Memory.Engines`, and `IMemoryStore` and `ICuratedMemoryStore` in `Lyntai.Storage`.
 <!-- agent-rules:end -->
 
 ## Docs

@@ -358,8 +358,11 @@ exist reads exactly like one about a Part that does._
 
 ## How to work a task (evergreen)
 
-- **The rules are `AGENTS.md` §Before changing anything** (TDD, commit per task with approval, a general
-  capability) and `.claude/rules/task-lifecycle.md` (a finished task moves to `docs/task-archive.md`).
+- **The rules are `AGENTS.md` §Before changing anything** (TDD, commit per task with approval), its §What
+  this is (a general capability, never one consumer's shape) and `.claude/rules/task-lifecycle.md` (a finished
+  task moves to `docs/task-archive.md`).
+- **Describe a change structurally in its commit message**: what moved and why, with no machine path or
+  private name (the shared `sensitive-info` rule, which the pre-commit guard enforces).
 - **Deviate from a task's suggested steps when the code disagrees** — the spec's *contract* (interfaces,
   semantics) is authoritative; a task's step list is a suggestion. Record real deviations in the commit
   message.

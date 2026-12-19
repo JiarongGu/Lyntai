@@ -74,8 +74,10 @@ failure would be silent, so it is asserted:
 `GraphMemoryWiringTests.Two_named_engines_carry_independent_option_sets`.
 
 Anything not named per engine falls back to the container registration, and anything not registered falls
-back to the shipped default. That three-step resolution holds for every seam `UseGraph` can name; the age,
-retention and salience policies are a property of the deployment and resolve from the container only.
+back to the shipped default. `UseGraph` names the ranking, the forgetting curve, the annotator, the verifier,
+the retrieval channels and which registered linking policies apply; its named rankings and lenses only add to
+the built-in ones, with no container step. Traversal, age, retention and salience are a property of the
+deployment and resolve from the container only.
 
 ## 2b. Is this part of the LLM cycle, or a generic store? — lifetime and scoping
 
@@ -308,34 +310,17 @@ recalibrated `w6`/`w7`/its own `D0` sub-formula. The form:
    <br>**Reversion is not optional**: linear damping's own factor is identically zero at `D = 10`, so
    dropping it leaves that ceiling ABSORBING.
 
-#### Salience inflates stability growth once `ReinforceGain` is raised — measured, deliberately left
+#### Salience never reaches stability growth: `Reinforce` reads the raw stored state
 
-**At the shipped `ReinforceGain = 0` this is a no-op**: the gain multiplies the whole increase term, so there
-is no growth to inflate (**D54**). It is live for a deployment that raises the gain.
+`ModulatedRetrievability` passes `Reinforce` the RAW stored state, because `Reinforce`'s return is what gets
+STORED and compounding a modulated figure would bake the modulation in permanently; the graph engine hands it
+that state with only its ages resolved. **So salience lengthens an entry's READ half-life and nothing else**:
+two entries with the same stored state gain the same stability from a recall whatever their salience, at any
+`ReinforceGain` — and at the shipped zero no entry grows at all (**D54**).
 
-`ModulatedRetrievability` calls `Reinforce` with the RAW stored state, because `Reinforce`'s return is what
-gets STORED and compounding a modulated figure would bake the modulation in permanently. The consequence is
-not neutral: a modulated (for instance salient) entry has a raised effective retrievability the curve never
-sees, so `r` reads LOW, the spacing term `e^(spacing·(1−r)) − 1` reads HIGH, and the entry gains more
-stability per recall than an equally-aged unmodulated one. **The same signal both slows decay and speeds
-growth.**
-
-Measured on the increase term at every other default, with a stored stability of 100:
-
-| age/S | salience 1.5 | salience 2.5 | salience 4.0 |
-|---|---|---|---|
-| 0.5 | 1.33× | 1.99× | 2.98× |
-| 1 | 1.26× | 1.77× | 2.53× |
-| 5 | 1.12× | 1.35× | 1.66× |
-
-`SalienceRetentionPolicy` is registered for every graph engine, so a consumer who raises the gain and never
-mentions salience still gets this. **The shipped ceiling is the 2.5 column, not the 4.0 one**: `MaxSalience` defaults to 4, but
-at the shipped `NoveltyWeight` of 1.5 the reachable maximum is `1 + 1.5 x 1` = **2.5**, so the default
-ceiling sits outside the reachable range and never binds. Reaching the right-hand column takes a raised
-`NoveltyWeight` — which is the knob that scales magnitude — so read 4.0 as the headroom a re-tuned
-deployment has, never as what a default install reports. The inflation is LARGEST for the FRESHEST recalls —
-the opposite of the intuition that a retention signal matters most on rarely-touched entries — and it
-COMPOUNDS, because each inflated gain raises the base of the next.
+What remains is a mismatch between the two reads, not a growth effect. A salient entry is ranked on a raised
+effective retrievability but graded on the raw one, so its spacing term `e^(spacing·(1−r)) − 1` is the one an
+unmodulated entry of the same stored state gets — larger than the modulated figure would give it.
 
 **Left in place, and the alternatives are why.** Removing it means either compounding the modulated figure
 into stored stability — exactly what `ModulatedRetrievability` refuses to do, since that bakes a signal's
@@ -528,8 +513,8 @@ whether a verdict merely reorders or also drops, and `VerificationDepth` how man
 
 ### The seams you can replace
 
-Every one is `IMemory<Domain>Policy` (**D47**), registered in DI; all but age, retention and salience can
-also be passed per engine:
+Every one is `IMemory<Domain>Policy` (**D47**), registered in DI; `UseGraph` can also pass retrievability,
+ranking, annotation and verification per engine, and choose which linking policies an engine takes:
 
 | domain | plural? | default |
 |---|---|---|
@@ -703,7 +688,7 @@ Each of these cost a real measurement to find.
   knowing together. **The rule for everything you supply is the same: say it and it lands, leave it out and
   what is stored survives.** `Headline` and `Grade` are overwritten only when you NAME one; `Metadata` and
   `Signals` (and salience) keep what is stored when you supply nothing or an EMPTY bag, so an empty bag cannot
-clear one, and REPLACE it wholesale when you supply a non-empty one —
+  clear one, and REPLACE it wholesale when you supply a non-empty one —
   unless the write sets `MemoryWrite.KeepStoredGrade` or `KeepStoredMetadata`, when a stated grade or bag lands on a new
   entry only (**D361**, **D372**);
   `Difficulty` changes only when the signals bag names one; and `Stability`, `provenance_retrievability` and
@@ -920,7 +905,8 @@ link) and for an expansion; **an authoritative entry still comes back whole**, b
 engine fills it.
 
 **`Score` is not `Relevance`.** `Relevance` is source-specific and comparable only within one recall from one engine: a graph engine
-passes its store's normalized rank position through, and an engine that ranks by recency reports 1. `Score` is 1 for an entry holding every
+passes through what a seeding channel reported, a normalized rank position from the text channels or the clamped cosine from
+the semantic one, and an engine that ranks by recency reports 1. `Score` is 1 for an entry holding every
 distinctive word of the query and 0 for one holding none, and a word counts by how rare it is among the entries the recall
 considered, so `what` and `did` do not make a weak hit strong. An identifier counts only whole and in the same case. It is
 lexical: a paraphrase found by an embedding reads low, and a high score is coverage, not an answer; its cosine is on the explained

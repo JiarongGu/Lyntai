@@ -40,7 +40,8 @@ public static class MemoryComposition
     /// <summary>Append this engine's relevant material to <paramref name="basePrompt"/> as two labelled
     /// sections, authoritative first — so the model is told which material is exact rather than left to
     /// infer it.
-    /// <para>Never throws except on the CALLER's cancellation or mistake (an unknown lens or ranking): a faulting engine yields the base prompt
+    /// <para>Never throws except on the CALLER's cancellation or mistake (an unknown lens or ranking, an
+    /// incoherent reading): a faulting engine yields the base prompt
     /// unchanged, and an engine whose own deadline fires is one of those.</para>
     /// <para>Recall your own way instead? <see cref="Render"/> is this method's second half with the engine
     /// taken out.</para></summary>

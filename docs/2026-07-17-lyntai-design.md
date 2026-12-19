@@ -1065,8 +1065,8 @@ than failing; the shared `.agents/knowledge/sql-storage.md` states their princip
   with `LYNTAI_PROVIDER_CMD` = the stub, asserts end-to-end.
 
 *(2026-08-05: re-checked and still current. The live mechanics — the `^p\d+\.mjs$` e2e suite-discovery
-filter, the leading underscore that keeps `_e2e-common.mjs` from being discovered as a suite, and the stub
-path — are `devtools/AGENTS.md` and `.claude/rules/repo-mechanics.md` §Dev loop.)*
+filter, which `_e2e-common.mjs` stays out of by not matching it, and the stub path — are `devtools/AGENTS.md`
+and `docs/GATES.md` §`e2e` — the Playground against the deterministic provider-stub.)*
 
 ## 9. Explicitly out of scope (deferred to a later "platform kit" cut)
 

@@ -323,7 +323,9 @@ residual limit: **a rename that enters NEITHER registry is still invisible to ev
 Historical records (`CHANGELOG.md`, `docs/task-archive.md`) are exempt because they are accurate BY using
 the vocabulary of their day; `CHANGELOG.md`'s live `## Unreleased` prefix is scanned, because that section
 describes behaviour that has not shipped and can still change under the words describing it. The design
-records are untracked (`local/superpowers/`) and never scanned.
+records are untracked (`local/superpowers/`) and never scanned. A file in `docs/archive/` is exempt by its
+`SUPERSEDED` banner, never by its folder (`SUPERSEDED_BANNER`, **D400**, **D401**), so `check-links` still reads it
+and a file filed there without the banner is maintained state.
 
 **A partly-historical file is scanned exactly where it is LIVE**, and that answer is computed ONCE —
 `liveLineMask`, with `liveLinesOnly` over it — for this gate, `check-links` and `check-samples` alike.
@@ -996,8 +998,9 @@ Deprecation, as opposed to unlisting, is **web-UI only** — no API, so it is no
 
 ### `memory-*` — the sweeps
 
-Every `memory-*` command is out of `verify` for the same cost reason (tens of minutes each, and several need a
-live model server), and every one but `memory-profile` is a measurement rather than a gate; that one is below. What each one measures is in the command
+Every `memory-*` command is out of `verify`: most take tens of minutes and several need a live model server,
+and every one but `memory-profile` is a measurement rather than a gate; that one runs in about two minutes and
+its unit test is what `verify` holds (below). What each one measures is in the command
 table in `CLAUDE.md`; what each one FOUND is in `docs/memory-measurements.md` §5. Two are retired from the
 roster — `memory-spacing` and `memory-reinforcement` answered their questions (**D53**, **D54**); the results
 stand in that record and the instruments are in git history.

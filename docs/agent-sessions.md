@@ -348,7 +348,8 @@ with `end_turn` and no field reads as a clean end, because nothing on its wire s
 
 `session/request_permission` follows `ToolPolicy`: read-only rejects every request, write allows each once and never
 for good, and an agent in a mode that asks for nothing is gated by its mode. A write turn's requests go to a person
-instead where the registration passes a `permissionApprover:` (below); a read-only turn never asks it. The door offers no filesystem and no
+instead where the registration passes a `permissionApprover:` (above); a read-only turn never asks it. The door
+offers no filesystem and no
 terminal, and answers any other request `method not found`. `DisallowedTools` is `Unsupported`, and so is steering
 unless the registration keeps a run (`keptRun:`, above);
 `SystemPrompt` is a leading text block; plan events are `Unknown` until a real agent's plan is recorded. Cancelling
