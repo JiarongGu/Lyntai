@@ -525,12 +525,35 @@ public sealed class GraphMemoryEngine(
         var applied = await atomic.SupersedeWithAsync(node, [.. predecessors.Select(p => new GraphPredecessor(p))], null, at, null, ct)
             .ConfigureAwait(false);
         if (applied.Applied) return applied.SuccessorId!.Value;
-        var refused = applied.Predecessors.Where(p => p.Standing != GraphPredecessorStanding.Unmoved)
-            .Select(p => FormattableString.Invariant($"'{p.Id}' ({p.Standing})"));
-        throw new InvalidOperationException(
-            $"This write could not end entr{(predecessors.Count == 1 ? "y" : "ies")} {string.Join(", ", refused)}: its content is an entry " +
-            "that has ended, it would start before one of them began, another write superseded one first, or one was removed. " +
-            "The write was not stored, so nothing was ended.");
+        throw new InvalidOperationException(await RefusalAsync(node, applied.Predecessors, at, ct).ConfigureAwait(false) +
+            " The write was not stored, so nothing was ended.");
+    }
+
+    // the store's result says which predecessor refused; the cause is read back, so the message names it as the two steps did
+    private async Task<string> RefusalAsync(GraphNodeWrite node, IReadOnlyList<GraphPredecessorResult> results, DateTimeOffset at,
+        CancellationToken ct)
+    {
+        // the entry the write's content lands on, if one exists: its identity is the content, within the task and scope
+        var own = (await store.SeedAsync(Name, node.TaskKey, node.Scope, node.Content, 20, ct).ConfigureAwait(false))
+            .FirstOrDefault(n => string.Equals(n.Content, node.Content, StringComparison.Ordinal));
+        // the start the store took: a stated one replaces what the entry held unless an end's reason fixed its bounds (D91)
+        var start = (own?.EndedReason is null ? node.ValidFrom : null) ?? own?.ValidFrom ?? at;
+        if (own?.Validity is { } validity && validity.HasEndedBy(start))
+            return $"This write's content is entry '{own.Id}', which has ended" +
+                (validity.EndedReason is { } why ? $" (\"{why}\")" : "") + ", so it cannot supersede anything. " +
+                "An ended entry stays ended: state the claim in other words, or end the entries without a successor.";
+        var causes = new List<string>();
+        foreach (var p in results.Where(r => r.Standing != GraphPredecessorStanding.Unmoved))
+        {
+            var held = p.Standing == GraphPredecessorStanding.Missing ? null : await store.GetAsync(Name, p.Id, ct).ConfigureAwait(false);
+            causes.Add(held is null ? $"Entry '{p.Id}' was removed."
+                : held.SupersededBy is { } by && by != own?.Id && await store.GetAsync(Name, by, ct).ConfigureAwait(false) is { } other
+                    ? $"Entry '{p.Id}' was already superseded by entry '{by}' (\"{other.Headline}\"), and an entry has one successor."
+                : held.ValidFrom is { } began && start < began
+                    ? $"Entry '{p.Id}' began at {began:O}, after the {start:O} this write would start, so it cannot be superseded by it."
+                : $"Entry '{p.Id}' could not be ended ({p.Standing}).");
+        }
+        return string.Join(" ", causes);
     }
 
     /// <summary>End each predecessor at the successor's own start, read back so a start the entry already held is the
