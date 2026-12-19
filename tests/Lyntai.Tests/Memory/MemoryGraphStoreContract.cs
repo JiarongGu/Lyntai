@@ -2289,6 +2289,55 @@ public static class MemoryGraphStoreContract
         Assert.Equal(["salience"], node.Signals.Values.Keys);
     }
 
+    /// <summary><b>A link whose weight is not a finite number weighs what a link stating none weighs</b> — <see cref="GraphEdgeWrite"/>'s
+    /// default of 1, on a first write, an accumulating repeat, a recall's write-back, a keyed link and an import alike
+    /// (<c>docs/DECISIONS.md</c> D408). One <c>NaN</c> would otherwise make the edge and every strength summed over it <c>NaN</c> for
+    /// good, or, on SQLite, fail the write.</summary>
+    public static async Task A_non_finite_edge_weight_weighs_what_an_unstated_one_does(IMemoryGraphStore store, string key)
+    {
+        var portable = Assert.IsAssignableFrom<IPortableMemoryGraphStore>(store);
+        var keyed = Assert.IsAssignableFrom<IKeyedMemoryGraphStore>(store);
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        var b = await store.UpsertAsync(Write("e", key, "beta"));
+        var c = await store.UpsertAsync(Write("e", key, "gamma"));
+        var d = await store.UpsertAsync(Write("e", key, "delta"));
+
+        await store.LinkAsync("e", a, b, null, double.NaN, symmetric: false);
+        await store.LinkAsync("e", a, b, null, double.PositiveInfinity, symmetric: false);   // accumulates one more
+        await store.LinkManyAsync("e", [new GraphEdgeWrite(a, c, Weight: double.NegativeInfinity)]);
+        await store.WriteBackAsync("e", new GraphWriteBack([], [new GraphEdgeWrite(b, c, Weight: double.NaN, Symmetric: true)], [], 0));
+        await keyed.LinkKeyedAsync("e", a, d, "cites", double.NaN, Op("link-nan", key, MemoryOperationKind.Relate, "fp", Jun));
+        Assert.Equal(1, await portable.ImportLinksAsync("e", [new GraphLink(c, d, "", double.PositiveInfinity, 0, 0, 0, 0)]));
+
+        var weights = (await portable.ExportAsync("e", key, null)).Links.ToDictionary(l => (l.From, l.To, l.Kind), l => l.Weight);
+        Assert.Equal(2, weights[(a, b, "")], 9);
+        foreach (var edge in new[] { (a, c, ""), (b, c, ""), (c, b, ""), (a, d, "cites"), (c, d, "") })
+            Assert.Equal(1, weights[edge], 9);
+        Assert.Equal(4, (await store.GetAsync("e", a))!.Strength, 9);
+    }
+
+    /// <summary><b>A difficulty that is not a finite number is the neutral one</b>, 5 — what a touch stating none writes
+    /// (<see cref="GraphTouch"/>'s default) and what <see cref="MemorySignals.Difficulty"/> makes of a bag's non-finite one — on a touch,
+    /// a recall's write-back and an import alike (<c>docs/DECISIONS.md</c> D408).</summary>
+    public static async Task A_non_finite_difficulty_is_the_neutral_one(IMemoryGraphStore store, string key)
+    {
+        var portable = Assert.IsAssignableFrom<IPortableMemoryGraphStore>(store);
+        var id = await store.UpsertAsync(Write("e", key, "alpha"));
+        await store.TouchAsync("e", [new GraphTouch(id, Stability, 0, 8)]);
+        Assert.Equal(8, (await store.GetAsync("e", id))!.Difficulty, 9);
+
+        await store.TouchAsync("e", [new GraphTouch(id, Stability, 0, double.NaN)]);
+        Assert.Equal(5, (await store.GetAsync("e", id))!.Difficulty, 9);
+        await store.TouchAsync("e", [new GraphTouch(id, Stability, 0, 8)]);
+        await store.WriteBackAsync("e", new GraphWriteBack([new GraphTouch(id, Stability, 0, double.PositiveInfinity)], [], [], 0));
+        Assert.Equal(5, (await store.GetAsync("e", id))!.Difficulty, 9);
+
+        var imported = (await portable.ImportNodesAsync("e", key, [new GraphNodeImport("s", "imported", "imported",
+            MemoryGrade.Associative, DateTimeOffset.UnixEpoch, 0, Stability, double.NegativeInfinity, MemorySignals.Empty, 0, 0, null, [],
+            0, 0, 0, 0)])).Single();
+        Assert.Equal(5, (await store.GetAsync("e", imported.Id))!.Difficulty, 9);
+    }
+
     /// <summary><b>The stored metadata is the store's own copy</b>: a caller changing the bag it wrote or imported, or one it read
     /// back, changes nothing stored. A bag read back is a read-only view on the in-process stores and a fresh copy on the SQL ones,
     /// so each is changed here where it can be; what every backend shares is that the stored bag stays as written.</summary>
