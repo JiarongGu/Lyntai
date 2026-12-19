@@ -270,7 +270,7 @@ public class MemorySupersessionTests
         var engine = Build();
         var paris = (await engine.RememberAsync(Fact("lives in Paris"))).Reference;
 
-        // an un-keyed remember that supersedes still stores then ends, in two steps, exactly as before
+        // an un-keyed remember that supersedes answers as before: no receipt, and the successor's id is the next one (D411 makes it one change)
         var rome = await engine.RememberAsync(Fact("lives in Rome", from: Mar) with { Supersedes = [paris] });
 
         Assert.Equal(["lives in Rome"], Contents(await engine.RecallAsync(Ask())));

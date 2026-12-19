@@ -250,7 +250,7 @@ public sealed class PostgresMemoryGraphStore(
 
     /// <inheritdoc />
     public Task<GraphSupersedeResult> SupersedeWithAsync(GraphNodeWrite successor, IReadOnlyList<GraphPredecessor> predecessors,
-        string reason, DateTimeOffset at, GraphOperationKey? key, CancellationToken ct = default)
+        string? reason, DateTimeOffset at, GraphOperationKey? key, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(successor);
         ArgumentNullException.ThrowIfNull(predecessors);

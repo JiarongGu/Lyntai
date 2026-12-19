@@ -351,11 +351,15 @@ public sealed class GraphMemoryEngine(
         var call = await KeyedRememberAsync(write, declared, ct).ConfigureAwait(false);
         if (call.Replay is { } repeat) return await ReplayedRememberAsync(repeat, write.TaskKey, declared, ct).ConfigureAwait(false);
 
-        var prepared = await PrepareAsync(write, predecessors.Count > 0 ? _clock() : null, ct).ConfigureAwait(false);
+        DateTimeOffset? startIfUnset = predecessors.Count > 0 ? _clock() : null;
+        var prepared = await PrepareAsync(write, startIfUnset, ct).ConfigureAwait(false);
         var (node, search, annotated, answered) = (prepared.Node, prepared.Search, prepared.Annotation, prepared.Answered);
         long id;
         MemoryReceipt? receipt = null;
-        if (call.Store is { } keyedStore)
+        // a write that supersedes is one change where the store can make it one (D411); a keyed write states no Supersedes (D242)
+        if (predecessors.Count > 0 && store is ISupersedingMemoryGraphStore atomic)
+            id = await SupersedeInOneAsync(atomic, node, predecessors, write.ValidFrom ?? startIfUnset!.Value, ct).ConfigureAwait(false);
+        else if (call.Store is { } keyedStore)
         {
             var keyed = await keyedStore.UpsertKeyedAsync(node, call.Key!, ct).ConfigureAwait(false);
             // a racing repeat found the key answered inside the store's own transaction, so nothing was applied here
@@ -366,7 +370,7 @@ public sealed class GraphMemoryEngine(
         else
             id = await store.UpsertAsync(node, ct).ConfigureAwait(false);
 
-        if (predecessors.Count > 0)
+        if (predecessors.Count > 0 && store is not ISupersedingMemoryGraphStore)
             await EndPredecessorsAsync(id, predecessors, write.ValidFrom is not null, ct).ConfigureAwait(false);
         foreach (var (other, kind) in relations)
             await store.LinkAsync(Name, id, other, kind, 1, false, ct).ConfigureAwait(false);
@@ -513,9 +517,25 @@ public sealed class GraphMemoryEngine(
         && string.Equals(node.Scope, write.Scope, StringComparison.Ordinal)
         && string.Equals(node.Content, write.Content, StringComparison.Ordinal);
 
+    /// <summary>Store the successor and end each predecessor in the store's ONE change, with no reason and no revision judged, so a
+    /// failure leaves neither moved. A refusal throws as the two steps did, having written nothing.</summary>
+    private async Task<long> SupersedeInOneAsync(ISupersedingMemoryGraphStore atomic, GraphNodeWrite node, IReadOnlyList<long> predecessors,
+        DateTimeOffset at, CancellationToken ct)
+    {
+        var applied = await atomic.SupersedeWithAsync(node, [.. predecessors.Select(p => new GraphPredecessor(p))], null, at, null, ct)
+            .ConfigureAwait(false);
+        if (applied.Applied) return applied.SuccessorId!.Value;
+        var refused = applied.Predecessors.Where(p => p.Standing != GraphPredecessorStanding.Unmoved)
+            .Select(p => FormattableString.Invariant($"'{p.Id}' ({p.Standing})"));
+        throw new InvalidOperationException(
+            $"This write could not end entr{(predecessors.Count == 1 ? "y" : "ies")} {string.Join(", ", refused)}: its content is an entry " +
+            "that has ended, it would start before one of them began, another write superseded one first, or one was removed. " +
+            "The write was not stored, so nothing was ended.");
+    }
+
     /// <summary>End each predecessor at the successor's own start, read back so a start the entry already held is the
-    /// one used. Surfaces a failure like the write it belongs to: the successor is stored by now, and a caller told
-    /// nothing would believe the old entry ended.</summary>
+    /// one used — for a store that cannot make the pair one change. Surfaces a failure like the write it belongs to: the successor
+    /// is stored by now, and a caller told nothing would believe the old entry ended.</summary>
     private async Task EndPredecessorsAsync(long successor, IReadOnlyList<long> predecessors, bool startStated,
         CancellationToken ct)
     {

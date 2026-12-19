@@ -2940,6 +2940,33 @@ public static class MemoryGraphStoreContract
         Assert.Empty(await conditional.DeleteIfUnchangedAsync(engine, []));
     }
 
+    /// <summary><b>A supersession with no reason and no revision is a remember that supersedes, made one change</b>, on every
+    /// backend: each predecessor takes the successor whatever revision it holds, stores no reason, keeps one it already carries, and a
+    /// repeat applies again as the two steps did.</summary>
+    public static async Task A_reasonless_unjudged_supersession_ends_as_a_remember_would(IMemoryGraphStore store, string key)
+    {
+        var atomic = Assert.IsAssignableFrom<ISupersedingMemoryGraphStore>(store);
+        var endable = (IEndableMemoryGraphStore)store;
+        const string engine = "tv-supersede-plain";
+        var paris = await store.UpsertAsync(Write(engine, key, "lives in Paris") with { ValidFrom = Jan });
+        var london = await store.UpsertAsync(Write(engine, key, "works in London") with { ValidFrom = Jan });
+        await endable.EndAsync(engine, new GraphEnd(london, "contract ended", Mar));
+        await store.UpsertAsync(Write(engine, key, "lives in Paris") with { Headline = "reworded" });
+        var rome = Write(engine, key, "lives and works in Rome") with { ValidFromIfUnset = Jun };
+
+        var first = await atomic.SupersedeWithAsync(rome, [new GraphPredecessor(paris), new GraphPredecessor(london)], null, Jun, null);
+        var again = await atomic.SupersedeWithAsync(rome, [new GraphPredecessor(paris), new GraphPredecessor(london)], null, Jun, null);
+
+        Assert.True(first.Applied && again.Applied);
+        Assert.Equal(first.SuccessorId, again.SuccessorId);
+        Assert.All(first.Predecessors.Concat(again.Predecessors), p => Assert.Equal(GraphPredecessorStanding.Ended, p.Standing));
+        var endedParis = (await store.GetAsync(engine, paris))!;
+        Assert.Equal((first.SuccessorId, Jun, (string?)null), (endedParis.SupersededBy, endedParis.SupersededAt, endedParis.EndedReason));
+        var endedLondon = (await store.GetAsync(engine, london))!;
+        Assert.Equal((first.SuccessorId, "contract ended"), (endedLondon.SupersededBy, endedLondon.EndedReason));
+        Assert.Null((await store.GetAsync(engine, first.SuccessorId!.Value))!.EndedReason);
+    }
+
     /// <summary><b>A re-remember that states no validity keeps an end</b>, and so does a use: the end is not decay
     /// state, so nothing a recall, a touch or a refresh does restores the entry's currency.</summary>
     public static async Task An_end_survives_a_refresh_and_a_touch(IMemoryGraphStore store, string key)

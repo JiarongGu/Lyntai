@@ -3684,11 +3684,11 @@ sealed class Lyntai.Memory.GraphPrecedingRequest
     ThrowIfIncoherent() : Void
     ToString() : String
 sealed class Lyntai.Memory.GraphPredecessor
-    .ctor(Int64 Id, Int64 ExpectedRevision)
-    Deconstruct(Int64& Id, Int64& ExpectedRevision) : Void
+    .ctor(Int64 Id, Nullable<Int64> ExpectedRevision = null)
+    Deconstruct(Int64& Id, Nullable`1& ExpectedRevision) : Void
     Equals(GraphPredecessor other) : Boolean
     Equals(Object obj) : Boolean
-    ExpectedRevision : Int64 { get; init; }
+    ExpectedRevision : Nullable<Int64> { get; init; }
     GetHashCode() : Int32
     Id : Int64 { get; init; }
     ToString() : String
@@ -3780,6 +3780,9 @@ sealed class Lyntai.Memory.GraphWriteBack
     Reviews : IReadOnlyCollection<MemoryReviewWrite> { get; init; }
     ToString() : String
     Touches : IReadOnlyCollection<GraphTouch> { get; init; }
+interface Lyntai.Memory.IConditionalDeleteMemoryGraphStore
+    DeleteIfUnchangedAsync(String engine, IReadOnlyCollection<GraphNode> judged, CancellationToken ct = default) : Task<IReadOnlyList<Int64>>
+    static Unchanged(GraphNode judged, GraphNode now) : Boolean
 interface Lyntai.Memory.IConfirmableMemory
     ConfirmAsync(String taskKey, MemoryRef entry, MemoryCheckOutcome outcome, Nullable<DateTimeOffset> at = null, String note = null, String expectedRevision = null, CancellationToken ct = default) : Task<MemoryConfirmResult>
     DueAsync(String taskKey, String scope, DateTimeOffset notConfirmedSince, Int32 limit = 50, CancellationToken ct = default) : Task<IReadOnlyList<MemoryItem>>

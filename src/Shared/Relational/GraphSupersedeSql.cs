@@ -22,6 +22,18 @@ internal static class GraphSupersedeSql
         FROM lyntai_memory_node WHERE id = @id AND engine = @engine
         """;
 
+    // a predecessor ended with no reason: SupersedeAsync's rule (MemoryGraphSql.Supersede), guarded by the revision when one is
+    // expected, and returning the revision it leaves — so a remember that supersedes keeps an end's reason the entry carries
+    private const string SupersedeOne = """
+        UPDATE lyntai_memory_node
+        SET superseded_by = CAST(@by AS BIGINT), superseded_at = @at, revision = revision + 1
+        WHERE id = @id AND engine = @engine
+          AND (CAST(@expected AS BIGINT) IS NULL OR revision = CAST(@expected AS BIGINT))
+          AND (superseded_by IS NULL OR superseded_by = CAST(@by AS BIGINT)
+               OR NOT EXISTS (SELECT 1 FROM lyntai_memory_node s WHERE s.id = lyntai_memory_node.superseded_by))
+        RETURNING revision
+        """;
+
     private sealed class StateRow
     {
         public long Revision { get; set; }
@@ -39,7 +51,7 @@ internal static class GraphSupersedeSql
     /// <summary>Store the successor and end every predecessor, or change nothing. <paramref name="upsert"/> is the dialect's own
     /// upsert on the transaction this opens, returning the successor's id, its revision and whether it created it.</summary>
     public static async Task<GraphSupersedeResult> RunAsync(IDbConnectionFactory factory, GraphNodeWrite successor,
-        IReadOnlyList<GraphPredecessor> predecessors, string reason, DateTimeOffset at, GraphOperationKey? key,
+        IReadOnlyList<GraphPredecessor> predecessors, string? reason, DateTimeOffset at, GraphOperationKey? key,
         Func<IDbConnection, IDbTransaction, Task<(long Id, long Revision, bool Created)>> upsert, CancellationToken ct)
     {
         var engine = successor.Engine;
@@ -75,7 +87,7 @@ internal static class GraphSupersedeSql
             // an end that landed inside the rolled-back transaction reports the revision it was judged at, which is the stored one
             return new GraphSupersedeResult(false, null, null,
                 [.. results.Select((r, i) => r.Standing == GraphPredecessorStanding.Ended
-                    ? r with { Standing = GraphPredecessorStanding.Unmoved, Revision = predecessors[i].ExpectedRevision } : r)],
+                    ? r with { Standing = GraphPredecessorStanding.Unmoved, Revision = predecessors[i].ExpectedRevision ?? r.Revision - 1 } : r)],
                 false, null);
         }
 
@@ -102,19 +114,20 @@ internal static class GraphSupersedeSql
         s.EndedReason is not null || s.SupersededAt <= start || s.ValidTo <= start;
 
     private static async Task<GraphPredecessorResult> EndOneAsync(IDbConnection conn, IDbTransaction tx, string engine, long successor,
-        GraphPredecessor p, string reason, DateTimeOffset start, bool successorEnded, CancellationToken ct)
+        GraphPredecessor p, string? reason, DateTimeOffset start, bool successorEnded, CancellationToken ct)
     {
         var state = await StateOfAsync(conn, tx, engine, p.Id, ct).ConfigureAwait(false);
         if (state is null) return new GraphPredecessorResult(p.Id, GraphPredecessorStanding.Missing, null);
         // an entry is never its own successor, whatever revision the successor's refresh moved it to, nor succeeded by an ended one
         if (p.Id == successor || successorEnded) return new GraphPredecessorResult(p.Id, GraphPredecessorStanding.Refused, state.Revision);
-        if (p.ExpectedRevision != state.Revision || state.EndedReason is not null)
+        // unjudged without an expected revision; with no reason, an end's reason it carries is kept, as SupersedeAsync keeps it
+        if ((p.ExpectedRevision is { } expected && expected != state.Revision) || (reason is not null && state.EndedReason is not null))
             return new GraphPredecessorResult(p.Id, GraphPredecessorStanding.Changed, state.Revision);
         if ((state.SupersededBy is { } other && other != successor && state.SuccessorLives == 1)
             || (state.ValidFrom is { } began && start < began))
             return new GraphPredecessorResult(p.Id, GraphPredecessorStanding.Refused, state.Revision);
 
-        var landed = await conn.ExecuteScalarAsync<long?>(new CommandDefinition(MemoryGraphSql.End, new
+        var landed = await conn.ExecuteScalarAsync<long?>(new CommandDefinition(reason is null ? SupersedeOne : MemoryGraphSql.End, new
         {
             id = p.Id, engine, reason, by = (long?)successor, at = start.ToUniversalTime(), expected = (long?)p.ExpectedRevision,
         }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);

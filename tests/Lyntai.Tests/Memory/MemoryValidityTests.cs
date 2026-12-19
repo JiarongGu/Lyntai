@@ -618,8 +618,8 @@ public class MemoryValidityTests
             rig.Engine.RememberAsync(Fact("lives in Berlin", from: Jan, supersedes: paris)));
         Assert.Single(await rig.Store.SeedAsync(Name, "t", null, null, 10));
 
-        // an UNSTATED one starts at the clock, which is after Paris began: fine; before it, the write is stored and
-        // the end refused, loudly, with nothing ended
+        // an UNSTATED one starts at the clock, which is after Paris began: fine; before it, the end is refused, loudly, with
+        // nothing ended
         rig.Clock.Now = Feb;
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             rig.Engine.RememberAsync(Fact("lives in Lyon", supersedes: paris)));
@@ -631,7 +631,7 @@ public class MemoryValidityTests
     }
 
     // Paris → Berlin → "lives in Paris" again: the restated claim is the Paris entry (its content is its identity), which Berlin
-    // ended, so it cannot take over. The write lands on it, Paris stays ended, and Berlin is left current — loudly.
+    // ended, so it cannot take over. Paris stays ended, and Berlin is left current — loudly.
     [Fact]
     public async Task A_write_superseding_with_an_ended_entrys_text_ends_nothing_and_says_so()
     {
