@@ -36,7 +36,8 @@ internal sealed record BatchLine(IReadOnlyList<(GraphLine Line, string Raw)> Lin
 /// One JSON object per line for the graph store's journals. Each record line ASSIGNS the full state of one
 /// record, so a journal is replayed by keeping the last line per record. Doubles round-trip exactly; a
 /// non-finite one is written as the string <c>"NaN"</c>, <c>"Infinity"</c> or <c>"-Infinity"</c>, so what is
-/// persisted is exactly what the in-memory graph held.
+/// persisted is exactly what the in-memory graph held — except a non-finite signal, which a load drops as every store
+/// drops one on a write (<c>docs/DECISIONS.md</c> D403).
 /// </summary>
 internal static class GraphLines
 {

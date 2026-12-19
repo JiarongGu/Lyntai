@@ -7424,8 +7424,9 @@ by a failing test or fixed as stated: the SQLite full-text seed's merge, the fil
 held by reference, non-finite advances and signals (D403), Postgres's metadata trigger on a NUL character (folded
 into its unreleased migration), the BYO SQLite factory's doc, and a dead member. The keyed end's receipt-first order stays under D364,
 and the totals read outside a write's transaction could not be shown deterministically; non-finite edge weights, touch
-values and initial stability are left open (D403). Each fix is in `docs/FIXES.md`
-dated 2026-12-20.
+values, initial stability and an import's values are left open (D403). A second pass after two reviews found no sound
+order that makes a file store refresh whole without a journal format change, so D402 states what a crash leaves. Each fix
+is in `docs/FIXES.md` dated 2026-12-20.
 
 - Fix, tests first, the store findings: the SQLite seed, the file store's commit, metadata copies, non-finite values,
   the Postgres trigger, the totals race, the BYO factory, dead code.

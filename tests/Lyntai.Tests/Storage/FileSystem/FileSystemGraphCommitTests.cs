@@ -5,8 +5,9 @@ namespace Lyntai.Tests.Storage.FileSystem;
 
 /// <summary>The file graph store's one recovery rule, a failure at a time: a write's memory files the journal cannot rebuild land
 /// BEFORE its one commit line, and the files it can rebuild after, so a failed step leaves this process and the next start agreeing
-/// that the write landed whole or not at all. A file is made unwritable by putting a directory where it goes; the journal by
-/// marking it read-only.</summary>
+/// that the write landed whole or not at all. A crash, or a take-back that fails too, is not whole for a refresh
+/// (<c>docs/DECISIONS.md</c> D402). A file is made unwritable by putting a directory where it goes; the journal by marking it
+/// read-only.</summary>
 public class FileSystemGraphCommitTests : IDisposable
 {
     private readonly TempRoot _temp = new();
@@ -94,6 +95,27 @@ public class FileSystemGraphCommitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_refresh_whose_commit_cannot_be_journaled_puts_its_memory_file_back()
+    {
+        var store = Open(_temp.Root);
+        var a = await store.UpsertAsync(Write("alpha"));
+        var b = await store.UpsertAsync(Write("beta"));
+        File.SetAttributes(JournalPath, FileAttributes.ReadOnly);
+
+        try
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                store.UpsertAsync(Write("alpha", headline: "reworded") with { HeadlineStated = true }));
+        }
+        finally { File.SetAttributes(JournalPath, FileAttributes.Normal); }
+
+        Assert.DoesNotContain("reworded", File.ReadAllText(FileHolding("alpha")), StringComparison.Ordinal);
+        var reopened = Open(_temp.Reopen());
+        Assert.Equal("h", (await reopened.GetAsync("e", a))!.Headline);
+        Assert.Equal(0, (await reopened.GetAsync("e", b))!.Age);
+    }
+
+    [Fact]
     public async Task An_import_cut_short_by_a_file_lands_nothing_and_its_retry_lands_each_entry_once()
     {
         var store = Open(_temp.Root);
@@ -104,6 +126,7 @@ public class FileSystemGraphCommitTests : IDisposable
 
         await Assert.ThrowsAnyAsync<Exception>(() => store.ImportNodesAsync("e", "task", nodes));
         Assert.Equal(["alpha"], (await store.SeedAsync("e", "task", null, null, 10)).Select(n => n.Content));
+        Assert.Single(MemoryFiles());   // the entry written before the blocked one is taken back
         Unblock(blocked, "");
         await store.ImportNodesAsync("e", "task", nodes);
 

@@ -19,7 +19,8 @@ internal sealed class GraphJournal(FileSystemRoot root, string path, int compact
     /// <summary>The id high-water the header carries — ids are never reused.</summary>
     public long HighWater { get; private set; }
 
-    /// <summary>Record lines in the file, header excluded — unreadable ones included.</summary>
+    /// <summary>Records in the file, header excluded — unreadable lines included, and a batch counted as the records it holds,
+    /// as <see cref="Baseline"/> counts them.</summary>
     public int Lines { get; private set; }
 
     public int Unreadable { get; private set; }
@@ -60,7 +61,7 @@ internal sealed class GraphJournal(FileSystemRoot root, string path, int compact
                 }
                 else
                 {
-                    Lines++;
+                    Lines += line is BatchLine batch ? batch.Lines.Count : 1;
                     read(line, text);
                 }
             }
@@ -118,6 +119,14 @@ internal sealed class GraphJournal(FileSystemRoot root, string path, int compact
             (Engine, HighWater) = (engine, highWater);
         }
         Lines += lines.Count;
+    }
+
+    /// <summary>Appends <paramref name="lines"/> as ONE line, read whole or not at all.</summary>
+    public void AppendBatch(IReadOnlyCollection<string> lines, string engine, long highWater)
+    {
+        if (lines.Count == 0) return;
+        Append([GraphLines.Batch(lines)], engine, highWater);
+        Lines += lines.Count - 1;
     }
 
     /// <summary>Replaces the file with <paramref name="lines"/> atomically — false, leaving the file as it was,

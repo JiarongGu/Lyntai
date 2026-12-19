@@ -58,7 +58,7 @@ signals on write, refresh and import, and the journal codec drops them on load.
 
 **Verify.** `MemoryGraphStoreContract.A_non_finite_advance_moves_the_position_nowhere` failed on all four backends and
 `A_non_finite_signal_is_dropped_and_the_rest_kept` on the in-memory and file stores; both pass on all four.
-`GraphJournalTests.A_node_state_round_trips_exactly_including_non_finite_doubles` now expects the signal dropped.
+`GraphJournalTests.A_node_state_round_trips_exactly_and_drops_only_a_non_finite_signal` now expects the signal dropped.
 
 **Introduced by.** `3a92276e` (2026-08-08) for the advance clamp, carried into the shared core by `aae8036d` (2026-09-23);
 `618d9198` (2026-09-23) for the journal's signals.
@@ -96,9 +96,11 @@ files only; `SupersedeWithAsync` wrote the file first and committed one line, bu
 
 **Fix.** One rule (D402): files the journal cannot rebuild, then one journal line holding the whole change, then the files it
 can (an `ended` line, now carrying a null reason for an un-keyed supersession). A failed commit deletes or restores the files
-written before it.
+written before it. A crash before a refresh's commit, or a restore that also fails, still splits the refresh; D402 says what
+it leaves. A batch counts toward compaction as the records it holds, as before the commit became one line.
 
-**Verify.** The five failing `FileSystemGraphCommitTests` facts pass, with a sixth guarding that a failed commit leaves no file.
+**Verify.** The five failing `FileSystemGraphCommitTests` facts pass, with two more guarding that a failed commit leaves no new
+file and puts a refreshed one back; `GraphJournalTests.A_batch_counts_toward_compaction_as_the_records_it_holds` holds the count.
 The torn-receipt restart test now tears the one commit line and is renamed for it. File-store, graph, supersession, receipt
 and import suites: 814 passed.
 

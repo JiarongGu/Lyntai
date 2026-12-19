@@ -422,8 +422,8 @@ public static class MemoryGraphStoreContract
 
     /// <summary>A grade-admitted node the query never matched reports <c>Relevance</c> exactly 0 — the same
     /// number on every backend and on both of SQLite's paths, which can otherwise disagree with each other:
-    /// the full-text path puts such a row at the TAIL of the gradient, the substring fallback at the HEAD
-    /// (grade leads that ORDER BY).
+    /// the full-text path puts such a row after the authoritative facts it matched, the substring fallback at the
+    /// HEAD (grade leads that ORDER BY).
     /// <para><b>Two assertions, because only the pair is discriminating.</b> Asserting 0 alone would pass
     /// against a backend that reported 0 for EVERYTHING; the matching note must still carry a positive
     /// relevance, which is what makes this a fact about grade-admission rather than about zeroing.</para>
@@ -2290,7 +2290,8 @@ public static class MemoryGraphStoreContract
     }
 
     /// <summary><b>The stored metadata is the store's own copy</b>: a caller changing the bag it wrote or imported, or one it read
-    /// back, changes nothing stored — as a SQL row cannot be changed through a dictionary.</summary>
+    /// back, changes nothing stored. A bag read back is a read-only view on the in-process stores and a fresh copy on the SQL ones,
+    /// so each is changed here where it can be; what every backend shares is that the stored bag stays as written.</summary>
     public static async Task Metadata_a_caller_changes_after_writing_or_reading_it_stays_as_stored(IMemoryGraphStore store, string key)
     {
         var portable = Assert.IsAssignableFrom<IPortableMemoryGraphStore>(store);

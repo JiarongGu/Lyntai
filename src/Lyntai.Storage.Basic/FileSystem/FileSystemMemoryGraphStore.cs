@@ -13,9 +13,12 @@ namespace Lyntai.Storage.FileSystem;
 /// store's — both run <see cref="MemoryGraphState"/> — and each change is written to disk before it is applied.</para>
 /// <para><b>The journal line is the commit</b> (<c>docs/DECISIONS.md</c> D402). A write's memory files the journal cannot
 /// rebuild (a new or refreshed entry's) land first, then ONE journal line holding all of the change, then the files it can
-/// rebuild (an ended entry's), which a restart catches up from that line. A failed commit takes back the files before it, so
-/// this process and the next start agree the write landed whole or not at all; a crash before the commit leaves a memory file
-/// with no state, which a load skips. A keyed end or confirmation is the exception: its receipt line goes first (D364).</para>
+/// rebuild (an ended entry's), which a restart catches up from that line. A failed commit takes back the files before it: a new
+/// entry's is deleted, a refreshed one's rewritten as it was. A keyed end or confirmation is the exception: its receipt line goes
+/// first (D364).</para>
+/// <para><b>Not whole for a refresh.</b> A crash between a refreshed entry's file and the commit, or a take-back that also fails,
+/// leaves the refreshed fields on disk with the entry's state, the totals and any receipt as they were, and a restart reads
+/// exactly that. A new entry's file left so has no state; a load skips it with a warning, and nothing deletes it.</para>
 /// </summary>
 internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateTimeOffset>? clock = null,
     int compactionFloor = 4096) : ICountableMemoryGraphStore, IPortableMemoryGraphStore, IConfirmableMemoryGraphStore,
@@ -262,11 +265,13 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
         foreach (var (key, edge) in change.Edges) Add(_graph.Row(key.From)?.Record.Engine ?? engine, GraphLines.Edge(key, edge));
         foreach (var key in change.RemovedEdges) Add(_graph.Row(key.From)?.Record.Engine ?? engine, GraphLines.EdgeRemoved(key));
         foreach (var (e, id, subjects) in change.Subjects) Add(e, GraphLines.Subjects(e, id, subjects));
-        // the receipt is the LAST line of the append: a torn tail cuts it first, so it never outlives the effect lines before it
+        // a receipt follows its effect lines: a torn tail cuts it first, so it never outlives them (an `ended` line, after it,
+        // is journaled only in a batch, which is read whole or not at all)
         foreach (var (e, receipt) in change.Receipts) Add(e, GraphLines.Receipt(e, receipt));
         foreach (var row in ended ?? []) Add(row.Record.Engine, EndedLine(row));
         foreach (var (files, lines) in batches)
-            files.Journal.Append(atomic ? [GraphLines.Batch(lines)] : lines, files.Engine!, _graph.NextId - 1);
+            if (atomic) files.Journal.AppendBatch(lines, files.Engine!, _graph.NextId - 1);
+            else files.Journal.Append(lines, files.Engine!, _graph.NextId - 1);
         return [.. batches.Keys];
     }
 

@@ -1079,17 +1079,19 @@ every addition.
   authoritative facts as the candidate limit that the query did not match, every match was dropped from the page, and a
   matching authoritative fact the full-text score ranked below the page reported `Matched = false` and relevance 0. The page
   now orders matched authoritative facts, then unmatched ones, then associative matches, as the other backends do.
-- **The file graph store lands a write whole or not at all** (**D402**). Through 3.5.3 an upsert whose memory file could not be
+- **A failed file graph store write no longer lands in part** (**D402**). Through 3.5.3 an upsert whose memory file could not be
   written aged every entry after a restart, an import that failed part way kept some entries on disk and duplicated them on a
   retry, and a supersession that failed on its second file was ended on disk but open in the process. A write now commits with
-  one journal line, after its new files, and a failed commit takes those files back.
+  one journal line, after its new files, and a failed commit takes those files back. Not covered: a crash before a refresh's
+  commit, or a failed take-back of its file, leaves the refreshed headline, metadata and grade with the entry's state, the totals
+  and any receipt as they were.
 - **The in-memory and file graph stores keep their own copy of an entry's metadata.** Through 3.5.3 they stored the dictionary a
   write or import passed and returned it on reads, so a caller changing it changed stored memory, and the file store could then
-  skip writing a change to disk. Stored metadata is now copied on the way in and read back read-only, as the SQL stores already
-  behaved.
+  skip writing a change to disk. Stored metadata is now copied on the way in and read back as a read-only view, so a bag a
+  caller wrote or read no longer reaches stored memory, as on the SQL stores, which read back a fresh copy.
 - **A graph write whose advance is `NaN` or infinite no longer breaks every age** (**D403**). Through 3.5.3 one such write left
-  every entry's age `NaN` on the in-memory, file and Postgres stores and failed on SQLite; it now moves the position by nothing.
-  The in-memory and file stores also drop a non-finite signal from the bag they store, as the SQL stores already did.
+  every age non-finite for good on the in-memory, file and Postgres stores and failed on SQLite; it now moves the position by
+  nothing. The in-memory and file stores also drop a non-finite signal from the bag they store, as the SQL stores already did.
 - **Disposing the container releases the SQLite file `UseSqliteStorage` opened.** Through 3.5.3 the driver's connection pool kept the
   database (and its `-wal` and `-shm` files) open after the service provider was disposed, and a migration left its connections pooled
   too, so the file could not be deleted or moved until the process cleared every pool. The pool for that one file is now cleared when

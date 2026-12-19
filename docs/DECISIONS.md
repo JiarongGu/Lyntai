@@ -9460,12 +9460,22 @@ rewritten as it was. Upsert, import, `SupersedeAsync` and `SupersedeWithAsync` a
 
 **Why.** Journal-first let a failed file write leave totals advanced on disk, so a restart aged every entry for a write that never
 landed; an import half-landed, and a retry duplicated it; an un-keyed supersession ended some predecessors on disk and none in
-the process. File-first leaves at worst a memory file with no state, which **D174** already skips.
+the process. File-first makes every failure a step at a time recover whole, and leaves a NEW entry's crash a file with no state.
+
+**What it does not make whole.** A crash after a refreshed entry's file and before its commit, or a failed commit whose take-back
+also fails, leaves on disk the refreshed headline, metadata, grade and revision with the entry's state, the engine's totals and any
+receipt as they were; a restart reads that, and a keyed retry finds no receipt and applies the write once more. A new entry's
+file left by a crash or a failed take-back has no state: every load skips it with a warning, its id stays reserved, and nothing
+deletes it, `ForgetAsync` of its scope included, since it deletes known entries only. A load cannot delete one safely, because a
+lost or unreadable journal leaves every file without state.
 
 **Rejected.** Journal-first with a compensating line (a second failure leaves the same state). Carrying a refreshed entry's fields
 in the journal (a second copy of the memory file). Several lines per commit (a crash between them applies part of a change).
+Staging a refreshed file under a temporary name and renaming it after the commit: without a journal mark naming the revision it
+carries, a load cannot tell a leftover's commit landed, so dropping it splits the write the other way.
 
-**Re-opens** when a stateless memory file left by a crash is observed to matter, or a keyed end needs the same order (D364).
+**Re-opens** when a stateless memory file or a split refresh is observed to matter: the journal then marks a refresh's revision,
+a format change, so a load can finish a staged rename. Or when a keyed end needs the same order (D364).
 
 ## D403 — a graph store reads a non-finite advance as none and drops a non-finite signal (2026-12-20)
 
@@ -9476,11 +9486,12 @@ above zero, and by nothing otherwise, extending the `Math.Max(0, …)` each alre
 without their non-finite members, as `MemorySignalsJson.Serialize` already did for SQL; the file store drops one on load too.
 `MemoryGraphStoreContract` holds both.
 
-**Why.** One `NaN` advance made every age in the engine `NaN` for good on three backends and failed the write on SQLite; a
-non-finite signal was stored three different ways.
+**Why.** One `NaN` or infinite advance made every age in the engine non-finite for good on three backends and failed the write
+on SQLite; a non-finite signal was stored three different ways.
 
 **Rejected.** Refusing the write (a caller defect in a policy would lose the memory, where salience and difficulty are coerced
 for the same reason). Coercing an infinite advance to a large finite one (no value is right, and every later age would be huge).
 
-**Re-opens** when an age policy is shown to need a non-finite advance. Edge weights, touch values and `InitialStability` are
-not covered: which value a non-finite one becomes is open.
+**Re-opens** when an age policy is shown to need a non-finite advance. Edge weights, touch values, `InitialStability` and an
+import's `Stability` and `Difficulty` are not covered: which value a non-finite one becomes is open, and the backends do not
+agree on it (SQLite's `NOT NULL` columns refuse a `NaN`, which the others store).
