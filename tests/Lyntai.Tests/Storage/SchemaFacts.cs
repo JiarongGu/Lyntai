@@ -25,11 +25,10 @@ internal static class SchemaFacts
     /// counterpart for because its FTS5 mirror already indexes that column, and lacks VectorBlob, which has no
     /// counterpart there because <c>PostgresVectorStore</c> creates its own pgvector table outside the migrations.
     /// It also lacks MemorySubjectNodeIndex, whose plan was measured on SQLite only (<c>docs/DECISIONS.md</c> D296), and
-    /// alone carries CuratedMetaPrefixIndex, since only its btree refuses an entry past about 2.7 KB, and MemoryNodeMetaNul, since
-    /// only its jsonb refuses a NUL escape.
+    /// alone carries CuratedMetaPrefixIndex, since only its btree refuses an entry past about 2.7 KB.
     /// Migrations are per-backend projects, so the sets are allowed to differ.</summary>
     public static readonly long[] PostgresVersions =
-        [.. SqliteVersions.Where(v => v is not (202610281422 or 202611091017)).Append(202608152310).Append(202611151010).Append(202612200302).Order()];
+        [.. SqliteVersions.Where(v => v is not (202610281422 or 202611091017)).Append(202608152310).Append(202611151010).Order()];
 
     public static bool SqliteTableExists(SqliteConnectionFactory factory, string table)
     {

@@ -7421,8 +7421,8 @@ the tracked `docs/archive/` beside D400's, exempt from the prose gates by its ba
 
 ✅ done 2026-12-20 — **Outcome:** Of twelve findings two readers made on the storage backends, ten were reproduced
 by a failing test or fixed as stated: the SQLite full-text seed's merge, the file store's write order (D402), metadata
-held by reference, non-finite advances and signals (D403), Postgres's metadata trigger on a NUL character (a new
-migration), the BYO SQLite factory's doc, and a dead member. The keyed end's receipt-first order stays under D364,
+held by reference, non-finite advances and signals (D403), Postgres's metadata trigger on a NUL character (folded
+into its unreleased migration), the BYO SQLite factory's doc, and a dead member. The keyed end's receipt-first order stays under D364,
 and the totals read outside a write's transaction could not be shown deterministically; non-finite edge weights, touch
 values and initial stability are left open (D403). Each fix is in `docs/FIXES.md`
 dated 2026-12-20.

@@ -7,7 +7,8 @@ namespace Lyntai.Storage.Postgres.Migrations;
 /// Indexed on the key and the FIRST 256 characters of the value, as <c>M202611151010_CuratedMetaPrefixIndex</c> does,
 /// since a btree entry is refused past about 2.7 KB; a match compares the whole value after. Kept by a trigger on the node
 /// table, so every write path keeps it without knowing it exists; a deleted node takes its rows by cascade. Backfilled
-/// from <c>metadata</c>, which is JSON text.</summary>
+/// from <c>metadata</c>, which is JSON text; a cell <c>jsonb</c> cannot read, malformed or holding the escape <c>\u0000</c>, is
+/// left unindexed rather than refusing the write.</summary>
 [Migration(202611281851)]
 [Tags(nameof(StorageFeature.Memory), StorageFeatures.AllTag)]
 public sealed class M202611281851_MemoryNodeMeta : Migration
@@ -33,8 +34,8 @@ public sealed class M202611281851_MemoryNodeMeta : Migration
                     BEGIN
                         INSERT INTO lyntai_memory_node_meta (node_id, key, value)
                         SELECT NEW.id, j.key, j.value FROM jsonb_each_text(NEW.metadata::jsonb) j WHERE j.value IS NOT NULL;
-                    -- a malformed cell indexes nothing rather than refusing the write: reading it still fails loudly
-                    EXCEPTION WHEN invalid_text_representation OR invalid_parameter_value THEN NULL;
+                    -- a cell jsonb cannot read (malformed, or a NUL escape) indexes nothing rather than refusing the write
+                    EXCEPTION WHEN invalid_text_representation OR invalid_parameter_value OR untranslatable_character THEN NULL;
                     END;
                 END IF;
                 RETURN NULL;
@@ -45,7 +46,7 @@ public sealed class M202611281851_MemoryNodeMeta : Migration
             CREATE TRIGGER lyntai_memory_node_meta_sync AFTER INSERT OR UPDATE OF metadata ON lyntai_memory_node
             FOR EACH ROW EXECUTE FUNCTION lyntai_memory_node_meta_sync()
             """);
-        // the backfill runs through the trigger, so a malformed cell an older database holds is skipped the same way
+        // the backfill runs through the trigger, so a cell an older database holds that jsonb cannot read is skipped the same way
         Execute.Sql("UPDATE lyntai_memory_node SET metadata = metadata WHERE metadata IS NOT NULL");
     }
 

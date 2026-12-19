@@ -31,13 +31,15 @@ unsupported Unicode escape sequence`, and stored on SQLite, in-memory and file.
 
 **Root cause.** The metadata column is JSON text, where NUL is the escape `\u0000`; the trigger casts it to `jsonb`, which cannot
 hold NUL and raises `untranslatable_character`, uncaught, so the whole upsert failed. The same path runs that migration's backfill,
-so an older database holding such a row would fail the migration (by reading; not reproduced).
+so upgrading a database that already held such a row failed the migration.
 
-**Fix.** `M202612200302_MemoryNodeMetaNul` replaces the trigger function with one that also skips `untranslatable_character`:
-the entry is stored and not indexed by its metadata, as a malformed cell is not.
+**Fix.** `M202611281851`'s own trigger function also skips `untranslatable_character`, folded into that migration because no
+release carries it (**D9**): the entry is stored and not indexed by its metadata, as a malformed cell is not, and the backfill
+passes over an older row the same way.
 
 **Verify.** `MemoryGraphStoreContract.A_metadata_value_holding_a_NUL_character_is_stored` failed on Postgres only and passes on all
-four; Postgres, migration and schema suites: 481 passed.
+four. `PgMemoryNodeMetaBackfillTests` stops the run before `M202611281851`, seeds a NUL row, and finishes: it failed with 22P05 and
+passes.
 
 **Introduced by.** `19fe48b9` (2026-11-28), which added the trigger.
 
