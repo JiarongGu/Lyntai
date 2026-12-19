@@ -405,8 +405,8 @@ own arithmetic fixes that, which is why the seam exists.
 > judge at the shipped defaults is net NEGATIVE.** On LoCoMo, n = 200, `gemma3:4b` at the shipped depth and
 > combination costs **10.5 points** of evidence-hit against no judge; halving `VerificationDepth` makes it
 > +1.0 and `VerdictCombination = Fuse` 0.0, against a PERFECT judge's +9.5 ceiling
-> (`docs/memory-measurements.md` §5, `locomo-judge-4b-depth80-n200`, `locomo-judge-depth40-n200`,
-> `locomo-judge-fuse-depth80-n200`).
+> (`docs/memory-measurements.md` §5, `locomo-judge-depth40-n200`, `locomo-judge-fuse-depth80-n200`;
+> `locomo-judge-4b-depth80-n200` in `docs/archive/memory-measurements-retired.md`).
 >
 > **So the seam's VALUE is real and this model does not earn it.** On the 19 calls of 200 where a verifier
 > could possibly help, it ranked the deep evidence in its own top five **zero** times — its confidence tracks
@@ -985,8 +985,8 @@ to is reached as it always was — and a scope dense in ended entries can return
 one. **Gathering widens where ended entries fill the window**: a seed source that filled its window while the reading
 dropped some of what it returned is asked again with a window four times larger, up to `WidenedCandidateLimit`, and the
 candidates are ranked among the entries the reading admits. So a scope's current entries come back as they would with no
-ended ones in it, until the ended entries matching the query outnumber that bound (`ended-entries-crowd-page-n4`, then
-`ended-entries-widened-n4` in `docs/memory-measurements.md` §5). `Explain` reports what the reading left out as `MemoryCandidateOutcome.OutsideValidity`. A walk passes its
+ended ones in it, until the ended entries matching the query outnumber that bound (`ended-entries-crowd-page-n4` in
+`docs/archive/memory-measurements-retired.md`, then `ended-entries-widened-n4` in `docs/memory-measurements.md` §5). `Explain` reports what the reading left out as `MemoryCandidateOutcome.OutsideValidity`. A walk passes its
 query's reading into every expansion, and an expansion always returns the entry it was asked for, ended or not:
 asking for it by reference is how history is read.
 

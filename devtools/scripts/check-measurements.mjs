@@ -20,7 +20,8 @@
 // `devtools/project.config.mjs`) and every vocabulary value is USED; every id is unique, every
 // `supersedes=` resolves, and none of them forms a cycle; a section HEADING that announces a retraction
 // while every result under it still reads CURRENT FAILS; and the index equals what the markers say.
-// `--write` regenerates it. Scanning BODIES for that vocabulary was built, measured and refused — see
+// `--write` regenerates it. The record's ARCHIVE is read with it (D400): ids and `supersedes=` span both
+// files, the index lists both, and an archived result may never read CURRENT. Scanning BODIES for that vocabulary was built, measured and refused — see
 // `RETRACTION` for the 63-hits-zero-defects reason.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,6 +37,15 @@ const repoDefault = path.resolve(path.dirname(here), '..', '..');
 
 /** The record this gate reads. */
 export const RECORD = 'docs/memory-measurements.md';
+
+/**
+ * Where a section goes once every result in it is SUPERSEDED or RETRACTED (D400): read with the record, so a
+ * `supersedes=` resolves across both and the one index lists both, and never allowed a CURRENT row.
+ */
+export const ARCHIVE = 'docs/archive/memory-measurements-retired.md';
+
+/** A row's place as the index prints it: `L241` in the record, `archive L57` in the archive. */
+const where = (row) => (row.file === ARCHIVE ? `archive L${row.line}` : `L${row.line}`);
 
 /** Every attribute a result marker may carry. `supersedes` is the only optional one. */
 export const ATTRS = ['id', 'arm', 'metric', 'n', 'value', 'ships', 'status', 'supersedes'];
@@ -99,19 +109,23 @@ const ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
  * retracts inline, so one section holds a live result and a dead one, and only a second marker lets the
  * index show them apart.
  */
-export function parseResults(lines, vocab = []) {
+export function parseResults(lines, vocab = [], file = RECORD) {
   const rows = [];
   const sections = [];
-  const { visible, problems } = scanMarkers(lines, { name: 'result', begin: BLOCK_BEGIN, end: BLOCK_END, noun: 'result' });
+  const scanned = scanMarkers(lines, { name: 'result', begin: BLOCK_BEGIN, end: BLOCK_END, noun: 'result' });
+  const { visible } = scanned;
+  const problems = scanned.problems.map((p) => ({ file, ...p }));
   let section = null;
 
-  const at = (line, why) => problems.push({ line, why });
+  const at = (line, why) => problems.push({ file, line, why });
 
   visible.forEach(({ i, raw, marker, broken }) => {
     const line = i + 1;
     const h = HEADING.exec(raw);
     if (h) {
-      section = { line, level: h[1].length, title: h[2].replace(MARKER, '').replace(FREE, '').trim(), rows: 0, free: null };
+      section = {
+        file, line, level: h[1].length, title: h[2].replace(MARKER, '').replace(FREE, '').trim(), rows: 0, free: null,
+      };
       sections.push(section);
     }
 
@@ -158,6 +172,7 @@ export function parseResults(lines, vocab = []) {
       at(line, `unknown status \`${status}\` — use one of: ${STATUSES.join('/')}`);
 
     rows.push({
+      file,
       line,
       section,
       id,
@@ -193,7 +208,7 @@ export function resolve(rows) {
   for (const row of rows) {
     if (!row.id) continue;
     if (byId.has(row.id))
-      problems.push({ line: row.line, why: `duplicate id \`${row.id}\` — first used at line ${byId.get(row.id).line}` });
+      problems.push({ file: row.file, line: row.line, why: `duplicate id \`${row.id}\` — first used at ${where(byId.get(row.id))}` });
     else byId.set(row.id, row);
   }
 
@@ -202,11 +217,11 @@ export function resolve(rows) {
     for (const target of row.supersedes) {
       const found = byId.get(target);
       if (!found) {
-        problems.push({ line: row.line, why: `\`supersedes=${target}\` names no result in this file` });
+        problems.push({ file: row.file, line: row.line, why: `\`supersedes=${target}\` names no result in the record or its archive` });
         continue;
       }
       if (found === row) {
-        problems.push({ line: row.line, why: '`supersedes=` names its own id' });
+        problems.push({ file: row.file, line: row.line, why: '`supersedes=` names its own id' });
         continue;
       }
       if (!supersededBy.has(target)) supersededBy.set(target, row);
@@ -220,6 +235,7 @@ export function resolve(rows) {
     if (colour.get(row) === 'black') return;
     if (colour.get(row) === 'grey') {
       problems.push({
+        file: row.file,
         line: row.line,
         why: `\`supersedes=\` forms a CYCLE: ${[...trail, row].map((r) => r.id).join(' → ')} — every row in `
           + 'it would be both the live figure and the dead one',
@@ -273,13 +289,17 @@ export function unmarkedRetractions(sections, rows, state, lines) {
   return hits;
 }
 
-/** The index body — a heading, a provenance note, and one row per result in file order. */
+/**
+ * The index body — a heading, a provenance note, and one row per result: the record's in file order, then
+ * the archive's. An archived row's line reads `archive N`, so the index says which file to open.
+ */
 export function renderIndex(rows, state) {
   const tally = (s) => rows.filter((r) => state.get(r)?.status === s).length;
   const ships = rows.filter((r) => r.ships === 'yes').length;
+  const archived = rows.filter((r) => r.file === ARCHIVE).length;
   const shown = (row) => {
     const st = state.get(row) ?? { status: 'CURRENT', by: null };
-    return st.by ? `${st.status} by L${st.by.line}` : st.status;
+    return st.by ? `${st.status} by ${where(st.by)}` : st.status;
   };
 
   return [
@@ -297,21 +317,39 @@ export function renderIndex(rows, state) {
     'rung, a ceiling, an oracle or a baseline — reading one as a configuration recommendation is the',
     'mistake this column exists to prevent.',
     '',
+    `**${archived} of ${rows.length} rows are archived**: a section whose every result is superseded or`,
+    `retracted moves whole to \`${ARCHIVE}\`, kept as evidence,`,
+    'and its rows read `archive N` here (D400).',
+    '',
     '| line | arm | metric | n | value | ships | status |',
     '| ---: | --- | --- | ---: | ---: | :---: | --- |',
-    ...rows.map((r) => `| ${r.line} | ${cell(r.arm, 44)} | ${cell(r.metric, 24)} | ${cell(r.n, 18)} | `
+    ...rows.map((r) => `| ${r.file === ARCHIVE ? `archive ${r.line}` : r.line} | ${cell(r.arm, 44)} | ${cell(r.metric, 24)} | ${cell(r.n, 18)} | `
       + `${cell(r.value, 16)} | ${r.ships === 'yes' ? '**ships**' : '—'} | ${shown(r)}`
       + `${escapeComments(r.escapes, 'result')} |`),
   ];
 }
 
-const renderFrom = (vocab) => (t) => {
-  const { rows } = parseResults(t.split('\n'), vocab);
+const renderFrom = (vocab, retired = []) => (t) => {
+  const rows = [...parseResults(t.split('\n'), vocab).rows, ...retired];
   return renderIndex(rows, resolve(rows).state);
 };
 
-/** The file with its index regenerated until it stops moving, or `null` if the anchors are missing. */
-export const indexFixedPoint = (text, vocab) => fixedPoint(text, renderFrom(vocab), BLOCK_BEGIN, BLOCK_END);
+/** The archive's rows, as the record's index lists them. */
+const archivedRows = (text, vocab) => parseResults(text.split(/\r?\n/), vocab, ARCHIVE).rows;
+
+/**
+ * The record with its index regenerated until it stops moving, or `null` if the anchors are missing. The
+ * archive's text, when given, contributes its rows; it is read, never written.
+ */
+export const indexFixedPoint = (text, vocab, archive = '') =>
+  fixedPoint(text, renderFrom(vocab, archivedRows(archive, vocab)), BLOCK_BEGIN, BLOCK_END);
+
+/**
+ * Archived rows whose derived state is CURRENT — the archive holds retired results only, and a live figure
+ * filed there is the one place nobody would look for it.
+ */
+export const archivedCurrent = (rows, state) =>
+  rows.filter((r) => r.file === ARCHIVE && state.get(r)?.status === 'CURRENT');
 
 export function checkMeasurements(repo, config = {}, log = console.log, opts = {}) {
   const vocab = config.measurementMetrics ?? [];
@@ -324,11 +362,29 @@ export function checkMeasurements(repo, config = {}, log = console.log, opts = {
     return 1;
   }
 
+  // The archive is read as strictly as the record: a missing one would drop its retired results in silence,
+  // and every live `supersedes=` naming one would report a dangling id instead of the real cause.
+  let archiveText;
+  try {
+    archiveText = fs.readFileSync(path.join(repo, ARCHIVE), 'utf8');
+  } catch {
+    log(`check-measurements: ✗ could not read ${ARCHIVE}`);
+    log('  The retired results live there (D400); without it their ids cannot resolve. This is a FAILURE.');
+    return 1;
+  }
+
   const normalized = text.split(/\r?\n/).join('\n');
   const lines = normalized.split('\n');
-  const { rows, sections, problems } = parseResults(lines, vocab);
+  const archiveLines = archiveText.split(/\r?\n/);
+  const live = parseResults(lines, vocab, RECORD);
+  const retired = parseResults(archiveLines, vocab, ARCHIVE);
+  const rows = [...live.rows, ...retired.rows];
+  const sections = [...live.sections, ...retired.sections];
   const { state, problems: linkage } = resolve(rows);
-  const all = [...problems, ...linkage].sort((a, b) => a.line - b.line);
+  const byFile = (a, b) => (a.file === b.file ? a.line - b.line : a.file === RECORD ? -1 : 1);
+  const all = [...live.problems, ...retired.problems, ...linkage].sort(byFile);
+  const freeArchived = retired.sections.filter((s) => s.free !== null);
+  const currentArchived = archivedCurrent(rows, state);
 
   const failures = [];
   // The anchor pair is checked BEFORE anything writes through it: `blockRange` takes the FIRST begin, so a
@@ -337,7 +393,7 @@ export function checkMeasurements(repo, config = {}, log = console.log, opts = {
   if (!vocab.length) failures.push('`measurementMetrics` is empty — no metric could ever be valid');
 
   // Fail closed. A record with no sections is a structure change or a wrong path, never a clean run.
-  if (sections.length === 0) {
+  if (live.sections.length === 0) {
     log(`check-measurements: ✗ found no result sections in ${RECORD}`);
     log('  Nothing was read, so this gate proves nothing — check the record path and its headings.');
     return 1;
@@ -348,6 +404,10 @@ export function checkMeasurements(repo, config = {}, log = console.log, opts = {
   if (bare.length > 0) failures.push(`${bare.length} section(s) declare neither a result nor a reason`);
   if (both.length > 0) failures.push(`${both.length} section(s) carry a result AND a result-free exemption`);
   if (all.length > 0) failures.push(`${all.length} marker problem(s)`);
+  if (freeArchived.length > 0)
+    failures.push(`${freeArchived.length} \`result-free:\` section(s) in the archive, which holds retired results only`);
+  if (currentArchived.length > 0)
+    failures.push(`${currentArchived.length} archived result(s) read CURRENT`);
 
   // A vocabulary value nobody uses is dead weight that cannot expire — the rule `retiredApiNames`,
   // `check-counts` and `pitfallFacets` all carry. Computed only over a sound parse: a metric that looks
@@ -355,12 +415,17 @@ export function checkMeasurements(repo, config = {}, log = console.log, opts = {
   const unused = failures.length === 0 ? vocab.filter((v) => !rows.some((r) => r.metric === v)) : [];
   if (unused.length > 0) failures.push(`${unused.length} metric(s) in the vocabulary no result uses`);
 
-  const stale = failures.length === 0 ? unmarkedRetractions(sections, rows, state, lines) : [];
+  const stale = failures.length === 0
+    ? [...unmarkedRetractions(live.sections, rows, state, lines),
+      ...unmarkedRetractions(retired.sections, rows, state, archiveLines)]
+    : [];
   if (stale.length > 0)
     failures.push(`${stale.length} section heading(s) announce a retraction no result under them records`);
 
   const write = opts.write ? (next) => fs.writeFileSync(path.join(repo, RECORD), next) : null;
-  const outcome = failures.length === 0 ? regenerate(normalized, renderFrom(vocab), BLOCK_BEGIN, BLOCK_END, write) : 'current';
+  const outcome = failures.length === 0
+    ? regenerate(normalized, renderFrom(vocab, retired.rows), BLOCK_BEGIN, BLOCK_END, write)
+    : 'current';
   if (outcome === 'missing')
     failures.push(`the index anchors are missing — add \`${BLOCK_BEGIN} -->\` and \`${BLOCK_END}\``);
   else if (outcome === 'written')
@@ -374,16 +439,21 @@ export function checkMeasurements(repo, config = {}, log = console.log, opts = {
     const free = sections.filter((s) => s.free !== null).length;
     log(`check-measurements: ${rows.length} result(s) across ${sections.length} section(s) `
       + `(${free} result-free), ${rows.filter((r) => r.ships === 'yes').length} on the shipped arm, `
-      + `${derived} superseded · ${retracted} retracted ✓`);
+      + `${derived} superseded · ${retracted} retracted, ${retired.rows.length} of them archived ✓`);
     return 0;
   }
 
   log(`check-measurements: ✗ ${failures.join('; ')}\n`);
-  for (const s of bare) log(`  ${RECORD}:${s.line}  no result and no reason — ${cell(s.title, 78)}`);
-  for (const s of both) log(`  ${RECORD}:${s.line}  a result AND a result-free reason — ${cell(s.title, 60)}`);
-  for (const p of all) log(`  ${RECORD}:${p.line}  ${p.why}`);
+  for (const s of bare) log(`  ${s.file}:${s.line}  no result and no reason — ${cell(s.title, 78)}`);
+  for (const s of both) log(`  ${s.file}:${s.line}  a result AND a result-free reason — ${cell(s.title, 60)}`);
+  for (const p of all) log(`  ${p.file}:${p.line}  ${p.why}`);
+  for (const s of freeArchived)
+    log(`  ${s.file}:${s.line}  a \`result-free:\` section in the archive — a section with no result has nothing to retire`);
+  for (const r of currentArchived)
+    log(`  ${r.file}:${r.line}  \`${r.id}\` reads CURRENT — retract it, name it in a live row's \`supersedes=\`, `
+      + 'or move its section back to the record');
   for (const h of stale) {
-    log(`  ${RECORD}:${h.line}  this heading says "${h.word}" and every result under it reads CURRENT`);
+    log(`  ${h.section.file}:${h.line}  this heading says "${h.word}" and every result under it reads CURRENT`);
     log(`      ${cell(h.text, 96)}`);
   }
   for (const v of unused) log(`  unused metric: ${v}`);

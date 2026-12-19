@@ -3694,7 +3694,7 @@ the Windows symlink byte-count trap it also surfaced is in `pitfalls.md`.
 
 - **Subject drift is bounded but not eliminated, and nothing measures how often a MODEL drifts.**
 
-**Outcome (`docs/memory-measurements.md` §5, `annotation-drift-three-models`): drift is 41.7%-87.5% across
+**Outcome (`docs/archive/memory-measurements-retired.md`, `annotation-drift-three-models`): drift is 41.7%-87.5% across
 three local models, and it does NOT fall with size.** 5× the bytes made English worse and Chinese better,
 with no monotone relationship and the best English model the worst Chinese one. The failure modes are
 OPPOSITE — a small model answers a near-unique handle per fact, a larger one topic-level handles spanning
@@ -5927,7 +5927,7 @@ runs them in `verify`. Each broken projection fails the bucket it should and eve
 passed VN2's projection 40 of 42 and found a defect, fixed in two lines (a correction took any row id as its
 predecessor, so a handle read under one subject ended another's claim), and two gaps it declared by ratchet: an import
 that dedups on (kind, content) and a replayed event delivered to four writers at once. RV28 closed both. The numbers
-are `docs/memory-measurements.md` §5 `profile-track-a-gate`. **Track B stays unbuilt and is not a row**: it is the
+are `docs/archive/memory-measurements-retired.md` `profile-track-a-gate`. **Track B stays unbuilt and is not a row**: it is the
 extractor option **D220** keeps behind **D217**'s trigger, which the ruling does not meet. Cases left out need that
 extractor (negation, third-party and reported speech, a one-off request against a standing preference) or a seam the
 projection lacks (conflicting scopes, a provider fault). **The review's second round closed around it** (the Part

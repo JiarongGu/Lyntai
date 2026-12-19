@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 
 import {
-  BLOCK_BEGIN, BLOCK_END, ESCAPE, RECORD, checkMeasurements, indexFixedPoint, parseResults, resolve,
+  ARCHIVE, BLOCK_BEGIN, BLOCK_END, ESCAPE, RECORD, checkMeasurements, indexFixedPoint, parseResults, resolve,
 } from '../check-measurements.mjs';
 import { makeTree, recorder, removeTree } from './_fixtures.mjs';
 
@@ -34,18 +34,26 @@ const marker = ({
  */
 function record({
   rows = [{ id: 'first', metric: 'miss' }, { id: 'second', metric: 'evidence-hit@k' }],
-  current = true, anchors = true, body = [], sections = null,
+  current = true, anchors = true, body = [], sections = null, archived = archive(),
 } = {}) {
   const raw = ['# Memory measurements', '',
     ...(anchors ? [`${BLOCK_BEGIN} -->`, BLOCK_END, ''] : []),
     '## 5. What was measured', '',
     ...(sections ?? rows.flatMap((r, i) => [`### Section ${i + 1} ${marker(r)}`, '', 'Some prose.', ''])),
     ...body, ''].join('\n');
-  return current && anchors ? indexFixedPoint(raw, VOCAB) : raw;
+  return current && anchors ? indexFixedPoint(raw, VOCAB, archived) : raw;
 }
 
-function run(text, config = { measurementMetrics: VOCAB }, opts = {}) {
-  const dir = makeTree({ [RECORD]: text });
+/** The archive of retired results. Its rows default to RETRACTED, the only state an archived row may author. */
+function archive({ rows = [], sections = null } = {}) {
+  return ['# Retired memory measurements', '', '> Superseded or retracted, kept as evidence.', '',
+    ...(sections ?? rows.flatMap((r, i) =>
+      [`### Archived ${i + 1} ${marker({ status: 'RETRACTED', ...r })}`, '', 'Some prose.', ''])),
+    ''].join('\n');
+}
+
+function run(text, config = { measurementMetrics: VOCAB }, opts = {}, archived = archive()) {
+  const dir = makeTree({ [RECORD]: text, [ARCHIVE]: archived });
   const log = recorder();
   try {
     return { code: checkMeasurements(dir, config, log, opts), out: log.text(), dir };
@@ -373,7 +381,7 @@ describe('check-measurements — the generated index', () => {
   });
 
   it('--write regenerates the index, and the check then passes', () => {
-    const dir = makeTree({ [RECORD]: record({ current: false }) });
+    const dir = makeTree({ [RECORD]: record({ current: false }), [ARCHIVE]: archive() });
     const log = recorder();
     try {
       assert.equal(checkMeasurements(dir, { measurementMetrics: VOCAB }, log, { write: true }), 0, log.text());
@@ -384,7 +392,7 @@ describe('check-measurements — the generated index', () => {
 
   it('and --write REFUSES to publish an index built from a broken marker', () => {
     const raw = record({ current: false, rows: [{ id: 'first', metric: 'vibes' }] });
-    const dir = makeTree({ [RECORD]: raw });
+    const dir = makeTree({ [RECORD]: raw, [ARCHIVE]: archive() });
     const log = recorder();
     try {
       assert.equal(checkMeasurements(dir, { measurementMetrics: VOCAB }, log, { write: true }), 1);
@@ -408,7 +416,7 @@ describe('check-measurements — the generated index', () => {
   it('FAILS on a DUPLICATE begin anchor, which silently moves the block a write splices into', () => {
     const raw = record({ current: false }).replace('# Memory measurements',
       `# Memory measurements\n${BLOCK_BEGIN} -->`);
-    const dir = makeTree({ [RECORD]: raw });
+    const dir = makeTree({ [RECORD]: raw, [ARCHIVE]: archive() });
     const log = recorder();
     try {
       assert.equal(checkMeasurements(dir, { measurementMetrics: VOCAB }, log, { write: true }), 1);
@@ -447,6 +455,102 @@ describe('check-measurements — the generated index', () => {
       assert.ok(sections.length > 40, `the record must hold its sections; found ${sections.length}`);
       assert.ok(rows.length > 40, `the record must hold its results; found ${rows.length}`);
       assert.ok(rows.some((r) => r.ships === 'yes'), 'some measured arm must be the shipped one');
+    });
+  });
+});
+
+describe('check-measurements — the archive of retired results (D400)', () => {
+  it('resolves a live row superseding an ARCHIVED one, and the index says where each row lives', () => {
+    const archived = archive({ rows: [{ id: 'old', metric: 'miss', status: 'CURRENT' }] });
+    const text = record({
+      archived,
+      rows: [{ id: 'first', metric: 'miss', supersedes: 'old' }, { id: 'second', metric: 'evidence-hit@k' }],
+    });
+    const { code, out } = run(text, undefined, {}, archived);
+
+    assert.equal(code, 0, out);
+    assert.match(out, /3 result\(s\)/);
+    const line = archived.split('\n').findIndex((l) => l.includes('id=old')) + 1;
+    assert.match(text, new RegExp(`^\\| archive ${line} \\|.*\\| SUPERSEDED by L\\d+ \\|$`, 'm'));
+    assert.match(text, new RegExp(ARCHIVE.replace(/[.]/g, '\\.')), 'the index must name the archive file');
+  });
+
+  it('resolves a supersession INSIDE the archive, both halves retired', () => {
+    const archived = archive({ rows: [
+      { id: 'older', metric: 'miss', status: 'CURRENT' },
+      { id: 'old', metric: 'miss', status: 'CURRENT', supersedes: 'older' },
+    ] });
+    const text = record({
+      archived,
+      rows: [{ id: 'first', metric: 'miss', supersedes: 'old' }, { id: 'second', metric: 'evidence-hit@k' }],
+    });
+    const { code, out } = run(text, undefined, {}, archived);
+
+    assert.equal(code, 0, out);
+    assert.match(text, /SUPERSEDED by archive L\d+/);
+  });
+
+  it('FAILS an archived result that still reads CURRENT — the archive holds retired results only', () => {
+    const archived = archive({ rows: [{ id: 'old', metric: 'miss', status: 'CURRENT' }] });
+    const { code, out } = run(record({ current: false }), undefined, {}, archived);
+
+    assert.equal(code, 1);
+    assert.match(out, /archived result\(s\) read CURRENT/);
+    assert.match(out, new RegExp(`${ARCHIVE.replace(/[.]/g, '\\.')}:\\d+ +\`old\``));
+  });
+
+  it('FAILS a `supersedes=` naming nothing in EITHER file', () => {
+    const archived = archive({ rows: [{ id: 'old', metric: 'miss', supersedes: 'ghost' }] });
+    const { code, out } = run(record({ current: false }), undefined, {}, archived);
+
+    assert.equal(code, 1);
+    assert.match(out, /`supersedes=ghost` names no result/);
+  });
+
+  it('FAILS an id used in BOTH files, which would make the handle ambiguous across them', () => {
+    const archived = archive({ rows: [{ id: 'first', metric: 'miss' }] });
+    const { code, out } = run(record({ current: false }), undefined, {}, archived);
+
+    assert.equal(code, 1);
+    assert.match(out, /duplicate id `first`/);
+  });
+
+  it('FAILS a `result-free:` section in the archive — a section with no result has nothing to retire', () => {
+    const archived = archive({ sections: ['### Notes <!-- result-free: prose only -->', '', 'Some prose.', ''] });
+    const { code, out } = run(record({ current: false }), undefined, {}, archived);
+
+    assert.equal(code, 1);
+    assert.match(out, /`result-free:` section in the archive/);
+  });
+
+  it('FAILS CLOSED when the archive cannot be read, rather than dropping its results in silence', () => {
+    const dir = makeTree({ [RECORD]: record() });
+    const log = recorder();
+    try {
+      assert.equal(checkMeasurements(dir, { measurementMetrics: VOCAB }, log), 1);
+      assert.match(log.text(), new RegExp(`could not read ${ARCHIVE.replace(/[.]/g, '\\.')}`));
+    } finally { removeTree(dir); }
+  });
+
+  it('--write regenerates the index in the RECORD and leaves the archive byte for byte', () => {
+    const archived = archive({ rows: [{ id: 'old', metric: 'miss' }] });
+    const dir = makeTree({ [RECORD]: record({ current: false }), [ARCHIVE]: archived });
+    try {
+      assert.equal(checkMeasurements(dir, { measurementMetrics: VOCAB }, recorder(), { write: true }), 0);
+      assert.equal(fs.readFileSync(path.join(dir, ARCHIVE), 'utf8'), archived);
+      assert.match(fs.readFileSync(path.join(dir, RECORD), 'utf8'), /^\| archive \d+ \|/m);
+    } finally { removeTree(dir); }
+  });
+
+  it('the real archive holds results, and none of them reads CURRENT', () => {
+    return import('../../project.config.mjs').then(({ default: real }) => {
+      const read = (f, file) => parseResults(fs.readFileSync(path.join(repo, f), 'utf8').split(/\r?\n/),
+        real.measurementMetrics, file);
+      const live = read(RECORD, RECORD).rows;
+      const retired = read(ARCHIVE, ARCHIVE).rows;
+      const { state } = resolve([...live, ...retired]);
+      assert.ok(retired.length > 0, 'the archive must hold the results moved into it');
+      for (const row of retired) assert.notEqual(state.get(row).status, 'CURRENT', row.id);
     });
   });
 });
