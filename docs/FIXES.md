@@ -7,6 +7,24 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — Postgres refused a graph write whose metadata held a NUL character
+
+**Symptom.** A reading of `M202611281851_MemoryNodeMeta` found its trigger skips only `invalid_text_representation` and
+`invalid_parameter_value`. Reproduced: a `GraphNodeWrite` with metadata `{"source": "a\0b"}` failed on Postgres with `22P05:
+unsupported Unicode escape sequence`, and stored on SQLite, in-memory and file.
+
+**Root cause.** The metadata column is JSON text, where NUL is the escape `\u0000`; the trigger casts it to `jsonb`, which cannot
+hold NUL and raises `untranslatable_character`, uncaught, so the whole upsert failed. The same path runs that migration's backfill,
+so an older database holding such a row would fail the migration (by reading; not reproduced).
+
+**Fix.** `M202612200302_MemoryNodeMetaNul` replaces the trigger function with one that also skips `untranslatable_character`:
+the entry is stored and not indexed by its metadata, as a malformed cell is not.
+
+**Verify.** `MemoryGraphStoreContract.A_metadata_value_holding_a_NUL_character_is_stored` failed on Postgres only and passes on all
+four; Postgres, migration and schema suites: 481 passed.
+
+**Introduced by.** `19fe48b9` (2026-11-28), which added the trigger.
+
 ## 2026-12-20 — a non-finite advance poisoned every age, and non-finite signals were stored three ways
 
 **Symptom.** A reading of the graph stores found `Math.Max(0, write.Advance)` lets `NaN` through. Reproduced: one write with a `NaN`

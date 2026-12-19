@@ -2311,6 +2311,20 @@ public static class MemoryGraphStoreContract
             Assert.Equal("runbook-v1", (await store.GetAsync("e", held))!.Metadata!["source"]);
     }
 
+    /// <summary><b>A metadata value holding a NUL character is stored and read back</b>, on a write and on a refresh. Postgres's
+    /// metadata index cannot hold one (<c>jsonb</c> refuses the <c>\u0000</c> escape), so there the entry is simply not indexed
+    /// by that bag; the write must not fail for it.</summary>
+    public static async Task A_metadata_value_holding_a_NUL_character_is_stored(IMemoryGraphStore store, string key)
+    {
+        var id = await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "h", "a note", MemoryGrade.Associative, Stability, 1,
+            new Dictionary<string, string> { ["source"] = "a\0b" }));
+        Assert.Equal("a\0b", (await store.GetAsync("e", id))!.Metadata!["source"]);
+
+        await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "h", "a note", MemoryGrade.Associative, Stability, 1,
+            new Dictionary<string, string> { ["source"] = "c\0d" }));
+        Assert.Equal("c\0d", (await store.GetAsync("e", id))!.Metadata!["source"]);
+    }
+
     /// <summary><b>A write that keeps the stored metadata stamps a NEW entry only</b> (<see cref="GraphNodeWrite.KeepStoredMetadata"/>):
     /// on a held entry its bag lands neither over the stored one nor into an entry that holds none, as
     /// <see cref="GraphNodeWrite.GradeStated"/> keeps a grade. The write tools' stamp is the case: a model restating a host's entry
