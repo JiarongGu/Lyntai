@@ -95,5 +95,5 @@ fill it is a sign the work has not been recorded anywhere durable. Where the spe
 
 The rule — both conditions, the column first, then repoint every inbound reference (`check-links` gates the
 last step) — is `.claude/rules/repo-mechanics.md` §Documents have the same lifecycle as tasks; the reasoning
-is `docs/DECISIONS.md` **D43**. Repoint to the file's real `local/superpowers/…` path: pointing at where it
-is beats pointing at where it used to be, even though a fresh clone will not carry it.
+is `docs/DECISIONS.md` **D43**, and since **D402** a tracked document moves to the tracked `docs/archive/` rather
+than to `local/`. Repoint to where the file is now: pointing at where it is beats pointing at where it used to be.

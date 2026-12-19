@@ -57,9 +57,11 @@ maintained state, kept *current* rather than accumulated.
   `docs/superpowers/INDEX.md` is tracked.
 - **Archive when both are true:** nobody needs it to understand the library *today*, and nothing open still
   executes from it. Shipping alone is not sufficient — a part-live plan stays.
-- **Before archiving, fill the INDEX's "Conclusions live in" column.** If you cannot, the conclusion was
-  never written anywhere durable — put it in a maintained record first. **After archiving, repoint every
-  inbound reference** (`check-links` gates it).
+- **A tracked document moves, byte for byte, to the tracked `docs/archive/` (D402)**, under a banner saying it
+  is superseded, kept as evidence, and where its conclusions live now; its `docs/documents.md` row moves to
+  the archive table. A record already in `local/` fills the INDEX's "Conclusions live in" column instead. If
+  you cannot name where the conclusions live, they were never written anywhere durable — put them in a
+  maintained record first. **After archiving, repoint every inbound reference** (`check-links` gates it).
 - **Never archive maintained state**, and never let `docs/ROADMAP.md` grow a prose section per release — it
   is one line per version, because `CHANGELOG.md` is already the detail. Changelog entries go under
   `## Unreleased`; the release workflow stamps that heading.

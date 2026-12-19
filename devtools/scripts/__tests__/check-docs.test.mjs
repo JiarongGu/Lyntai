@@ -193,6 +193,12 @@ describe('check-docs — CHANGELOG.md is historical only BELOW its first release
       'the deleted archive must not leave an exemption behind');
   });
 
+  it('reads the document archive as history, as it reads the task archive (D402)', () => {
+    assert.equal(IS_SCANNED('docs/archive/a-finished-study.md'), false);
+    assert.equal(IS_SCANNED('docs/archived-notes.md'), true, 'the folder only, never a name that starts the same');
+    assert.equal(run({ 'docs/archive/a-finished-study.md': `${stale}\n`, 'docs/guide.md': 'current\n' }).code, 0);
+  });
+
   it('CATCHES a stale claim under ## Unreleased', () => {
     const { code, out } = run(changelog('## Unreleased', '', `- ${stale}`, '', '## 2.5.0 — 2026-08-08', '', '- old'));
     assert.equal(code, 1);

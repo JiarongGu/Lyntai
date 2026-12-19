@@ -7390,3 +7390,14 @@ The natural speaker error survived correct attribution in the refinement. See D3
 `docs/memory-measurements.md` §5, `dream-review-agent-locomo-n300` and `dream-speaker-pullback-locomo`.
 
 - Correct wrong intuitions, test a speaker mix-up and stabilize the comparison before using a larger memory.
+
+## Part 552 — the documents: true today, said once, easy to find (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** a pass over two readers' findings, each checked against the tree first. Sentences
+the code no longer bore out are corrected across the guides, the knowledge tier and the records; a rule restated in
+several places keeps one owner and the copies point. The guide's agent-session part is `docs/agent-sessions.md`, the
+dreaming how-to is `samples/Lyntai.Dreaming/README.md`, and the router lists every document, with a table for the
+archive. A finished document now moves to the tracked `docs/archive/`, which the gates read as history (**D402**);
+`docs/archive/memory-currency-proposal.md` is the first. What moved where is `docs/documents.md`.
+
+- Correct what is no longer true, say each rule once, route every document, archive what is superseded.
