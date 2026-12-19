@@ -42,7 +42,7 @@ _One line per step, because a roadmap entry is not a task: nothing below can sta
 
 - **The agent-provider layer** (**D219**) is built: the failure policy, the event stream, the registry, the retry,
   the account, the pool, the brief, an ACP door and the optional usage reading, nine rows closed in
-  `docs/task-archive.md` Parts 381 to 392. Nothing of it is open.
+  `docs/task-archive.md` Parts 381 to 392. What a host asked of it since and is still open is `TASKS.md` Part 518.
 - **Wave 0 of the vNext RFC** is ruled: RV26 yes (**D220**) and VN1 yes within a bound (**D221**). VN2 chose the
   projection over curated memory (**D224**), and RV27's Track A and RV28 are built on it.
 - **Wave 1, a model-free schema-first profile**: the prototype passes RV27's Track A 42 of 42 (test-only code,
@@ -51,7 +51,8 @@ _One line per step, because a roadmap entry is not a task: nothing below can sta
 - **Wave 2, extraction that picks from a consumer's attribute schema or abstains**, after Wave 1 and only on
   **D217**'s trigger.
 - **Wave 3, context sources over the existing composer**. Dreaming remains an opt-in host recipe (**D398**).
-  [The agent comparison](memory-measurements.md#dreaming-with-separate-budgets-2026-12-17) measures useful claims per token.
+  [Dreaming at a glance](memory-measurements.md#dreaming-at-a-glance--every-generator-as-one-performance-test)
+  reads every dream generator against its own session's originals.
   An Agent Framework package waits for a second consumer of the mapping (**D216**).
 - **Wave 4, shared memory across agents**, when a second host needs a shared scope; orchestration stays the host's.
 

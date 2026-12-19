@@ -12,11 +12,12 @@ Every document here is maintained state that the prose gates read, except what t
   never put a compiled sample under `## Unreleased`.
 - **Repoint a citation, never renumber its target**: a renumbered `§` resolves to the wrong section
   silently. Write `` `TASKS.md` Part N `` or `` `docs/task-archive.md` Part N ``, never a bare Part.
-- **A counted claim moves VERBATIM**, and only into a file the gates scan (`docs/GATES.md` §Editing prose
-  without turning `verify` red).
+- **A counted claim moves VERBATIM** (`docs/GATES.md` §check-counts).
 - **`docs/DECISIONS.md`'s index is generated** (`decisions-index`), and an entry is a choice between real
   alternatives (`.claude/rules/persist-working-state.md` §Route by KIND).
-- **`docs/task-archive.md` and released `CHANGELOG.md` sections are history**: they keep their wording.
+- **`docs/task-archive.md` and released `CHANGELOG.md` sections are history**: they keep their wording. So
+  does `docs/archive/`, exempt from the prose gates by each file's `SUPERSEDED` banner and still link-checked
+  (**D400**, **D401**).
 - A new spec or plan goes in the gitignored `local/superpowers/`; only `docs/superpowers/INDEX.md` is
   tracked (`.claude/rules/repo-mechanics.md` §Documents have the same lifecycle as tasks).
 

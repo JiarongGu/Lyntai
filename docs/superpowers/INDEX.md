@@ -93,7 +93,7 @@ fill it is a sign the work has not been recorded anywhere durable. Where the spe
 
 ## Archiving one that is still in `docs/`
 
-The rule — both conditions, the column first, then repoint every inbound reference (`check-links` gates the
-last step) — is `.claude/rules/repo-mechanics.md` §Documents have the same lifecycle as tasks; the reasoning
-is `docs/DECISIONS.md` **D43**. Repoint to the file's real `local/superpowers/…` path: pointing at where it
-is beats pointing at where it used to be, even though a fresh clone will not carry it.
+The rule — both conditions, the banner naming where its conclusions live, then repoint every inbound
+reference (`check-links` gates the last step) — is `.claude/rules/repo-mechanics.md` §Documents have the same
+lifecycle as tasks; the reasoning is `docs/DECISIONS.md` **D43**, and since **D401** a tracked document moves to
+the tracked `docs/archive/` with no row here; the column is for a record already in `local/`. Repoint to where the file is now: pointing at where it is beats pointing at where it used to be.

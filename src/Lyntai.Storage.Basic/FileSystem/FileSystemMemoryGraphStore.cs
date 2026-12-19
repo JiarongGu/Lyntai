@@ -11,7 +11,7 @@ namespace Lyntai.Storage.FileSystem;
 /// <para><b>A recall changes no memory file</b>: its write-back is two appends, where rewriting each recalled
 /// memory's file costs about ten times as much (<c>docs/DECISIONS.md</c> D174). The semantics are the in-memory
 /// store's — both run <see cref="MemoryGraphState"/> — and each change is written to disk before it is applied.</para>
-/// <para><b>The journal line is the commit</b> (<c>docs/DECISIONS.md</c> D408). A write's memory files the journal cannot
+/// <para><b>The journal line is the commit</b> (<c>docs/DECISIONS.md</c> D402). A write's memory files the journal cannot
 /// rebuild (a new or refreshed entry's) land first, then ONE journal line holding all of the change, then the files it can
 /// rebuild (an ended entry's), which a restart catches up from that line. A failed commit takes back the files before it, so
 /// this process and the next start agree the write landed whole or not at all; a crash before the commit leaves a memory file

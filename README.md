@@ -86,7 +86,7 @@ down, rate-limited, unconfigured or refused the request. Add `Lyntai.Storage.Sql
 | Long-term memory for an agent | `AddMemory()`, `AddMemoryEngine(…)`, `IMemoryEngineFactory` | [memory engines](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#named-memory-engines), [graph memory](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#graph-memory--forgetting-relinking-and-a-cheap-first-load), [the memory guide](https://github.com/JiarongGu/Lyntai/blob/master/docs/memory.md) |
 | Retrieval by meaning (RAG) | `AddSemanticMemory()`, `IVectorStore` on SQLite or pgvector | [semantic memory](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#semantic-memory) |
 | Tool calling and MCP | `IToolLoop`, `AddTool`, `AddMcpTools`, `AddMcpToolHost` | [tool-calling](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#tool-calling-lyntaiagents) |
-| Claude Code or Codex as an agent | `IAgentSession`, `AddClaudeCliAgentSession()`, `AddAcpAgentSession(…)` | [CLI-agent sessions](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#cli-agent-session-vs-itoolloop-iagentsession) |
+| Claude Code or Codex as an agent | `IAgentSession`, `AddClaudeCliAgentSession()`, `AddAcpAgentSession(…)` | [agent sessions](https://github.com/JiarongGu/Lyntai/blob/master/docs/agent-sessions.md) |
 | Prompts, scores, traces, OpenTelemetry | `IPromptRegistry`, `AddScorer<T>()`, `ITraceService`, `AddTextCallTracing()` | [observability](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#observability) |
 | Background work that survives a restart | `AddJobHandler<T>()`, `IJobQueue`, `AddCronSchedule` | [durable jobs](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#durable-jobs-lyntaijobs) |
 | Image, video, audio and 3D | `Lyntai.Generation`, `IMediaRouter` | [generation](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#generation-image--video--audio--3d-lyntaigeneration), [the generation guide](https://github.com/JiarongGu/Lyntai/blob/master/docs/generation.md) |
@@ -168,6 +168,9 @@ so check there before assuming a member is in the version you installed.
   configuration, and measured costs.
 - [Media generation](https://github.com/JiarongGu/Lyntai/blob/master/docs/generation.md) — backends, delivery,
   pipelines, durable renders, and what is and is not verified against a real service.
+- [Agent sessions](https://github.com/JiarongGu/Lyntai/blob/master/docs/agent-sessions.md) — the `claude` and
+  `codex` CLIs, an Agent Client Protocol agent or a chat-completions endpoint running its own tool loop:
+  their doors, accounts, retries, pools and usage reading.
 - [Model-backed tasks](https://github.com/JiarongGu/Lyntai/blob/master/docs/model-tasks.md) — every
   model-backed seam by the SHAPE of the question it asks; read it before sizing a model, since bounding the
   input is usually cheaper than a bigger model.
@@ -198,9 +201,9 @@ wrong when it writes against Lyntai:
 - A failed call returns a verdict, not an exception (your own cancellation still throws): check `reply.Verdict.IsOk()` and read `reply.Detail`. A bridge registered with `AddBridgeProvider` should report failure as a non-Ok `ProviderVerdict` on its reply; a delegate that throws is classified into a verdict by the router.
 - The `Lyntai` package is a starting set: nothing persists until you choose storage (`UseSqliteStorage` from Lyntai.Storage.Sqlite, `UsePostgresStorage` from Lyntai.Storage.Postgres, or `UseFileSystemStorage`), and media generation needs Lyntai.Generation.
 - An embedder is a registration of its own with `o.Produces = ProviderKinds.Vector`, even on a server that also hosts the chat model; `AddSemanticMemory()` then fails at startup when no embedder is registered.
-- Long-term memory goes through `AddMemory()` or `AddMemoryEngine(name, …)` and `IMemoryEngineFactory`. Graph memory decays by interference and hides rather than deletes; only an explicit `PruneAsync` or `ForgetAsync` call removes an entry.
+- Long-term memory goes through `AddMemory()` or `AddMemoryEngine(name, …)` and `IMemoryEngineFactory`. Graph memory decays by interference and buries rather than deletes; only an explicit `PruneAsync` or `ForgetAsync` call removes an entry.
 - Add a cross-cutting layer to the front door with `AddFrontDoorDecorator(order, …)` and a class derived from `DelegatingTextClient`; registering your own `ITextClient` discards the cache, budget and rate limit, silently when it is registered inside the `AddLyntai` callback or after it.
-- The builder extensions are in namespace `Lyntai`; `ITextClient`, `TextRequest`, `TextMessage` and `ProviderVerdict` are in `Lyntai.Inference`; the memory types are in `Lyntai.Memory`.
+- The builder extensions are in namespace `Lyntai`; `ITextClient`, `TextRequest`, `TextMessage` and `ProviderVerdict` are in `Lyntai.Inference`; `IMemoryEngine` is in `Lyntai.Memory` and the concrete engines in `Lyntai.Memory.Engines`, and `IMemoryStore` and `ICuratedMemoryStore` in `Lyntai.Storage`.
 <!-- agent-rules:end -->
 
 ## Contributing
@@ -212,7 +215,7 @@ Issues and pull requests are welcome. The working conventions are
 
 ## Credits
 
-Extracted from the good parts of four sibling projects: the storage/scoring/trace patterns of
+Extracted from the good parts of four sibling projects and mastra: the storage/scoring/trace patterns of
 **Gatherlight**, the provider abstraction of **Vidora**, the verdict-classification + memory of **Sonora**,
 mastra's **composable domain storage**, and odysseus's **streaming-aware fallback**.
 

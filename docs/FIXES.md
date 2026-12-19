@@ -51,7 +51,7 @@ string in the file journal, while SQL dropped it.
 **Root cause.** `Math.Max` is a clamp, not a finiteness guard (`Math.Max(0, NaN)` is `NaN`), and the in-process stores put the
 caller's `MemorySignals` in the state as given, where `MemorySignalsJson.Serialize` filters it on the SQL side.
 
-**Fix.** D409: every backend moves the position only by a finite advance above zero; `MemoryGraphState.Finite` drops non-finite
+**Fix.** D403: every backend moves the position only by a finite advance above zero; `MemoryGraphState.Finite` drops non-finite
 signals on write, refresh and import, and the journal codec drops them on load.
 
 **Verify.** `MemoryGraphStoreContract.A_non_finite_advance_moves_the_position_nowhere` failed on all four backends and
@@ -92,7 +92,7 @@ process. A `SupersedeWithAsync` whose journal append failed left its new success
 **Root cause.** Three orders in one store: upsert and import journaled first, then wrote files; un-keyed supersession wrote
 files only; `SupersedeWithAsync` wrote the file first and committed one line, but took nothing back when the line failed.
 
-**Fix.** One rule (D408): files the journal cannot rebuild, then one journal line holding the whole change, then the files it
+**Fix.** One rule (D402): files the journal cannot rebuild, then one journal line holding the whole change, then the files it
 can (an `ended` line, now carrying a null reason for an un-keyed supersession). A failed commit deletes or restores the files
 written before it.
 
@@ -2583,7 +2583,7 @@ inert — 65.6% multi-hop against `+forget0`'s 51.4% — so the arm was not repa
 
 **Symptom.** `node devtools/dev.mjs memory-salience` (and both its ladders) reports a paired difference
 against an arm labelled `SalienceOff`. Nothing failed, every control was green, and the tables have been
-quoted in `docs/memory-measurements.md` §5 and cited by `docs/task-archive.md` Part 216 since 2026-08-28. The defect surfaced only
+quoted in the measurement record (now `docs/archive/memory-measurements-retired.md`, `salience-consumers-retention-only`) and cited by `docs/task-archive.md` Part 216 since 2026-08-28. The defect surfaced only
 when the `--novelty` ladder was widened from two corpus shapes to six on 2026-08-30: the `NW0` arm — which
 provably emits no salience at all, `0/51330` writes judged and 0 distinct values — came back
 **significantly worse** than `SalienceOff` on `high-reuse` (+0.0401 [0.0145, 0.0656]) and `high-noise`
@@ -2620,7 +2620,7 @@ draw; both contrasts print, since the vs-off table is where a confound of this k
 **Verify.** A positive control that throws: the off arm must have been **consulted** (`Judged > 0`) AND have
 declined every write (`Salient == 0`). Asserting `Salient == 0` alone would pass on an arm that was never
 asked — which is precisely the shape that shipped, since the old off arm was not wrapped and contributed no
-row at all. The figures in `docs/memory-measurements.md` §5 taken through the old arm are marked rather than deleted;
+row at all. The figures in `docs/archive/memory-measurements-retired.md` (`salience-consumers-retention-only`) taken through the old arm are marked rather than deleted;
 they measure retention, which is a real quantity, just not the one they are labelled with.
 
 ## 2026-08-30 — ComfyUI promised the router it took inputs, then dropped them

@@ -546,7 +546,7 @@ holding your credentials — see `docs/DECISIONS.md` D20 and D24.
 several seeds, one image composed from a style, a subject and a DRAWN pose reference plus words, a replay of that compose from
 its recipe, and optionally an inpaint and an upscale. It drives `ComfyUiProvider` with tracked API-format workflow
 templates, **one per step**, and **adds nothing to the library**: every field goes in through the options and request
-fields of §5, every reference through an `input-path:<role>` option. The sample's README says how a host runs it; this
+fields of §5, every reference through an `input-path:<role>` option. [The sample's README](../samples/Lyntai.ImagePipeline/README.md) says how a host runs it; this
 section says what it stands on. Models stay the host's: the sample downloads none and asks the server for none.
 
 **The model folder layout** (a ComfyUI install's own `models/` folders; the file names are what the templates name, so a
