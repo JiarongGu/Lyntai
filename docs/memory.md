@@ -993,10 +993,12 @@ one another entry already ended throws `InvalidOperationException` before anythi
 newer entry instead, or bound the older with `ValidTo`. A successor that was later forgotten does not reopen what it
 ended, and a new write may then take over. **An entry cannot be superseded before it began**: a stated start earlier
 than the entry's own throws `ArgumentException` before anything is written, and an unstated one that turns out
-earlier throws `InvalidOperationException` with the successor stored and nothing ended. **A restated claim never succeeds
+earlier throws `InvalidOperationException` with nothing ended. **A restated claim never succeeds
 through an ended entry**: a write whose content is an entry that has ended by its start — a status that flips open, closed, open restates
-the first entry — lands on that entry, ends nothing and throws `InvalidOperationException`; `SupersedeAsync` and the gate
-refuse it too, so the entry it would have ended stays current. State the claim in other words. What the engine will not do
+the first entry — ends nothing and throws `InvalidOperationException`; `SupersedeAsync` and the gate
+refuse it too, so the entry it would have ended stays current. **A write that supersedes is one change** on a store implementing
+`ISupersedingMemoryGraphStore`, as all four shipped stores do (**D411**): a refusal or a failure stores nothing, so the successor and
+what it ends are never current together. On a BYO store without it the successor is stored first, and stays stored when the end fails. State the claim in other words. What the engine will not do
 is guess: near-identical text is never a supersession, and an entry nobody named stays valid.
 
 **Valid time is the world's clock, so a late write may name an earlier instant.** A fact learned in April that held

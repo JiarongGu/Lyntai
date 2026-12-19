@@ -7,6 +7,26 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A remember that supersedes left the successor and its predecessors current together when its end failed
+
+**Symptom.** `RememberAsync` with `Supersedes` upserted the successor and then ended each predecessor in a second store call; a
+failure or a refusal between the two (the end step throwing, a start before the predecessor began, a successor whose content is an
+ended entry) left the successor stored and every predecessor current, so a reading answered two claims for one fact.
+
+**Root cause.** The remember kept the two-step path when **D242** added the one-transaction `SupersedeWithAsync`, because that call
+demanded a reason and an expected revision per predecessor, neither of which a remember states.
+
+**Fix.** The superseding call takes a missing reason and an unjudged predecessor (`GraphPredecessor.ExpectedRevision` optional),
+ending each as `SupersedeAsync` would; the remember goes through it on a store that implements it, and keeps the two steps on one that
+does not (**D411**).
+
+**Verify.** `MemorySupersessionTests.A_remember_that_supersedes_never_leaves_the_successor_and_its_predecessor_current_together`
+(the end step failing; the atomic call failing) failed first and passes after;
+`MemoryGraphStoreContract.A_reasonless_unjudged_supersession_ends_as_a_remember_would` passes on all four backends; every
+existing remember and supersede test passes with its expectation unchanged.
+
+**Introduced by.** `57fbfee9` (2026-10-31), which added the atomic call (D242) beside the two steps; not a regression.
+
 ## 2026-12-20 — The derivable prune deleted an entry a write had just reinforced
 
 **Symptom.** A touch, a link or a re-remember landing after the derivable prune re-read an entry and before it deleted it was lost

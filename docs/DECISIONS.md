@@ -475,8 +475,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D403](#d403--a-graph-store-reads-a-non-finite-advance-as-none-and-drops-a-non-finite-signal-2026-12-20) | 2026-12-20 | a graph store reads a non-finite advance as none and drops a non-finite signal |
 | [D409](#d409--an-entrys-revision-moves-only-on-a-real-change-on-every-graph-store-2026-12-20) | 2026-12-20 | an entry's revision moves only on a real change, on every graph store |
 | [D410](#d410--a-graph-store-deletes-conditionally-on-the-entry-as-judged-and-the-derivable-prune-uses-it-2026-12-20) | 2026-12-20 | a graph store deletes conditionally, on the entry as judged, and the derivable prune uses it |
+| [D411](#d411--a-remember-that-supersedes-is-one-change-where-the-store-can-make-it-one-2026-12-20) | 2026-12-20 | a remember that supersedes is one change where the store can make it one |
 
-**400 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**401 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9542,3 +9543,23 @@ for the next prune. A re-remember of the engine's newest entry with no new signa
 seen; deleting it is what the judgement asked.
 
 **Re-opens** when a busy engine's prune is observed to keep too much, which a use counter beside the revision would answer.
+
+## D411 — a remember that supersedes is one change where the store can make it one (2026-12-20)
+
+**Standing.** Decided by the steward as a contract change; built. **D242**'s agent path still stores first, without an approval;
+what changes is that the remember it makes is one change.
+
+**Decided.** `GraphMemoryEngine.RememberAsync` with `Supersedes` calls `ISupersedingMemoryGraphStore.SupersedeWithAsync` where the
+store implements it (all four shipped stores), and keeps the upsert-then-end on one that does not. To carry a remember unchanged,
+the call takes a missing reason (stored as none, and an end's reason the entry already carries is kept, as `SupersedeAsync` keeps
+it) and a `GraphPredecessor` whose expected revision is optional (judged only when given; the remember passes none). A key's kind is
+the calling operation's; no keyed remember reaches it, since a keyed remember still states no `Supersedes` (**D242**). A refusal
+throws `InvalidOperationException`, as the two steps did, having written nothing.
+
+**Why.** Between the upsert and the end, a failure left the successor and every predecessor current together, which a reading
+answers with two claims for one fact; the atomic call already existed for `SupersedeAsync`.
+
+**Rejected.** Upsert then end on every store (that window). Judging the predecessors' revisions on a remember (a repeat, or any
+rewrite since the caller read the entry, would refuse a call that answered before; **D242** holds an unkeyed call unchanged).
+
+**Re-opens** when a host needs a reason on a remember's supersession, which is then a field of `MemoryWrite`.

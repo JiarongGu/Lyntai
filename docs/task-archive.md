@@ -7442,3 +7442,14 @@ is in `docs/FIXES.md` dated 2026-12-20.
 
 - Fix, tests first, the store findings: the SQLite seed, the file store's commit, metadata copies, non-finite values,
   the Postgres trigger, the totals race, the BYO factory, dead code.
+## Part 556 — graph stores: the revision rule, a conditional delete, an atomic `Supersedes` remember (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** The steward's three contract changes, built tests first on all four stores. SQLite and Postgres
+move a revision only on a real change (D409). A conditional delete removes an entry only while it reads as judged, and the
+derivable prune uses it (D410): the pre-check found that a touch, a link and an identical re-remember move no revision yet change
+what the prune judges, so the guard compares the whole reading rather than the revision alone. A remember with `Supersedes` goes
+through `SupersedeWithAsync`, which now takes no reason and an unjudged predecessor (D411); every existing test kept its expectation,
+with two messages keeping "nothing was ended" and three comments updated. Each fix: `docs/FIXES.md`, 2026-12-20.
+
+- The revision moves only on a real change; delete conditionally on the entry as judged; route a `Supersedes` remember through the
+  store's one-change call.
