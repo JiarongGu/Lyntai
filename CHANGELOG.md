@@ -2515,7 +2515,7 @@ every addition.
   rewarded — something a single pooled field could not express. `MemoryCandidate.Ranks` (`MemorySeedRanks`)
   carries the evidence; a candidate carrying no ranks at all — a hand-built engine, a BYO gather — falls back
   to today's pooled-relevance term, byte-identical to before this shipped.
-  <br>**Measured on LoCoMo evidence-hit@20** (`docs/memory-measurements.md` §5): the semantic channel was previously
+  <br>**Measured on LoCoMo evidence-hit@20** (`docs/archive/memory-measurements-retired.md`): the semantic channel was previously
   unreachable — a real cosine could never outrank a fabricated pooled value — and with per-source fusion its
   `+sem+rel-only` arm now reads **83.0%**, above plain cosine's own **80.5%**, the first mechanical arm to
   clear it. **No default moved** — `SemanticSeedOptions` still ships unregistered.

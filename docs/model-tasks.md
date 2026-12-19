@@ -445,7 +445,8 @@ list-length rule turning up on a **model-free** arm. Size the model to the list 
    degraded copy.
 3. **Every one of them is a 512-position model, and the size column cannot see that.** All four reject a
    6,263-character input, so none can be the memory embedding backend — which is called per WRITE *and* per
-   RECALL over entries truncated at ~6,000 characters. **Sub-100 MB is a SHORT-INPUT story here**: a tool
+   RECALL over entries the benches cut at 6,000 characters (their `OpenAiCompatibleVectorProvider.MaxInputChars`; the library sends an
+   entry whole unless a host sets `HttpModelOptions.MaxInputChars`). **Sub-100 MB is a SHORT-INPUT story here**: a tool
    roster, a query, a headline. Ask a candidate's `context_length` before its byte count.
    <br>**Served over HTTP, one can now be reached anyway**: set `HttpModelOptions.MaxInputChars` below its
    window and an over-long entry is embedded as pieces pooled into one vector instead of being rejected

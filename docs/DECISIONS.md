@@ -469,8 +469,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D397](#d397--a-traversal-edge-carries-the-reached-entrys-out-degree-in-the-edges-own-kind-2026-11-29) | 2026-11-29 | a traversal edge carries the reached entry's out-degree in the edge's own kind |
 | [D398](#d398--a-dream-is-a-host-selected-reading-with-evidence-kept-at-the-source-2026-12-17) | 2026-12-17 | a dream is a host-selected reading, with evidence kept at the source |
 | [D399](#d399--a-dream-runs-over-what-was-added-and-is-checked-softly-by-default-2026-12-19) | 2026-12-19 | a dream runs over what was added and is checked softly, by default |
+| [D400](#d400--a-retired-measurement-moves-to-a-tracked-archive-the-gate-still-reads-2026-12-20) | 2026-12-20 | a retired measurement moves to a tracked archive the gate still reads |
 
-**394 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**395 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -3049,7 +3050,7 @@ new costume. It broke five corpus tests and reversed three recorded findings bef
 seeding" today. If a second, non-registration off-route is ever added on top of it, **D85** applies: report
 the collision at wiring time rather than let the two silently disagree about whether the channel runs.
 
-**Its scope is stated where it was measured** (`docs/memory-measurements.md` §5,
+**Its scope is stated where it was measured** (`docs/archive/memory-measurements-retired.md`,
 `locomo-fusion-sem-rel-only`): only a store reporting a relevance gradient is reached, so at the shipped
 registration the in-process core, and the file graph store sharing it (**D174**), run the pooled fallback;
 and `MultiplicativeRankingPolicy` still ranks on the pooled field.
@@ -9380,8 +9381,34 @@ those dreams reopened by each new entry's neighbours (below X1 in every final re
 
 **Open.** Whether to dream to read better: no. Across four models of three makers no dream read above the same
 session's originals by more than the readings' noise. Every Sonnet 5.5 and Opus 5.5 dream read below them (1.60 to
-1.85 against 1.83 to 2.03); DeepSeek-V4.1-Flash at max broke even, the only one (1.84 and 1.87 against 1.83); Grok 4.7
-was read after its base dream only, inside Claude's range. Dreaming stays opt-in. A host that dreams with DeepSeek
+1.85 against 1.83 to 2.03); DeepSeek-V4.1-Flash at max broke even (1.84 and 1.87 against 1.83); Grok 4.7
+was read after its base dream only, with no originals beside it. Dreaming stays opt-in. A host that dreams with DeepSeek
 uses `high`, which broke even with the same session's originals (1.84 and 1.95 against 1.87) at about half of max's
 output tokens; `low` cost precision (right share 88.4% and 90.5% against 93.1%). Still open: `gpt-6.3-astra` has no same-session originals reading under this harness; the panel
 cannot tell whether new links help an agent; and every reading used Mw pages. Dream only under D398's rule.
+
+## D400 — a retired measurement moves to a tracked archive the gate still reads (2026-12-20)
+
+**Amends D114.** The memory record's header said splitting it was the move to avoid, because D114's split turned
+eight bare `§5` citations into silent lies. For RETIRED results only, it is now the move to make.
+
+**Decided.** A section of `docs/memory-measurements.md` whose every result reads SUPERSEDED or RETRACTED in the index
+moves whole and verbatim to `docs/archive/memory-measurements-retired.md`, under a banner saying so and naming where
+each section stood and what replaced it. A section mixing a live result with a dead one stays. `check-measurements`
+reads both files, under the rules `docs/GATES.md` §check-measurements states. Every inbound citation of a moved
+result is repointed to the archive, by id where one exists, and every "above" or "below" in a staying section that
+named a moved one is rewritten to name it by id.
+
+**Why.** The record should read as current performance: a reader looking for what holds today read past nine
+sections, about 540 lines, in which nothing does. The evidence stays tracked, gated and linked, so nothing is lost
+and a retraction stays traceable from the live row that superseded it.
+
+**Rejected.** Deleting retired sections: a retraction is evidence, and the archive is where the next session checks
+whether an idea was already refuted. Leaving them in place: that is the cost above, paid on every read. An archive the
+gate does not read: every live `supersedes=` naming a moved row would dangle, and an archived figure could drift back
+to CURRENT unseen. Moving a section that is only partly retired: it would split one argument across two files.
+
+**What the checks do not cover.** A word of place inside a moved section still means the record it was written in;
+the archive's banner says so and its table names each section's former neighbours. A citation naming no id (a bare
+`§5`, "the measurement record") and a positional reference in a staying section are invisible to every gate, so each
+move searches for them by the moved sections' figures and topics, not only by id.

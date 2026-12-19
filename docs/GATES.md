@@ -727,6 +727,12 @@ the arm measured is the library's shipped default, and the derived status — an
 rows are on the shipped arm, because reading a ladder rung, a ceiling or an oracle as a configuration
 recommendation is the specific mistake this record invites.
 
+**It reads the record's archive too** (**D400**): `docs/archive/memory-measurements-retired.md` holds the sections
+whose every result is superseded or retracted. Ids are unique across both files and `supersedes=` resolves across
+them; the one index lists both, an archived row's line reading `archive N`; an archived row that derives CURRENT, and
+a `result-free:` section in the archive, fail; and an unreadable archive fails closed, since it would drop its rows
+in silence. `--write` writes the record's index only.
+
 **Two honest limits.** The gate checks that a status is WELL-FORMED, never that it is TRUE: a result
 silently superseded by a run nobody wrote down is invisible, and the index asserts completeness. And a
 **bare `§5`** — no filename — is checked by nothing, here or in `check-links`, whose pattern needs a
@@ -1017,8 +1023,8 @@ of runtime. It writes the same RV8 rows (metric `case-pass`; the arm is `<projec
 id), so `bench-compare` pairs two runs bucket by bucket. It exits 1 when the projection fails a case that is no
 declared gap (`ProfileTrackA.KnownGaps`), when a declared gap passes, or when a deliberately broken projection passes the
 bucket it should fail; `ProfileTrackATests` pins the same three in `verify`, so the bench is for the result and the
-test is the gate. What it found is `docs/memory-measurements.md` §5, `profile-track-a-gate`, and what RV28's prototype
-changed in it is `profile-prototype-rv28`.
+test is the gate. What it found is `docs/archive/memory-measurements-retired.md`, `profile-track-a-gate`, and what RV28's
+prototype changed in it is `profile-prototype-rv28` (`docs/memory-measurements.md` §5).
 
 **`memory-contention` and `memory-decision` are ORCHESTRATED** — a Node script owns the server processes and
 the C# sweep only measures, because both need several `llama-server` instances at once and a bench cannot be
