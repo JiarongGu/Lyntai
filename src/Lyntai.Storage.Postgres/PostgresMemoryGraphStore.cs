@@ -30,7 +30,7 @@ public sealed class PostgresMemoryGraphStore(
     IDbConnectionFactory factory,
     ILogger<PostgresMemoryGraphStore>? logger = null,
     Func<DateTimeOffset>? clock = null) : ICountableMemoryGraphStore, IPortableMemoryGraphStore, IConfirmableMemoryGraphStore,
-    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore
+    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore, IConditionalDeleteMemoryGraphStore
 {
     private readonly ILogger _logger = logger ?? NullLogger<PostgresMemoryGraphStore>.Instance;
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -55,14 +55,15 @@ public sealed class PostgresMemoryGraphStore(
         ArgumentNullException.ThrowIfNull(write);
         await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var (id, _) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
+        var (id, _, _) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return id;
     }
 
-    // The upsert on a transaction the caller owns, so a keyed call lands its receipt in the SAME one. A new row starts at revision 0
-    // and a refresh adds one, so the revision this returns says which of the two happened.
-    private async Task<(long Id, long Revision)> UpsertInAsync(IDbConnection conn, IDbTransaction tx, GraphNodeWrite write,
+    // The upsert on a transaction the caller owns, so a keyed call lands its receipt in the SAME one, and whether it CREATED the
+    // entry: a refresh that changes nothing keeps revision 0, so the revision cannot say. A refreshed row carries this transaction
+    // as its xmax, which is how the RETURNING tells the two apart.
+    private async Task<(long Id, long Revision, bool Created)> UpsertInAsync(IDbConnection conn, IDbTransaction tx, GraphNodeWrite write,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(write.Engine); // the same refusal on every backend: SQLite would store a NULL engine
@@ -90,7 +91,7 @@ public sealed class PostgresMemoryGraphStore(
 
         // The SET clauses are the SQLite twin's, commented there; ::jsonb is this dialect's own (Npgsql binds
         // a string as text, which a jsonb column refuses).
-        return await conn.QuerySingleAsync<(long Id, long Revision)>(new CommandDefinition("""
+        return await conn.QuerySingleAsync<(long Id, long Revision, bool Created)>(new CommandDefinition("""
             INSERT INTO lyntai_memory_node
                 (engine, task_key, scope, headline, content, content_hash, grade, metadata, signals, salience,
                  created_at, last_recalled_position, recall_count, stability, difficulty,
@@ -118,12 +119,22 @@ public sealed class PostgresMemoryGraphStore(
                               valid_to = CASE WHEN lyntai_memory_node.ended_reason IS NULL
                                               THEN COALESCE(@validTo::timestamptz, lyntai_memory_node.valid_to)
                                               ELSE lyntai_memory_node.valid_to END,
-                              -- any write that lands on the entry advances its revision (IEndableMemoryGraphStore)
-                              revision = lyntai_memory_node.revision + 1,
+                              revision = lyntai_memory_node.revision + CASE WHEN
+                                     (@headlineStated AND @headline IS DISTINCT FROM lyntai_memory_node.headline)
+                                  OR (@gradeStated AND @grade IS DISTINCT FROM lyntai_memory_node.grade)
+                                  OR (NOT @keepMetadata AND @metadata IS NOT NULL
+                                      AND @metadata IS DISTINCT FROM lyntai_memory_node.metadata)
+                                  OR (lyntai_memory_node.ended_reason IS NULL AND (
+                                         COALESCE(@validFrom::timestamptz, lyntai_memory_node.valid_from, @validFromIfUnset::timestamptz)
+                                             IS DISTINCT FROM lyntai_memory_node.valid_from
+                                      OR COALESCE(@validTo::timestamptz, lyntai_memory_node.valid_to)
+                                             IS DISTINCT FROM lyntai_memory_node.valid_to))
+                                  OR (@recheck IS NOT NULL AND @recheck IS DISTINCT FROM lyntai_memory_node.recheck)
+                                  THEN 1 ELSE 0 END,
                               -- an ABSENT re-check keeps the stored one, and the stamp is never touched by a refresh
                               recheck = COALESCE(@recheck, lyntai_memory_node.recheck),
                               encoding_ordinal = @ordinal, encoding_chars = @chars, encoding_at = @now
-            RETURNING id, revision
+            RETURNING id, revision, (xmax = 0) AS created
             """, new
         {
             engine = write.Engine, taskKey = write.TaskKey, scope = write.Scope,
@@ -197,9 +208,9 @@ public sealed class PostgresMemoryGraphStore(
         ArgumentNullException.ThrowIfNull(key);
         return GraphReceiptSql.RunAsync(factory, write.Engine, key, held => held.NodeId, async (conn, tx) =>
         {
-            var (id, revision) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
+            var (id, revision, created) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
             return (id, new GraphReceiptSql.Effect(id, revision,
-                revision == 0 ? MemoryOperationOutcome.Created : MemoryOperationOutcome.Refreshed));
+                created ? MemoryOperationOutcome.Created : MemoryOperationOutcome.Refreshed));
         }, ct);
     }
 
@@ -239,7 +250,7 @@ public sealed class PostgresMemoryGraphStore(
 
     /// <inheritdoc />
     public Task<GraphSupersedeResult> SupersedeWithAsync(GraphNodeWrite successor, IReadOnlyList<GraphPredecessor> predecessors,
-        string reason, DateTimeOffset at, GraphOperationKey? key, CancellationToken ct = default)
+        string? reason, DateTimeOffset at, GraphOperationKey? key, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(successor);
         ArgumentNullException.ThrowIfNull(predecessors);
@@ -619,6 +630,53 @@ public sealed class PostgresMemoryGraphStore(
         return await conn.ExecuteAsync(new CommandDefinition("""
             DELETE FROM lyntai_memory_node WHERE engine = @engine AND id = ANY(@ids)
             """, new { engine, ids = ids.ToArray() }, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<long>> DeleteIfUnchangedAsync(string engine, IReadOnlyCollection<GraphNode> judged,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(judged);
+        ct.ThrowIfCancellationRequested();
+        if (judged.Count == 0) return [];
+        var candidates = judged.DistinctBy(n => n.Id).ToArray();
+        await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
+        await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        // Every row the delete reads or cascades to is locked NOWAIT first, so this never waits on a writer and is never in a
+        // deadlock: writers lock in no one order (a link takes an edge before its entry's key). A lock held means a write is in
+        // flight, and the entry is kept for the next prune (D410).
+        try
+        {
+            await conn.ExecuteAsync(new CommandDefinition("""
+                SELECT 1 FROM lyntai_memory_position WHERE engine = @engine FOR SHARE NOWAIT;
+                SELECT 1 FROM lyntai_memory_node WHERE engine = @engine AND id = ANY(@ids) FOR UPDATE NOWAIT;
+                SELECT 1 FROM lyntai_memory_edge WHERE from_id = ANY(@ids) OR to_id = ANY(@ids) FOR UPDATE NOWAIT;
+                SELECT 1 FROM lyntai_memory_subject WHERE node_id = ANY(@ids) FOR UPDATE NOWAIT;
+                SELECT 1 FROM lyntai_memory_receipt WHERE node_id = ANY(@ids) FOR UPDATE NOWAIT;
+                SELECT 1 FROM lyntai_memory_node_meta WHERE node_id = ANY(@ids) FOR UPDATE NOWAIT;
+                """, new { engine, ids = candidates.Select(n => n.Id).ToArray() }, transaction: tx, cancellationToken: ct))
+                .ConfigureAwait(false);
+        }
+        catch (Npgsql.PostgresException e) when (e.SqlState == Npgsql.PostgresErrorCodes.LockNotAvailable)
+        {
+            await tx.RollbackAsync(ct).ConfigureAwait(false);
+            return [];
+        }
+        var totals = await TotalsAsync(conn, engine, ct, tx).ConfigureAwait(false);
+        var ids = new List<long>();
+        foreach (var node in candidates)
+        {
+            var row = await conn.QuerySingleOrDefaultAsync<MemoryNodeRow>(new CommandDefinition(MemoryGraphSql.NodeById,
+                new { id = node.Id, engine, position = totals.Position, ordinal = totals.Ordinal, chars = totals.Chars },
+                transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+            if (row?.ToNode(totals.EncodedAt) is { } now && IConditionalDeleteMemoryGraphStore.Unchanged(node, now)) ids.Add(node.Id);
+        }
+        if (ids.Count > 0)
+            await conn.ExecuteAsync(new CommandDefinition("""
+                DELETE FROM lyntai_memory_node WHERE engine = @engine AND id = ANY(@ids)
+                """, new { engine, ids = ids.ToArray() }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return ids;
     }
 
     /// <inheritdoc />

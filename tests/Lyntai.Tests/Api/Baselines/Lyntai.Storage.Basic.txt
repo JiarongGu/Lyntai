@@ -63,6 +63,7 @@ sealed class Lyntai.Storage.InMemory.InMemoryMemoryGraphStore
     ConfirmKeyedAsync(String engine, GraphConfirm confirm, GraphOperationKey key, CancellationToken ct = default) : Task<GraphKeyed<GraphConfirmResult>>
     CountAsync(String engine, String taskKey, String scope, CancellationToken ct = default) : Task<MemoryGraphCounts>
     DeleteAsync(String engine, IReadOnlyCollection<Int64> ids, CancellationToken ct = default) : Task<Int32>
+    DeleteIfUnchangedAsync(String engine, IReadOnlyCollection<GraphNode> judged, CancellationToken ct = default) : Task<IReadOnlyList<Int64>>
     DueAsync(String engine, String taskKey, String scope, DateTimeOffset notConfirmedSince, DateTimeOffset now, Int32 limit, CancellationToken ct = default) : Task<IReadOnlyList<GraphNode>>
     EndAsync(String engine, GraphEnd end, CancellationToken ct = default) : Task<GraphEndResult>
     EndKeyedAsync(String engine, GraphEnd end, GraphOperationKey key, CancellationToken ct = default) : Task<GraphKeyed<GraphEndResult>>

@@ -107,6 +107,33 @@ public sealed class PostgresStorageTests(PostgresFixture pg)
         Assert.Equal(1, salience);
     }
 
+    /// <summary><b>A conditional delete never waits on a write in flight</b>, so it is never in a deadlock with one: an entry another
+    /// transaction holds (an edge insert's key check, here) is kept at once, and removed once that write is done (D410).</summary>
+    [SkippableFact]
+    public async Task A_conditional_delete_keeps_an_entry_a_write_in_flight_holds_without_waiting_on_it()
+    {
+        Skip.IfNot(pg.Available, pg.InitError ?? "Postgres/Docker unavailable");
+        var store = new PostgresMemoryGraphStore(pg.Factory);
+        var key = Uid();
+        var engine = $"e-{key}";
+        var id = await store.UpsertAsync(new GraphNodeWrite(engine, key, "s", "h", "held by a write in flight",
+            MemoryGrade.Associative, 7, 1, null));
+        var judged = (await store.GetAsync(engine, id))!;
+
+        using (var writer = pg.Factory.Open())
+        {
+            using var tx = writer.BeginTransaction();
+            await Dapper.SqlMapper.ExecuteAsync(writer, "SELECT 1 FROM lyntai_memory_node WHERE id = @id FOR KEY SHARE",
+                new { id }, tx);
+            var delete = store.DeleteIfUnchangedAsync(engine, [judged]);
+            Assert.Same(delete, await Task.WhenAny(delete, Task.Delay(TimeSpan.FromSeconds(10))));
+            Assert.Empty(await delete);
+            tx.Rollback();
+        }
+
+        Assert.Equal([id], await store.DeleteIfUnchangedAsync(engine, [judged]));
+    }
+
     /// <summary>The write path's own finiteness guard for <c>difficulty</c>, pinned as ACTUAL COLUMN CONTENT — the same shape
     /// <see cref="A_non_finite_judged_salience_writes_the_neutral_column_value_not_NaN"/> pins for
     /// <c>salience</c>, and for the identical reason: Npgsql binds a NaN <c>double</c> without complaint.</summary>

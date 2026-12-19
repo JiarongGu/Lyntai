@@ -471,7 +471,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     /// the key's receipt, or nothing at all. Each predecessor is judged as <see cref="PlanEnd"/> judges one — missing, changed,
     /// refused — plus a successor that would start before it began, or that has itself ended. A change comes back only when every predecessor ends, so the
     /// caller applies (or journals) all of it or none, and a stale revision leaves the successor absent and the position where it was.</summary>
-    public GraphChange PlanSupersedeWith(GraphNodeWrite successor, IReadOnlyList<GraphPredecessor> predecessors, string reason,
+    public GraphChange PlanSupersedeWith(GraphNodeWrite successor, IReadOnlyList<GraphPredecessor> predecessors, string? reason,
         DateTimeOffset at, GraphOperationKey? key, out GraphSupersedeResult result)
     {
         var engine = successor.Engine;
@@ -505,7 +505,9 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             var standing =
                 // an entry is never its own successor, whatever revision it holds, nor succeeded by an ended one
                 p.Id == after.Id || successorEnded ? GraphPredecessorStanding.Refused
-                : p.ExpectedRevision != held2.Revision || held2.EndedReason is not null ? GraphPredecessorStanding.Changed
+                // unjudged without an expected revision; with no reason, an end's reason it carries is kept, as SupersedeAsync keeps it
+                : (p.ExpectedRevision is { } expected && expected != held2.Revision) || (reason is not null && held2.EndedReason is not null)
+                    ? GraphPredecessorStanding.Changed
                 : (held2.SupersededBy is { } existing && existing != after.Id && _nodes.ContainsKey(existing))
                     || (held2.ValidFrom is { } began && start < began) ? GraphPredecessorStanding.Refused
                 : GraphPredecessorStanding.Ended;
@@ -515,7 +517,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
                 {
                     Record = held2 with
                     {
-                        EndedReason = reason, SupersededBy = after.Id, SupersededAt = start, Revision = held2.Revision + 1,
+                        EndedReason = reason ?? held2.EndedReason, SupersededBy = after.Id, SupersededAt = start, Revision = held2.Revision + 1,
                     },
                 }));
         }
@@ -656,6 +658,11 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     // scoped to the named engine: an id read from a DIFFERENT engine must not be removable through this one
     public IReadOnlyList<long> DeleteIds(string engine, IReadOnlyCollection<long> ids) =>
         [.. ids.Distinct().Where(id => _nodes.TryGetValue(id, out var n) && n.Record.Engine == engine)];
+
+    /// <summary>The judged entries the engine holds that still read as judged (<see cref="IConditionalDeleteMemoryGraphStore.Unchanged"/>).</summary>
+    public IReadOnlyList<long> UnchangedIds(string engine, IReadOnlyCollection<GraphNode> judged) =>
+        [.. judged.DistinctBy(n => n.Id).Where(n => Get(engine, n.Id) is { } now && IConditionalDeleteMemoryGraphStore.Unchanged(n, now))
+            .Select(n => n.Id)];
 
     public IReadOnlyList<long> ForgetIds(string engine, string taskKey, string? scope) =>
         [.. InScope(engine, taskKey, scope).Select(n => n.Id)];

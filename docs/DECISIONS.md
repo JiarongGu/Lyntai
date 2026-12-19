@@ -478,8 +478,11 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D406](#d406--an-authoritative-entry-takes-recalled-together-edges-like-any-other-2026-12-20) | 2026-12-20 | an authoritative entry takes recalled-together edges like any other |
 | [D407](#d407--the-file-graph-store-commits-a-keyed-end-or-confirmation-after-its-effect-in-one-line-with-its-receipt-2026-12-20) | 2026-12-20 | the file graph store commits a keyed end or confirmation after its effect, in one line with its r… |
 | [D408](#d408--a-graph-store-reads-a-non-finite-edge-weight-or-difficulty-as-the-value-a-write-stating-none-gets-2026-12-20) | 2026-12-20 | a graph store reads a non-finite edge weight or difficulty as the value a write stating none gets |
+| [D409](#d409--an-entrys-revision-moves-only-on-a-real-change-on-every-graph-store-2026-12-20) | 2026-12-20 | an entry's revision moves only on a real change, on every graph store |
+| [D410](#d410--a-graph-store-deletes-conditionally-on-the-entry-as-judged-and-the-derivable-prune-uses-it-2026-12-20) | 2026-12-20 | a graph store deletes conditionally, on the entry as judged, and the derivable prune uses it |
+| [D411](#d411--a-remember-that-supersedes-is-one-change-where-the-store-can-make-it-one-2026-12-20) | 2026-12-20 | a remember that supersedes is one change where the store can make it one |
 
-**402 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (6): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146 · [D364](#d364--the-file-store-journals-a-keyed-ends-or-confirmations-receipt-first-and-a-load-drops-one-whose-effect-never-landed-2026-11-15) → D407
+**405 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (6): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146 · [D364](#d364--the-file-store-journals-a-keyed-ends-or-confirmations-receipt-first-and-a-load-drops-one-whose-effect-never-landed-2026-11-15) → D407
 
 <!-- index:end -->
 
@@ -9012,6 +9015,10 @@ recall and its write-back is already a silent skip).
 
 ## D372 — a write tool's remember keeps a held entry's metadata, as it keeps its grade (2026-11-15)
 
+> **The relational stores' revision is superseded by D409**: no store advances it on a refresh that changes nothing, so a
+> restatement that keeps the bag moves no revision anywhere. That half of the Re-opens has fired and D409 answers it; the ruling
+> stands, since a stamp that replaced the bag would change the entry and move its revision on every store.
+
 **Standing.** A ruling on a row closed as `docs/task-archive.md` Part 532 (the metadata stamp), read by the agent that built it with a Fable design agent; the owner may reverse it. Built.
 
 **Decided.** `MemoryWrite.KeepStoredMetadata` (init, default false), as `KeepStoredGrade` is: a write landing on a held entry keeps the bag stored there, or none, and a new entry takes the write's. `<prefix>_remember` sets it, so the tool's stamp lands on a new entry only. `GraphNodeWrite.KeepStoredMetadata` carries it to `MemoryGraphState.Refresh` and both SQL upserts, and the keyed fingerprints fold it in only when set. The relational stores still advance a revision on any refresh, so there a restatement moves the revision, stamp or no stamp.
@@ -9625,3 +9632,71 @@ before this rule as it is stored, so an old `NaN` weight still sums to a `NaN` s
 one as none. Whether to heal those rows, by a migration or on read, is put to the steward.
 
 **Re-opens** when either ruling is made, or a policy is shown to need a non-finite weight or difficulty.
+
+## D409 — an entry's revision moves only on a real change, on every graph store (2026-12-20)
+
+**Standing.** Decided by the steward as a contract change; built. It narrows **D241**'s revision on the SQL stores.
+
+**Decided.** A refresh advances `GraphNode.Revision` only when it changes the headline, grade, metadata (by content), valid time
+or re-check text, which is what the in-process stores already compared (`MemoryGraphState.SameRecord`); signals and decay state
+are not the entry. SQLite and Postgres judge it inside the upsert's `DO UPDATE SET`, and tell a new entry from a refreshed one
+without the revision (a read under SQLite's write lock; Postgres's `xmax`). `MemoryGraphStoreContract` holds it on all four.
+
+**Why.** A repeat that changes nothing should stamp nothing, the rule a keyed replay already follows: an end or a confirmation
+reviewed before an identical re-remember read `Changed` on two backends and `Ended` on the other two.
+
+**Rejected.** Bumping on every refresh everywhere: every re-remember would stale every review, and a conditional delete
+(**D410**) could never hold through one.
+
+**Re-opens** when a field added to the entry must count as a change, which its store's SET and `SameRecord` then both name.
+
+## D410 — a graph store deletes conditionally, on the entry as judged, and the derivable prune uses it (2026-12-20)
+
+**Standing.** Decided by the steward as a contract change, and widened from the revision by the agent who built it; built.
+
+**Decided.** `IConditionalDeleteMemoryGraphStore.DeleteIfUnchangedAsync` removes an entry only while it reads as the caller
+judged it, the read and the delete in one transaction or under the lock (SQLite's `BEGIN IMMEDIATE`; on Postgres every row it reads or
+cascades to locked `NOWAIT`; the file store as its `DeleteAsync`, with no journal line). What "reads as
+judged" means is `Unchanged`, one static rule beside the member: the revision, recall count, stability, difficulty, signals, the
+four ages and the connections. All four stores hold it; the derivable prune passes the entry it judged, and a store without it
+keeps the unconditional `DeleteAsync`.
+
+**Why.** The steward's guard was the revision, but a touch, a link and a re-remember that changes nothing move none (**D409**),
+and each resets what the prune judges, so a revision guard deleted the very entry a recall had just reinforced.
+
+**Rejected.** The unconditional delete after a re-read (a write in that round trip is lost). The revision alone (above). Moving
+the revision on a touch or a link (it would stale every review **D241** guards). A use counter beside the revision (a migration
+on both SQL stores and a journal change, for what the reading already says).
+
+**Postgres never waits.** Writers lock in no one order (a link takes an edge row before its entry's key), so a prune that waited
+in any order could deadlock with one, and Postgres would abort either side. Locking `NOWAIT`, the prune is never in a wait cycle: a
+lock held means a write is in flight, and it deletes nothing that call; the writer at most waits for the prune's short transaction.
+
+**What it does not make whole.** Only a remember advances the engine's totals, and so moves every other entry's ages and keeps
+them. A touch, an end, a confirmation or a link elsewhere, an incoming link, and a link that does not connect change nothing this
+entry reads, nor does a re-remember of the engine's newest entry with no new signals; the entry is deleted as judged, which is what
+the judgement asked.
+
+**Re-opens** when a busy engine's prune is observed to keep too much, which a use counter beside the revision would answer.
+
+## D411 — a remember that supersedes is one change where the store can make it one (2026-12-20)
+
+**Standing.** Decided by the steward as a contract change; built. **D242**'s agent path still stores first, without an approval;
+what changes is that the remember it makes is one change.
+
+**Decided.** `GraphMemoryEngine.RememberAsync` with `Supersedes` calls `ISupersedingMemoryGraphStore.SupersedeWithAsync` where the
+store implements it (all four shipped stores), and keeps the upsert-then-end on one that does not. To carry a remember unchanged,
+the call takes a missing reason (stored as none, and an end's reason the entry already carries is kept, as `SupersedeAsync` keeps
+it) and a `GraphPredecessor` whose expected revision is optional (judged only when given; the remember passes none). The key stays
+`Supersede`-kind: the steward's term that a remember's key be the remember's own has no effect today, because a keyed remember
+still states no `Supersedes` (**D242**) and so never reaches the call; it takes effect if that refusal is lifted. A refusal
+throws `InvalidOperationException` naming its cause, read back from the store's per-predecessor standing, having written nothing.
+A keyed replay answers a predecessor its successor holds `Ended` on every store, reason or none.
+
+**Why.** Between the upsert and the end, a failure left the successor and every predecessor current together, which a reading
+answers with two claims for one fact; the atomic call already existed for `SupersedeAsync`.
+
+**Rejected.** Upsert then end on every store (that window). Judging the predecessors' revisions on a remember (a repeat, or any
+rewrite since the caller read the entry, would refuse a call that answered before; **D242** holds an unkeyed call unchanged).
+
+**Re-opens** when a host needs a reason on a remember's supersession, which is then a field of `MemoryWrite`.

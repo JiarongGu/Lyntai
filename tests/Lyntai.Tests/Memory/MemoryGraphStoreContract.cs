@@ -2945,6 +2945,116 @@ public static class MemoryGraphStoreContract
         Assert.True((await store.GetAsync(engine, other))!.Revision > before);
     }
 
+    /// <summary><b>A refresh that changes nothing moves no revision, on every backend</b>, so an end reviewed before an identical
+    /// re-remember still applies; restating the same headline, grade, metadata (in another order) or start is no change, and a new
+    /// signal bag is decay state, not the entry. A refresh that does change the entry still moves it.</summary>
+    public static async Task A_refresh_that_changes_nothing_moves_no_revision(IMemoryGraphStore store, string key)
+    {
+        var endable = Assert.IsAssignableFrom<IEndableMemoryGraphStore>(store);
+        const string engine = "tv-revision-repeat";
+        var write = Write(engine, key, "lives in Paris") with
+        {
+            ValidFrom = Jan, Metadata = new Dictionary<string, string> { ["a"] = "1", ["b"] = "2" },
+        };
+        var id = await store.UpsertAsync(write);
+        var reviewed = (await store.GetAsync(engine, id))!.Revision!.Value;
+
+        await store.UpsertAsync(write);
+        await store.UpsertAsync(write with { Metadata = new Dictionary<string, string> { ["b"] = "2", ["a"] = "1" } });
+        await store.UpsertAsync(write with { Signals = MemorySignals.From([new("salience", 3)]) });
+        await store.UpsertAsync(write with { Metadata = null, ValidFrom = null, GradeStated = false, HeadlineStated = false });
+        Assert.Equal(reviewed, (await store.GetAsync(engine, id))!.Revision);
+
+        var other = await store.UpsertAsync(Write(engine, key, "likes tea"));
+        var before = (await store.GetAsync(engine, other))!.Revision!.Value;
+        await store.UpsertAsync(Write(engine, key, "likes tea") with { Headline = "reworded" });
+        var changed = (await store.GetAsync(engine, other))!.Revision!.Value;
+        Assert.True(changed > before);
+        await store.UpsertAsync(Write(engine, key, "likes tea") with { Headline = "reworded", ValidTo = Jun });
+        Assert.True((await store.GetAsync(engine, other))!.Revision > changed);
+
+        var ended = await endable.EndAsync(engine, new GraphEnd(id, "moved away", Mar, ExpectedRevision: reviewed));
+        Assert.Equal(GraphEndOutcome.Ended, ended.Outcome);
+    }
+
+    /// <summary><b>A conditional delete removes an entry only while it reads as judged</b>, on every backend: a touch, a link, an
+    /// identical re-remember and a rewrite each keep it, though only the rewrite moves its revision; a judgement read after them
+    /// removes it, with its edges; an entry another engine holds is never removed.</summary>
+    public static async Task A_conditional_delete_keeps_an_entry_changed_since_its_judgement(IMemoryGraphStore store, string key)
+    {
+        var conditional = Assert.IsAssignableFrom<IConditionalDeleteMemoryGraphStore>(store);
+        const string engine = "tv-delete-judged";
+        var id = await store.UpsertAsync(Write(engine, key, "lives in Paris"));
+        var other = await store.UpsertAsync(Write(engine, key, "likes tea"));
+        await Crowd(store, engine, key, 3);
+
+        async Task<IReadOnlyList<long>> DeleteAfter(Func<Task> write)
+        {
+            var judged = (await store.GetAsync(engine, id))!;
+            await write();
+            return await conditional.DeleteIfUnchangedAsync(engine, [judged]);
+        }
+
+        Assert.Empty(await DeleteAfter(() => store.TouchAsync(engine, [new GraphTouch(id, Stability)])));
+        Assert.Empty(await DeleteAfter(() => store.LinkAsync(engine, id, other, null, 1, true)));
+        Assert.Empty(await DeleteAfter(() => store.UpsertAsync(Write(engine, key, "lives in Paris"))));
+        Assert.Empty(await DeleteAfter(() => store.UpsertAsync(Write(engine, key, "lives in Paris") with { Headline = "reworded" })));
+        Assert.Empty(await conditional.DeleteIfUnchangedAsync("another engine", [(await store.GetAsync(engine, id))!]));
+        Assert.NotNull(await store.GetAsync(engine, id));
+
+        Assert.Equal([id], await conditional.DeleteIfUnchangedAsync(engine, [(await store.GetAsync(engine, id))!]));
+        Assert.Null(await store.GetAsync(engine, id));
+        Assert.Equal(0, (await store.GetAsync(engine, other))!.Degree + (await store.NeighboursAsync(engine, key,
+            new GraphNeighbourRequest([other], 10))).Count);
+        Assert.Empty(await conditional.DeleteIfUnchangedAsync(engine, []));
+    }
+
+    /// <summary><b>A supersession with no reason and no revision is a remember that supersedes, made one change</b>, on every
+    /// backend: each predecessor takes the successor whatever revision it holds, stores no reason, keeps one it already carries, and a
+    /// repeat applies again as the two steps did.</summary>
+    public static async Task A_reasonless_unjudged_supersession_ends_as_a_remember_would(IMemoryGraphStore store, string key)
+    {
+        var atomic = Assert.IsAssignableFrom<ISupersedingMemoryGraphStore>(store);
+        var endable = (IEndableMemoryGraphStore)store;
+        const string engine = "tv-supersede-plain";
+        var paris = await store.UpsertAsync(Write(engine, key, "lives in Paris") with { ValidFrom = Jan });
+        var london = await store.UpsertAsync(Write(engine, key, "works in London") with { ValidFrom = Jan });
+        await endable.EndAsync(engine, new GraphEnd(london, "contract ended", Mar));
+        await store.UpsertAsync(Write(engine, key, "lives in Paris") with { Headline = "reworded" });
+        var rome = Write(engine, key, "lives and works in Rome") with { ValidFromIfUnset = Jun };
+
+        var first = await atomic.SupersedeWithAsync(rome, [new GraphPredecessor(paris), new GraphPredecessor(london)], null, Jun, null);
+        var again = await atomic.SupersedeWithAsync(rome, [new GraphPredecessor(paris), new GraphPredecessor(london)], null, Jun, null);
+
+        Assert.True(first.Applied && again.Applied);
+        Assert.Equal(first.SuccessorId, again.SuccessorId);
+        Assert.All(first.Predecessors.Concat(again.Predecessors), p => Assert.Equal(GraphPredecessorStanding.Ended, p.Standing));
+        var endedParis = (await store.GetAsync(engine, paris))!;
+        Assert.Equal((first.SuccessorId, Jun, (string?)null), (endedParis.SupersededBy, endedParis.SupersededAt, endedParis.EndedReason));
+        var endedLondon = (await store.GetAsync(engine, london))!;
+        Assert.Equal((first.SuccessorId, "contract ended"), (endedLondon.SupersededBy, endedLondon.EndedReason));
+        Assert.Null((await store.GetAsync(engine, first.SuccessorId!.Value))!.EndedReason);
+    }
+
+    /// <summary><b>A keyed supersession with no reason, repeated, answers each predecessor <c>Ended</c></b> on every backend: an
+    /// entry the successor took over has ended, whether or not the end carries a reason.</summary>
+    public static async Task A_keyed_reasonless_supersession_repeated_answers_its_predecessors_ended(IMemoryGraphStore store, string key)
+    {
+        var atomic = Assert.IsAssignableFrom<ISupersedingMemoryGraphStore>(store);
+        const string engine = "tv-supersede-plain-key";
+        var paris = await store.UpsertAsync(Write(engine, key, "lives in Paris") with { ValidFrom = Jan });
+        var rome = Write(engine, key, "lives in Rome") with { ValidFrom = Mar };
+        var op = Op("plain-1", key, MemoryOperationKind.Supersede, "fp-plain", Jun);
+
+        var first = await atomic.SupersedeWithAsync(rome, [new GraphPredecessor(paris)], null, Mar, op);
+        var again = await atomic.SupersedeWithAsync(rome, [new GraphPredecessor(paris)], null, Mar, op with { At = Jun.AddDays(1) });
+
+        Assert.True(first.Applied && again.Applied && again.Replayed);
+        Assert.Equal(first.SuccessorId, again.SuccessorId);
+        Assert.Null((await store.GetAsync(engine, paris))!.EndedReason);
+        Assert.Equal(GraphPredecessorStanding.Ended, again.Predecessors.Single().Standing);
+    }
+
     /// <summary><b>A re-remember that states no validity keeps an end</b>, and so does a use: the end is not decay
     /// state, so nothing a recall, a touch or a refresh does restores the entry's currency.</summary>
     public static async Task An_end_survives_a_refresh_and_a_touch(IMemoryGraphStore store, string key)
@@ -3481,7 +3591,7 @@ public static class MemoryGraphStoreContract
         var romeId = first.SuccessorId!.Value;
         var itself = await atomic.SupersedeWithAsync(self, [new GraphPredecessor(romeId, await Revision(store, engine, romeId))], "x", Mar, null);
         Assert.False(itself.Applied);
-        // refused whatever revision the refresh left it at (a SQL refresh advances it), and never ended
+        // refused whatever revision the refresh left it at (one that changes the entry advances it, D409), and never ended
         Assert.Equal(GraphPredecessorStanding.Refused, itself.Predecessors.Single().Standing);
         Assert.Null((await store.GetAsync(engine, romeId))!.EndedReason);
     }

@@ -22,7 +22,7 @@ namespace Lyntai.Storage.FileSystem;
 /// </summary>
 internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateTimeOffset>? clock = null,
     int compactionFloor = 4096) : ICountableMemoryGraphStore, IPortableMemoryGraphStore, IConfirmableMemoryGraphStore,
-    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore
+    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore, IConditionalDeleteMemoryGraphStore
 {
     private const string StateDirectory = "state";
 
@@ -421,7 +421,7 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
     }
 
     public Task<GraphSupersedeResult> SupersedeWithAsync(GraphNodeWrite successor, IReadOnlyList<GraphPredecessor> predecessors,
-        string reason, DateTimeOffset at, GraphOperationKey? key, CancellationToken ct = default)
+        string? reason, DateTimeOffset at, GraphOperationKey? key, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(successor);
         ArgumentNullException.ThrowIfNull(predecessors);
@@ -791,6 +791,21 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
         {
             Load();
             return Task.FromResult(Remove(_graph.DeleteIds(engine, ids)));
+        }
+    }
+
+    // judged and removed under the lock, as DeleteAsync removes: files first, no journal line
+    public Task<IReadOnlyList<long>> DeleteIfUnchangedAsync(string engine, IReadOnlyCollection<GraphNode> judged,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(judged);
+        ct.ThrowIfCancellationRequested();
+        lock (_lock)
+        {
+            Load();
+            var ids = _graph.UnchangedIds(engine, judged);
+            Remove(ids);
+            return Task.FromResult(ids);
         }
     }
 

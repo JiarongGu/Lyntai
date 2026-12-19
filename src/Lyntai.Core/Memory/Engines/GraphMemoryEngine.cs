@@ -351,11 +351,15 @@ public sealed class GraphMemoryEngine(
         var call = await KeyedRememberAsync(write, declared, ct).ConfigureAwait(false);
         if (call.Replay is { } repeat) return await ReplayedRememberAsync(repeat, write.TaskKey, declared, ct).ConfigureAwait(false);
 
-        var prepared = await PrepareAsync(write, predecessors.Count > 0 ? _clock() : null, ct).ConfigureAwait(false);
+        DateTimeOffset? startIfUnset = predecessors.Count > 0 ? _clock() : null;
+        var prepared = await PrepareAsync(write, startIfUnset, ct).ConfigureAwait(false);
         var (node, search, annotated, answered) = (prepared.Node, prepared.Search, prepared.Annotation, prepared.Answered);
         long id;
         MemoryReceipt? receipt = null;
-        if (call.Store is { } keyedStore)
+        // a write that supersedes is one change where the store can make it one (D411); a keyed write states no Supersedes (D242)
+        if (predecessors.Count > 0 && store is ISupersedingMemoryGraphStore atomic)
+            id = await SupersedeInOneAsync(atomic, node, predecessors, write.ValidFrom ?? startIfUnset!.Value, ct).ConfigureAwait(false);
+        else if (call.Store is { } keyedStore)
         {
             var keyed = await keyedStore.UpsertKeyedAsync(node, call.Key!, ct).ConfigureAwait(false);
             // a racing repeat found the key answered inside the store's own transaction, so nothing was applied here
@@ -366,7 +370,7 @@ public sealed class GraphMemoryEngine(
         else
             id = await store.UpsertAsync(node, ct).ConfigureAwait(false);
 
-        if (predecessors.Count > 0)
+        if (predecessors.Count > 0 && store is not ISupersedingMemoryGraphStore)
             await EndPredecessorsAsync(id, predecessors, write.ValidFrom is not null, ct).ConfigureAwait(false);
         foreach (var (other, kind) in relations)
             await store.LinkAsync(Name, id, other, kind, 1, false, ct).ConfigureAwait(false);
@@ -513,9 +517,48 @@ public sealed class GraphMemoryEngine(
         && string.Equals(node.Scope, write.Scope, StringComparison.Ordinal)
         && string.Equals(node.Content, write.Content, StringComparison.Ordinal);
 
+    /// <summary>Store the successor and end each predecessor in the store's ONE change, with no reason and no revision judged, so a
+    /// failure leaves neither moved. A refusal throws as the two steps did, having written nothing.</summary>
+    private async Task<long> SupersedeInOneAsync(ISupersedingMemoryGraphStore atomic, GraphNodeWrite node, IReadOnlyList<long> predecessors,
+        DateTimeOffset at, CancellationToken ct)
+    {
+        var applied = await atomic.SupersedeWithAsync(node, [.. predecessors.Select(p => new GraphPredecessor(p))], null, at, null, ct)
+            .ConfigureAwait(false);
+        if (applied.Applied) return applied.SuccessorId!.Value;
+        throw new InvalidOperationException(await RefusalAsync(node, applied.Predecessors, at, ct).ConfigureAwait(false) +
+            " The write was not stored, so nothing was ended.");
+    }
+
+    // the store's result says which predecessor refused; the cause is read back, so the message names it as the two steps did
+    private async Task<string> RefusalAsync(GraphNodeWrite node, IReadOnlyList<GraphPredecessorResult> results, DateTimeOffset at,
+        CancellationToken ct)
+    {
+        // the entry the write's content lands on, if one exists: its identity is the content, within the task and scope
+        var own = (await store.SeedAsync(Name, node.TaskKey, node.Scope, node.Content, 20, ct).ConfigureAwait(false))
+            .FirstOrDefault(n => string.Equals(n.Content, node.Content, StringComparison.Ordinal));
+        // the start the store took: a stated one replaces what the entry held unless an end's reason fixed its bounds (D91)
+        var start = (own?.EndedReason is null ? node.ValidFrom : null) ?? own?.ValidFrom ?? at;
+        if (own?.Validity is { } validity && validity.HasEndedBy(start))
+            return $"This write's content is entry '{own.Id}', which has ended" +
+                (validity.EndedReason is { } why ? $" (\"{why}\")" : "") + ", so it cannot supersede anything. " +
+                "An ended entry stays ended: state the claim in other words, or end the entries without a successor.";
+        var causes = new List<string>();
+        foreach (var p in results.Where(r => r.Standing != GraphPredecessorStanding.Unmoved))
+        {
+            var held = p.Standing == GraphPredecessorStanding.Missing ? null : await store.GetAsync(Name, p.Id, ct).ConfigureAwait(false);
+            causes.Add(held is null ? $"Entry '{p.Id}' was removed."
+                : held.SupersededBy is { } by && by != own?.Id && await store.GetAsync(Name, by, ct).ConfigureAwait(false) is { } other
+                    ? $"Entry '{p.Id}' was already superseded by entry '{by}' (\"{other.Headline}\"), and an entry has one successor."
+                : held.ValidFrom is { } began && start < began
+                    ? $"Entry '{p.Id}' began at {began:O}, after the {start:O} this write would start, so it cannot be superseded by it."
+                : $"Entry '{p.Id}' could not be ended ({p.Standing}).");
+        }
+        return string.Join(" ", causes);
+    }
+
     /// <summary>End each predecessor at the successor's own start, read back so a start the entry already held is the
-    /// one used. Surfaces a failure like the write it belongs to: the successor is stored by now, and a caller told
-    /// nothing would believe the old entry ended.</summary>
+    /// one used — for a store that cannot make the pair one change. Surfaces a failure like the write it belongs to: the successor
+    /// is stored by now, and a caller told nothing would believe the old entry ended.</summary>
     private async Task EndPredecessorsAsync(long successor, IReadOnlyList<long> predecessors, bool startStated,
         CancellationToken ct)
     {
@@ -2112,7 +2155,8 @@ public sealed class GraphMemoryEngine(
     /// The store never evaluates a curve, so this method does what <see cref="RecallAsync"/> already does —
     /// fetch candidates via <see cref="IMemoryGraphStore.SeedAsync"/>, evaluate <see cref="Retrievability"/>
     /// for each — and removes precisely the ones that fail, through
-    /// <see cref="IMemoryGraphStore.DeleteAsync"/>. <see cref="IMemoryGraphStore.SeedAsync"/> applies no
+    /// <see cref="IConditionalDeleteMemoryGraphStore.DeleteIfUnchangedAsync"/> where the store holds it, so a write landing after the
+    /// judgement keeps the entry, else <see cref="IMemoryGraphStore.DeleteAsync"/>. <see cref="IMemoryGraphStore.SeedAsync"/> applies no
     /// faintness bound of its own, so a sufficiently large <c>limit</c> is a full scope scan, oldest entries
     /// included.</para>
     /// <para><b>That path is EXACT on BOTH age axes, not just one.</b> A store tracks the per-edge age
@@ -2161,14 +2205,17 @@ public sealed class GraphMemoryEngine(
                 || (createdBefore is DateTimeOffset before && n.CreatedAt < before));
 
         // the scan is a snapshot, and nothing serializes a write with it: each entry is judged again as it stands now and deleted
-        // straight after, so one promoted, ended or reinforced since is kept. The delete is unconditional, so a write landing between
-        // an entry's own read and its delete is still lost; that window is one round trip, never the rest of the batch.
+        // straight after, so one promoted, ended or reinforced since is kept. A conditional store deletes it only while it still reads
+        // as judged (D410); on any other the delete is unconditional, and a write between the re-read and the delete is lost.
+        var conditional = store as IConditionalDeleteMemoryGraphStore;
         var doomed = new List<GraphNode>();
         var count = 0;
         foreach (var candidate in candidates.Where(Fails))
             if (await store.GetAsync(Name, candidate.Id, ct).ConfigureAwait(false) is { } now
                 && string.Equals(now.TaskKey, taskKey, StringComparison.Ordinal) && Fails(now)
-                && await store.DeleteAsync(Name, [now.Id], ct).ConfigureAwait(false) is var deleted and > 0)
+                && (conditional is null
+                    ? await store.DeleteAsync(Name, [now.Id], ct).ConfigureAwait(false)
+                    : (await conditional.DeleteIfUnchangedAsync(Name, [now], ct).ConfigureAwait(false)).Count) is var deleted and > 0)
             {
                 count += deleted;
                 doomed.Add(now);

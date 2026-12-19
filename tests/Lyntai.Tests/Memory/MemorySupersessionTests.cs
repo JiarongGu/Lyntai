@@ -270,11 +270,79 @@ public class MemorySupersessionTests
         var engine = Build();
         var paris = (await engine.RememberAsync(Fact("lives in Paris"))).Reference;
 
-        // an un-keyed remember that supersedes still stores then ends, in two steps, exactly as before
+        // an un-keyed remember that supersedes answers as before: no receipt, and the successor's id is the next one (D411 makes it one change)
         var rome = await engine.RememberAsync(Fact("lives in Rome", from: Mar) with { Supersedes = [paris] });
 
         Assert.Equal(["lives in Rome"], Contents(await engine.RecallAsync(Ask())));
         Assert.Null(rome.Receipt);
         Assert.Equal(long.Parse(rome.Reference.Id, CultureInfo.InvariantCulture) - 1, long.Parse(paris.Id, CultureInfo.InvariantCulture));
+    }
+
+    /// <summary><b>A remember that supersedes is one change on a store that can make it one</b> (<c>docs/DECISIONS.md</c> D411): an end
+    /// step that would fail after the successor's upsert is never taken, and when the atomic call itself fails, neither the successor
+    /// nor a predecessor moved — never both current.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_remember_that_supersedes_never_leaves_the_successor_and_its_predecessor_current_together(bool atomicFails)
+    {
+        var store = new FailingEndStore { AtomicFails = atomicFails };
+        var engine = Build(store);
+        var paris = (await engine.RememberAsync(Fact("lives in Paris"))).Reference;
+
+        var write = Fact("lives in Rome", from: Mar) with { Supersedes = [paris] };
+        if (atomicFails) await Assert.ThrowsAsync<InvalidOperationException>(() => engine.RememberAsync(write));
+        else await engine.RememberAsync(write);
+
+        Assert.Equal([atomicFails ? "lives in Paris" : "lives in Rome"], Contents(await engine.RecallAsync(Ask())));
+        Assert.Equal(atomicFails ? 1 : 2, (await engine.RecallAsync(Ask(MemoryValidityReading.History))).Items.Count);
+    }
+
+    /// <summary>An in-process store whose two-step end (<see cref="ITemporalMemoryGraphStore.SupersedeAsync"/>) fails, and whose atomic
+    /// call fails too when <see cref="AtomicFails"/>, before it changes anything.</summary>
+    private sealed class FailingEndStore : DelegatingGraphStore, ISupersedingMemoryGraphStore
+    {
+        private readonly InMemoryMemoryGraphStore _inner;
+
+        public FailingEndStore() : this(new InMemoryMemoryGraphStore()) { }
+
+        private FailingEndStore(InMemoryMemoryGraphStore inner) : base(inner) => _inner = inner;
+
+        public bool AtomicFails { get; init; }
+
+        public Task<int> SupersedeAsync(string engine, IReadOnlyList<GraphSupersession> supersessions, CancellationToken ct = default) =>
+            throw new InvalidOperationException("the end step failed after the successor's upsert");
+
+        public Task<GraphSupersedeResult> SupersedeWithAsync(GraphNodeWrite successor, IReadOnlyList<GraphPredecessor> predecessors,
+            string? reason, DateTimeOffset at, GraphOperationKey? key, CancellationToken ct = default) =>
+            AtomicFails ? throw new InvalidOperationException("the store failed inside its transaction")
+                : _inner.SupersedeWithAsync(successor, predecessors, reason, at, key, ct);
+
+        public Task<GraphEndResult> EndAsync(string engine, GraphEnd end, CancellationToken ct = default) => _inner.EndAsync(engine, end, ct);
+
+        public Task<GraphConfirmResult> ConfirmAsync(string engine, GraphConfirm confirm, CancellationToken ct = default) =>
+            _inner.ConfirmAsync(engine, confirm, ct);
+
+        public Task<IReadOnlyList<GraphNode>> DueAsync(string engine, string taskKey, string? scope, DateTimeOffset notConfirmedSince,
+            DateTimeOffset now, int limit, CancellationToken ct = default) =>
+            _inner.DueAsync(engine, taskKey, scope, notConfirmedSince, now, limit, ct);
+
+        public Task<IReadOnlyList<GraphTypedLink>> LinksAmongAsync(string engine, string taskKey, IReadOnlyCollection<long> ids,
+            IReadOnlyCollection<string> kinds, CancellationToken ct = default) => _inner.LinksAmongAsync(engine, taskKey, ids, kinds, ct);
+
+        public Task<GraphReceipt?> ReceiptAsync(string engine, string taskKey, string key, DateTimeOffset now, CancellationToken ct = default) =>
+            _inner.ReceiptAsync(engine, taskKey, key, now, ct);
+
+        public Task<GraphKeyed<long>> UpsertKeyedAsync(GraphNodeWrite write, GraphOperationKey key, CancellationToken ct = default) =>
+            _inner.UpsertKeyedAsync(write, key, ct);
+
+        public Task<GraphKeyed<bool>> LinkKeyedAsync(string engine, long from, long to, string kind, double weight, GraphOperationKey key,
+            CancellationToken ct = default) => _inner.LinkKeyedAsync(engine, from, to, kind, weight, key, ct);
+
+        public Task<GraphKeyed<GraphConfirmResult>> ConfirmKeyedAsync(string engine, GraphConfirm confirm, GraphOperationKey key,
+            CancellationToken ct = default) => _inner.ConfirmKeyedAsync(engine, confirm, key, ct);
+
+        public Task<GraphKeyed<GraphEndResult>> EndKeyedAsync(string engine, GraphEnd end, GraphOperationKey key,
+            CancellationToken ct = default) => _inner.EndKeyedAsync(engine, end, key, ct);
     }
 }

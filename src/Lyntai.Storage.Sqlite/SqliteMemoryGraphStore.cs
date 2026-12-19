@@ -38,7 +38,7 @@ public sealed class SqliteMemoryGraphStore(
     IDbConnectionFactory factory,
     ILogger<SqliteMemoryGraphStore>? logger = null,
     Func<DateTimeOffset>? clock = null) : ICountableMemoryGraphStore, IPortableMemoryGraphStore, IConfirmableMemoryGraphStore,
-    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore
+    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore, IConditionalDeleteMemoryGraphStore
 {
     private readonly ILogger _logger = logger ?? NullLogger<SqliteMemoryGraphStore>.Instance;
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -64,14 +64,14 @@ public sealed class SqliteMemoryGraphStore(
         ArgumentNullException.ThrowIfNull(write);
         await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var (id, _) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
+        var (id, _, _) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return id;
     }
 
-    // The upsert on a transaction the caller owns, so a keyed call lands its receipt in the SAME one. A new row starts at revision 0
-    // and a refresh adds one, so the revision this returns says which of the two happened.
-    private async Task<(long Id, long Revision)> UpsertInAsync(IDbConnection conn, IDbTransaction tx, GraphNodeWrite write,
+    // The upsert on a transaction the caller owns, so a keyed call lands its receipt in the SAME one, and whether it CREATED the
+    // entry: a refresh that changes nothing keeps revision 0, so the revision cannot say.
+    private async Task<(long Id, long Revision, bool Created)> UpsertInAsync(IDbConnection conn, IDbTransaction tx, GraphNodeWrite write,
         CancellationToken ct)
     {
         // lyntai_memory_position.engine is a TEXT PRIMARY KEY, which SQLite lets be NULL and Postgres refuses
@@ -101,10 +101,17 @@ public sealed class SqliteMemoryGraphStore(
                 contentLength = write.Content.Length, now,
             }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
 
+        // the advance above took the write lock, so no writer can insert this identity between this read and the upsert
+        var held = await conn.ExecuteScalarAsync<long?>(new CommandDefinition("""
+            SELECT id FROM lyntai_memory_node
+            WHERE engine = @engine AND task_key = @taskKey AND scope = @scope AND content_hash = @hash
+            """, new { engine = write.Engine, taskKey = write.TaskKey, scope = write.Scope, hash },
+            transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+
         // atomic on ux_lyntai_memory_node_dedup: identical content REFRESHES rather than duplicating.
         // RETURNING id, never last_insert_rowid() — that is per-connection and returns 0 on another
         // pooled connection.
-        return await conn.QuerySingleAsync<(long Id, long Revision)>(new CommandDefinition("""
+        var (id, revision) = await conn.QuerySingleAsync<(long Id, long Revision)>(new CommandDefinition("""
             INSERT INTO lyntai_memory_node
                 (engine, task_key, scope, headline, content, content_hash, grade, metadata, signals, salience,
                  created_at, last_recalled_position, recall_count, stability, difficulty,
@@ -145,8 +152,18 @@ public sealed class SqliteMemoryGraphStore(
                               valid_to = CASE WHEN lyntai_memory_node.ended_reason IS NULL
                                               THEN COALESCE(@validTo, lyntai_memory_node.valid_to)
                                               ELSE lyntai_memory_node.valid_to END,
-                              -- any write that lands on the entry advances its revision (IEndableMemoryGraphStore)
-                              revision = lyntai_memory_node.revision + 1,
+                              -- the revision moves only when a field of the entry does (IEndableMemoryGraphStore): each
+                              -- term is the SET above it, judged against the stored value; signals are decay state
+                              revision = lyntai_memory_node.revision + CASE WHEN
+                                     (@headlineStated AND @headline IS NOT lyntai_memory_node.headline)
+                                  OR (@gradeStated AND @grade IS NOT lyntai_memory_node.grade)
+                                  OR (NOT @keepMetadata AND @metadata IS NOT NULL AND @metadata IS NOT lyntai_memory_node.metadata)
+                                  OR (lyntai_memory_node.ended_reason IS NULL AND (
+                                         COALESCE(@validFrom, lyntai_memory_node.valid_from, @validFromIfUnset)
+                                             IS NOT lyntai_memory_node.valid_from
+                                      OR COALESCE(@validTo, lyntai_memory_node.valid_to) IS NOT lyntai_memory_node.valid_to))
+                                  OR (@recheck IS NOT NULL AND @recheck IS NOT lyntai_memory_node.recheck)
+                                  THEN 1 ELSE 0 END,
                               -- an ABSENT re-check keeps the stored one, and the stamp is never touched by a refresh
                               recheck = COALESCE(@recheck, lyntai_memory_node.recheck),
                               encoding_ordinal = @ordinal, encoding_chars = @chars, encoding_at = @now
@@ -162,6 +179,7 @@ public sealed class SqliteMemoryGraphStore(
             stability = write.InitialStability, ordinal = totals.Ordinal, chars = totals.Chars,
             provenanceRetrievability = write.ProvenanceRetrievability, provenanceSalience = write.ProvenanceSalience,
         }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+        return (id, revision, held is null);
     }
 
     /// <inheritdoc />
@@ -224,9 +242,9 @@ public sealed class SqliteMemoryGraphStore(
         ArgumentNullException.ThrowIfNull(key);
         return GraphReceiptSql.RunAsync(factory, write.Engine, key, held => held.NodeId, async (conn, tx) =>
         {
-            var (id, revision) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
+            var (id, revision, created) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
             return (id, new GraphReceiptSql.Effect(id, revision,
-                revision == 0 ? MemoryOperationOutcome.Created : MemoryOperationOutcome.Refreshed));
+                created ? MemoryOperationOutcome.Created : MemoryOperationOutcome.Refreshed));
         }, ct);
     }
 
@@ -266,7 +284,7 @@ public sealed class SqliteMemoryGraphStore(
 
     /// <inheritdoc />
     public Task<GraphSupersedeResult> SupersedeWithAsync(GraphNodeWrite successor, IReadOnlyList<GraphPredecessor> predecessors,
-        string reason, DateTimeOffset at, GraphOperationKey? key, CancellationToken ct = default)
+        string? reason, DateTimeOffset at, GraphOperationKey? key, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(successor);
         ArgumentNullException.ThrowIfNull(predecessors);
@@ -737,6 +755,33 @@ public sealed class SqliteMemoryGraphStore(
         return await conn.ExecuteAsync(new CommandDefinition("""
             DELETE FROM lyntai_memory_node WHERE engine = @engine AND id IN (SELECT value FROM json_each(@ids))
             """, new { engine, ids = IdArray(ids) }, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<long>> DeleteIfUnchangedAsync(string engine, IReadOnlyCollection<GraphNode> judged,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(judged);
+        ct.ThrowIfCancellationRequested();
+        if (judged.Count == 0) return [];
+        await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
+        // BEGIN IMMEDIATE: the write lock is held from the first read, so nothing lands between the judgement and the delete
+        await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var totals = await TotalsAsync(conn, engine, ct, tx).ConfigureAwait(false);
+        var ids = new List<long>();
+        foreach (var node in judged.DistinctBy(n => n.Id))
+        {
+            var row = await conn.QuerySingleOrDefaultAsync<MemoryNodeRow>(new CommandDefinition(MemoryGraphSql.NodeById,
+                new { id = node.Id, engine, position = totals.Position, ordinal = totals.Ordinal, chars = totals.Chars },
+                transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+            if (row?.ToNode(totals.EncodedAt) is { } now && IConditionalDeleteMemoryGraphStore.Unchanged(node, now)) ids.Add(node.Id);
+        }
+        if (ids.Count > 0)
+            await conn.ExecuteAsync(new CommandDefinition("""
+                DELETE FROM lyntai_memory_node WHERE engine = @engine AND id IN (SELECT value FROM json_each(@ids))
+                """, new { engine, ids = IdArray(ids) }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return ids;
     }
 
     // An id list travels as ONE JSON parameter: `IN @ids` expands to a parameter per id, which SQLite refuses past
