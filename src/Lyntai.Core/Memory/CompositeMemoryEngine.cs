@@ -469,18 +469,20 @@ public sealed class CompositeMemoryEngine
         }, ct);
 
     /// <inheritdoc />
-    /// <remarks>Asked of the member a write superseding a candidate would reach under <see cref="MemoryWriteRouting.FirstCapable"/>:
-    /// the first that stores the write's grade and holds valid time. None, or one that cannot offer candidates, offers none.</remarks>
+    /// <remarks>Asked of every member a write superseding a candidate could reach — each that stores the write's grade, holds valid
+    /// time and offers candidates, since such a write goes to the member owning what it names — and interleaved rank by rank in
+    /// member order, at most <paramref name="limit"/>.</remarks>
     public async Task<IReadOnlyList<MemoryUpdateCandidate>> FindUpdatesAsync(MemoryWrite write, int limit = 10,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(write);
-        // an update supersedes, and a write that supersedes reaches only a member holding valid time: the first such is the one
-        // FirstCapable would send it to, and a member that cannot offer candidates there offers none, rather than passing it on
-        var member = Capable(write).FirstOrDefault(Holds);
-        return member is IMemoryCandidates candidates
-            ? await candidates.FindUpdatesAsync(write, limit, ct).ConfigureAwait(false)
-            : [];
+        var lists = new List<IReadOnlyList<MemoryUpdateCandidate>>();
+        foreach (var member in Capable(write).Where(Holds).OfType<IMemoryCandidates>())
+            lists.Add(await member.FindUpdatesAsync(write, limit, ct).ConfigureAwait(false));
+        var found = new List<MemoryUpdateCandidate>();
+        for (var rank = 0; found.Count < limit && lists.Any(l => rank < l.Count); rank++)
+            found.AddRange(lists.Where(l => rank < l.Count).Select(l => l[rank]));
+        return found.Count > limit ? found[..limit] : found;
     }
 
     /// <inheritdoc />

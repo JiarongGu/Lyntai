@@ -193,7 +193,6 @@ public class MemoryLinkingTests
         Assert.NotNull(factory.Get("linked"));
     }
 
-    /// <summary>Links every write to one entry with weight 7, under a kind of its choosing, and keeps what it was asked.</summary>
     // a re-remember of an older entry is not among a subject's newest ids, so the one extra fetched for it must not become a link
     [Fact]
     public async Task Subject_linking_links_Links_others_when_the_written_entry_is_not_among_the_newest()
@@ -220,6 +219,7 @@ public class MemoryLinkingTests
         public Task<IReadOnlyList<VectorMatch>?> NearestAsync(long id, int k, CancellationToken ct) => throw new NotSupportedException();
     }
 
+    /// <summary>Links every write to one entry with weight 7, under a kind of its choosing, and keeps what it was asked.</summary>
     private sealed class AnchorPolicy(string kind) : IMemoryLinkingPolicy
     {
         public long To { get; set; }

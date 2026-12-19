@@ -117,6 +117,22 @@ public class MemoryVerdictFusionTests
         Assert.Equal([baseline[2], baseline[3]], fused);
     }
 
+    /// <summary><b>An endorsement the filter pulled onto the page is explained where it is returned</b>: ahead of the reserved exact
+    /// fact, as the items list it.</summary>
+    [Fact]
+    public async Task Fused_and_filtering_an_endorsement_pulled_onto_the_page_is_explained_ahead_of_the_reserve()
+    {
+        var baseline = await BaselineAsync();
+
+        using var db = new TempDb();
+        var recall = await VerdictOrderingFixture.RecallWholeAsync(db, Endorses(baseline[3]), limit: 2,
+            Fused() with { VerificationFilters = true }, exact: "the deployment freeze starts on friday", explain: true);
+
+        Assert.Equal([baseline[3], "the deployment freeze starts on friday"], recall.Items.Select(i => i.Headline));
+        var position = recall.Candidates!.ToDictionary(c => c.Reference, c => c.Position);
+        Assert.Equal(new int?[] { 2, 3 }, recall.Items.Select(i => position[i.Reference]));
+    }
+
     /// <summary><b><see cref="MemoryRecall.Answered"/> speaks of the RETURNED items.</b> Fused, an endorsement can fall below the
     /// page, and a page of nothing the judge endorsed answers <c>false</c>, not <c>true</c>.</summary>
     [Fact]

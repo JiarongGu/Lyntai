@@ -48,9 +48,11 @@ internal static class VerdictOrderingFixture
         TempDb db, IMemoryVerificationPolicy? verifier, int limit, GraphMemoryOptions? options = null) =>
         [.. (await RecallWholeAsync(db, verifier, limit, options)).Items.Select(i => i.Headline ?? string.Empty)];
 
-    /// <summary>The same recall, returned whole, for what it says beside its items.</summary>
+    /// <summary>The same recall, returned whole, for what it says beside its items; <paramref name="exact"/> adds one authoritative
+    /// fact, written last, and <paramref name="explain"/> asks for the candidates.</summary>
     internal static async Task<MemoryRecall> RecallWholeAsync(
-        TempDb db, IMemoryVerificationPolicy? verifier, int limit, GraphMemoryOptions? options = null)
+        TempDb db, IMemoryVerificationPolicy? verifier, int limit, GraphMemoryOptions? options = null, string? exact = null,
+        bool explain = false)
     {
         var engine = new GraphMemoryEngine("verify", new SqliteMemoryGraphStore(db.Factory), options: options, seams: new GraphMemorySeams
             {
@@ -61,8 +63,9 @@ internal static class VerdictOrderingFixture
             });
 
         foreach (var fact in Facts) await engine.RememberAsync(new MemoryWrite("t", "s", fact));
+        if (exact is not null) await engine.RememberAsync(new MemoryWrite("t", "s", exact, Grade: MemoryGrade.Authoritative));
 
-        return await engine.RecallAsync(new MemoryQuery("t", "s", Query, Limit: limit));
+        return await engine.RecallAsync(new MemoryQuery("t", "s", Query, Limit: limit) { Explain = explain });
     }
 
     /// <summary>The baseline order, on a store no other arm has touched.</summary>

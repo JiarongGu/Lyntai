@@ -1407,17 +1407,23 @@ public sealed class GraphMemoryEngine(
             foreach (var id in await store.NodesBySubjectAsync(Name, taskKey, scope, subject, int.MaxValue, ct).ConfigureAwait(false))
                 (subjectsOf.TryGetValue(id, out var held) ? held : subjectsOf[id] = []).Add(subject);
 
+        // every stored vector is read BEFORE an edge is removed, so an index failing mid-pass costs the call, never the edges
+        var nearestOf = new Dictionary<long, IReadOnlyList<VectorMatch>>();
+        if (probe && _vectors.Readable)
+            foreach (var node in nodes)
+            {
+                var self = node.Id.ToString(CultureInfo.InvariantCulture);
+                nearestOf[node.Id] = [.. (await _vectors.NeighboursOfStoredAsync(node, _options.SimilarityK, ct).ConfigureAwait(false))
+                    .Where(m => !string.Equals(m.Id, self, StringComparison.Ordinal))];
+            }
+
         await store.RemoveEdgesAsync(Name, taskKey, scope, [.. relinked], ct).ConfigureAwait(false);
         var written = 0;
         foreach (var node in nodes.OrderBy(n => n.Id))
         {
             ct.ThrowIfCancellationRequested();
             var write = new MemoryWrite(node.TaskKey, node.Scope, node.Content) { Headline = node.Headline, Metadata = node.Metadata };
-            var self = node.Id.ToString(CultureInfo.InvariantCulture);
-            IReadOnlyList<VectorMatch> nearest = probe && _vectors.Readable
-                ? [.. (await _vectors.NeighboursOfStoredAsync(node, _options.SimilarityK, ct).ConfigureAwait(false))
-                    .Where(m => !string.Equals(m.Id, self, StringComparison.Ordinal))]
-                : [];
+            var nearest = nearestOf.TryGetValue(node.Id, out var near) ? near : [];
             var context = new MemoryLinkingContext(Name, node.Id, write, nearest,
                 subjectsOf.TryGetValue(node.Id, out var subjects) ? subjects : [], new LinkingReader(store, Name, write, _vectors));
 
@@ -1686,9 +1692,11 @@ public sealed class GraphMemoryEngine(
         // have been stays `placed`, so a rejection on it is still logged and explained.
         if (verdict.Judged && _options.VerificationFilters)
         {
-            scored = [.. ordinary.Where(x => x.Candidate.Node.Grade == MemoryGrade.Authoritative || Endorsed(x)).Take(page), .. reserved];
+            var kept = ordinary.Where(x => x.Candidate.Node.Grade == MemoryGrade.Authoritative || Endorsed(x)).Take(page).ToList();
+            scored = [.. kept, .. reserved];
             var onPage = placed.Select(x => x.Candidate.Node.Id).ToHashSet();
-            placed = [.. placed, .. scored.Where(x => !onPage.Contains(x.Candidate.Node.Id))];
+            // one pulled onto the page is placed where it is returned: after the page it rose into, ahead of the reserve
+            placed = [.. ordinary.Take(page), .. kept.Where(x => !onPage.Contains(x.Candidate.Node.Id)), .. reserved];
         }
 
         if (placed.Count > 0)
@@ -1839,7 +1847,8 @@ public sealed class GraphMemoryEngine(
             // keep the policy's own scoring where it produced one, so an exact fact that ranked on merit is
             // not silently re-scored to zero by being reserved
             .Select(c => position.TryGetValue(c.Node.Id, out var at) ? ranked[at] : new RankedMemory(c, 0))
-            // a bounded reserve takes what the policy ranked highest; one it dropped follows, in gather order
+            // in the policy's order, bounded or not: the default is a cut too once exact facts outnumber the limit, and the order
+            // is the one returned and co-recalled; one the policy dropped follows, in gather order
             .OrderBy(r => position.TryGetValue(r.Candidate.Node.Id, out var at) ? at : int.MaxValue)
             .ToList();
 
