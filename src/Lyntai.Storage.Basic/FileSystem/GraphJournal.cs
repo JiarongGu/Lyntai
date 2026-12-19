@@ -13,8 +13,6 @@ namespace Lyntai.Storage.FileSystem;
 /// </summary>
 internal sealed class GraphJournal(FileSystemRoot root, string path, int compactionFloor)
 {
-    public string Path => path;
-
     /// <summary>The engine the header names, when it could be read.</summary>
     public string? Engine { get; private set; }
 
