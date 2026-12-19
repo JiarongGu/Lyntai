@@ -2908,6 +2908,38 @@ public static class MemoryGraphStoreContract
         Assert.Equal(GraphEndOutcome.Ended, ended.Outcome);
     }
 
+    /// <summary><b>A conditional delete removes an entry only while it reads as judged</b>, on every backend: a touch, a link, an
+    /// identical re-remember and a rewrite each keep it, though only the rewrite moves its revision; a judgement read after them
+    /// removes it, with its edges; an entry another engine holds is never removed.</summary>
+    public static async Task A_conditional_delete_keeps_an_entry_changed_since_its_judgement(IMemoryGraphStore store, string key)
+    {
+        var conditional = Assert.IsAssignableFrom<IConditionalDeleteMemoryGraphStore>(store);
+        const string engine = "tv-delete-judged";
+        var id = await store.UpsertAsync(Write(engine, key, "lives in Paris"));
+        var other = await store.UpsertAsync(Write(engine, key, "likes tea"));
+        await Crowd(store, engine, key, 3);
+
+        async Task<IReadOnlyList<long>> DeleteAfter(Func<Task> write)
+        {
+            var judged = (await store.GetAsync(engine, id))!;
+            await write();
+            return await conditional.DeleteIfUnchangedAsync(engine, [judged]);
+        }
+
+        Assert.Empty(await DeleteAfter(() => store.TouchAsync(engine, [new GraphTouch(id, Stability)])));
+        Assert.Empty(await DeleteAfter(() => store.LinkAsync(engine, id, other, null, 1, true)));
+        Assert.Empty(await DeleteAfter(() => store.UpsertAsync(Write(engine, key, "lives in Paris"))));
+        Assert.Empty(await DeleteAfter(() => store.UpsertAsync(Write(engine, key, "lives in Paris") with { Headline = "reworded" })));
+        Assert.Empty(await conditional.DeleteIfUnchangedAsync("another engine", [(await store.GetAsync(engine, id))!]));
+        Assert.NotNull(await store.GetAsync(engine, id));
+
+        Assert.Equal([id], await conditional.DeleteIfUnchangedAsync(engine, [(await store.GetAsync(engine, id))!]));
+        Assert.Null(await store.GetAsync(engine, id));
+        Assert.Equal(0, (await store.GetAsync(engine, other))!.Degree + (await store.NeighboursAsync(engine, key,
+            new GraphNeighbourRequest([other], 10))).Count);
+        Assert.Empty(await conditional.DeleteIfUnchangedAsync(engine, []));
+    }
+
     /// <summary><b>A re-remember that states no validity keeps an end</b>, and so does a use: the end is not decay
     /// state, so nothing a recall, a touch or a refresh does restores the entry's currency.</summary>
     public static async Task An_end_survives_a_refresh_and_a_touch(IMemoryGraphStore store, string key)
