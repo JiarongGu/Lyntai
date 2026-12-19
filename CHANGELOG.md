@@ -1080,6 +1080,8 @@ every addition.
 
 ### Fixed
 
+- **The semantic seed source seeds only entries of the recall's task and scope.** Through 3.5.3 a vector match naming another task's
+  entry, such as an orphaned vector, was seeded into the recall.
 - **A retried graph import names the successor an interrupted attempt left unnamed.** Through 3.5.3 an entry the cut attempt had
   already inserted, ended, kept its end but never got its `SupersededBy` on the retry, since a held entry was left as it was.
 - **`RelinkAsync` rebuilds similarity edges from stored vectors when no embedder is available.** Through 3.5.3 it removed every

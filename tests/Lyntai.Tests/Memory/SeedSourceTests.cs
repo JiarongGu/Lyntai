@@ -182,6 +182,30 @@ public sealed class SeedSourceTests : IDisposable
         Assert.Equal([one.Id], seeded.Select(n => n.Id.ToString(CultureInfo.InvariantCulture)));
     }
 
+    // a vector the index still holds under this address may name an entry of another task or scope (an orphan, or an id
+    // a store reused): the task is a boundary (D92), and it does not use the cap either
+    [Fact]
+    public async Task A_match_naming_an_entry_of_another_task_or_scope_is_not_seeded()
+    {
+        var store = new SqliteMemoryGraphStore(_db.Factory);
+        var engine = new GraphMemoryEngine("seedtest", store);
+        var mine = (await engine.RememberAsync(new MemoryWrite("task", "scope", "entry one"))).Reference;
+        var otherTask = (await engine.RememberAsync(new MemoryWrite("other", "scope", "entry two"))).Reference;
+        var otherScope = (await engine.RememberAsync(new MemoryWrite("task", "elsewhere", "entry three"))).Reference;
+        var vectors = new UnsortedVectorStore([
+            new VectorMatch(otherTask.Id, "entry two", 0.99),
+            new VectorMatch(otherScope.Id, "entry three", 0.9),
+            new VectorMatch(mine.Id, "entry one", 0.5),
+        ]);
+        var source = new SemanticSeedSource([new FixedVectorProvider([1f, 0f])], vectors);
+        var request = new MemorySeedRequest("seedtest", store,
+            new MemoryQuery(TaskKey: "task", Scope: "scope", Query: "anything"), Limit: 1);
+
+        var seeded = await source.SeedAsync(request, CancellationToken.None);
+
+        Assert.Equal([mine.Id], seeded.Select(n => n.Id.ToString(CultureInfo.InvariantCulture)));
+    }
+
     [Fact]
     public async Task The_semantic_source_returns_empty_rather_than_throwing_when_the_vector_backend_faults()
     {

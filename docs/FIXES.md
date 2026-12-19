@@ -7,6 +7,22 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — The semantic seed source seeded whatever entry a vector match named
+
+**Symptom.** A code reading found that `SemanticSeedSource` resolved each vector match by id and seeded the entry without checking
+it belonged to the query's task and scope, as every other seed does; a vector the index still holds under this address but naming
+another task's entry (an orphan, an id a store reused) crossed the task boundary **D92** makes absolute.
+
+**Root cause.** The source trusted the collection address to imply the entry's task and scope.
+
+**Fix.** A match whose entry lies outside the query's task, or its scope when one is stated, is skipped like a missing one, without
+using the cap.
+
+**Verify.** `SeedSourceTests.A_match_naming_an_entry_of_another_task_or_scope_is_not_seeded` failed first (the other task's entry
+seeded) and passes after; the seed, semantic and similarity suites pass unchanged.
+
+**Introduced by.** `f86325e1` (2026-08-31), which added the source.
+
 ## 2026-12-20 — An explicit link from an entry to itself was written
 
 **Symptom.** A code reading found that `GraphMemoryEngine.LinkAsync(a, a)` wrote an edge from the entry to itself, which counted
