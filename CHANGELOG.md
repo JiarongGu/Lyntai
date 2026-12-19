@@ -390,6 +390,9 @@ every addition.
 - **The agent-session reference has its own document, and the Dreaming how-to lives with its sample.**
   `docs/agent-sessions.md` holds what `docs/guide.md` said about `IAgentSession` (the guide keeps a paragraph and a
   link under the same heading), and `samples/Lyntai.Dreaming/README.md` holds the recipe `docs/memory.md` carried.
+- **The file graph store's journals are schema 2** (**D407**). A journal this release creates or compacts says so, and one 3.5.3
+  wrote is raised before an end's or a confirmation's line joins it, so 3.5.3 refuses the journal with an `InvalidDataException`
+  rather than misreading it. Every journal 3.5.3 wrote still loads.
 
 ### Added
 
@@ -856,9 +859,10 @@ every addition.
   approver registered nothing ends, an approver that throws or answers nothing refuses, and an approval applies only to that
   revision (otherwise `Changed`). The library ships no approver that approves by itself. `MemoryChangeRequest` carries the
   `Successor`, the `At` and the successor's `Write`, everything that applies, and the gate refuses an instant before a target began, or
-  a successor that has ended, before any approver is asked (**D363**). The file store journals a keyed end's or confirmation's receipt
-  before its effect and drops, at load, one whose effect never landed; receipts expire by the calling engine's clock on every store
-  (**D364**, **D366**). A view's `IMemoryViewCheck` gates the reference named, not what an expansion returns (**D365**).
+  a successor that has ended, before any approver is asked (**D363**). The file store writes a keyed end's or confirmation's memory
+  file, then one journal line holding the effect and its receipt, so a receipt never answers for an effect the entry lacks; a crash
+  between the two leaves the effect with no receipt, and a retry that names the revision it read is then told `Changed`. Receipts
+  expire by the calling engine's clock on every store (**D407**, **D366**). A view's `IMemoryViewCheck` gates the reference named, not what an expansion returns (**D365**).
 - **Two live entries that may disagree can be marked by their writer: `MemoryWrite.Disputes` and `MemoryWrite.Amends`, or
   `IRelatableMemory.RelateAsync`** (**D240**, **D241**). Neither ends anything. A recall reports `MemoryItem.Relations` where the
   other end is in the same reading, as the writer's attributed assertion; the memory tools and a rendered memory say so in fixed
@@ -1121,13 +1125,11 @@ every addition.
   every age non-finite for good on the in-memory, file and Postgres stores and failed on SQLite; it now moves the position by
   nothing. The in-memory and file stores also drop a non-finite signal from the bag they store, as the SQL stores already did.
 - **A graph link or difficulty that is `NaN` or infinite reads as none** (**D408**). Through 3.5.3 such an edge weight or difficulty,
-  on a link, a recall's write-back, a touch or an import, was stored on the in-memory, file and Postgres stores, where one `NaN`
-  weight made every strength over the edge `NaN`, and failed the write on SQLite. A weight is now read as 1 and a difficulty as the
-  neutral 5, what a write stating neither gets. A non-finite stability is still stored as given.
-- **A keyed end or confirmation on the file graph store no longer leaves a receipt for an effect that did not land** (**D407**).
-  Through 3.5.3 its receipt was journaled before its memory file, so a crash between them, a failed clean-up and a later write could
-  leave a receipt answering a repeat for an end or confirmation the entry did not have. The memory file is now written first, then
-  one journal line holding the effect and the receipt, which a restart also catches a lagging file up from.
+  on a link, a recall's write-back (its review rows included) or a touch, was stored on the in-memory, file and Postgres stores,
+  where one `NaN` weight made every strength over the edge `NaN`; SQLite stored an infinite one and refused a `NaN`. A weight is now
+  read as 1 and a difficulty as the neutral 5, what a write stating neither gets, and an import reads both the same way. A
+  non-finite stability is still stored as given, and a `NaN` one still fails the write on SQLite. A value the SQL stores already
+  hold is read as stored.
 - **Disposing the container releases the SQLite file `UseSqliteStorage` opened.** Through 3.5.3 the driver's connection pool kept the
   database (and its `-wal` and `-shm` files) open after the service provider was disposed, and a migration left its connections pooled
   too, so the file could not be deleted or moved until the process cleared every pool. The pool for that one file is now cleared when

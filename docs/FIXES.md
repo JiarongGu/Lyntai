@@ -7,21 +7,59 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A keyed end or confirmation whose line landed while reporting failure could leave a receipt without its effect
+
+**Symptom.** Two readers walked the file store's keyed end and confirmation after **D407**: if the line's flush threw after its
+bytes landed, the cut that undoes it failed, and the compaction meant to remove it was refused (any unreadable journal line refuses
+every compaction, D171), the line stayed on disk while the call took the memory file back. A later write bringing the entry to the
+line's revision, then a restart, let its receipt answer for an end or confirmation the entry did not have.
+
+**Root cause.** The failure path assumed the compaction removed whatever the failed append left; `GraphJournal.Rewrite` reports a
+refusal by returning `false`, never by throwing, and the path did not read it.
+
+**Fix.** `GraphJournal` records whether a failed append may have left bytes (`Stray`, the file's length moved). Where it did and the
+compaction is refused, `WriteThenCommit` keeps the memory file as written and takes the effect in process without the receipt, and
+the call still fails (**D407**). `FileSystemRoot.AfterAppend` is the tests' seam for an append that landed and reported failure.
+
+**Verify.** `FileSystemGraphRestartTests.KeyedCall_LineLandedButReportedFailedAndCompactionRefused_TheEffectStandsSoTheReceiptNeverAnswersAlone`
+(end and confirm) failed first and passes after.
+
+**Introduced by.** `1b393eaa` (2026-12-20), the effect-first order, on this branch; it never shipped.
+
+## 2026-12-20 — A compaction dropped the only record of a keyed end that stated just its ValidTo
+
+**Symptom.** A reader found that a compaction run while an entry's memory file lagged its committed `ended` line re-emitted that line
+only when the row held a reason, a successor or an instant. A keyed end with no reason (a store caller may pass one; the store does
+not check) states only its `ValidTo`, so the compaction dropped its line, and the next restart read the lagging file as never ended
+and dropped the receipt.
+
+**Root cause.** `CatchUpLines` tested three of the four end fields; `Load` and `MemoryGraphState.StatesEnd` test all four.
+
+**Fix.** `CatchUpLines` asks `MemoryGraphState.StatesEnd`, now shared.
+
+**Verify.** `FileSystemGraphRestartTests.A_compaction_while_a_memory_file_lags_keeps_the_line_that_catches_it_up` ("end") failed
+first and passes after; the "confirm" case passes on both.
+
+**Introduced by.** `1b393eaa` (2026-12-20), on this branch; it never shipped.
+
 ## 2026-12-20 — A non-finite edge weight or difficulty was stored on three graph stores and refused by SQLite
 
-**Symptom.** D403 listed what its rule did not cover: a `NaN` or infinite edge weight or difficulty — on a link, a write-back, a touch
-or an import — was stored as written on the in-memory, file and Postgres stores, where one `NaN` weight made every strength summed over
-the edge `NaN` for good, and SQLite refused the write ("Cannot store 'NaN' values").
+**Symptom.** D403 listed what its rule did not cover: a `NaN` or infinite edge weight or difficulty — on a link, a write-back (its review
+rows included), a touch or an import — was stored as written on the in-memory, file and Postgres stores, where one `NaN` weight made every
+strength summed over the edge `NaN` for good; SQLite stored an infinite one and refused a `NaN` ("Cannot store 'NaN' values"), so a
+write-back whose review row carried one failed after its touches had committed.
 
 **Root cause.** No store checked either number before writing it; only the advance and the signals were read through D403's rule.
 
-**Fix.** Every backend reads a non-finite weight as `GraphEdgeWrite`'s default (1) and a non-finite difficulty as `GraphTouch`'s
-(the neutral 5), each taken from the record's own default, in `MemoryGraphState` and in the relational `GraphFinite`; the file store
-reads one an older journal spelled the same way. The three stability fields are left: none has an absent case (**D408**).
+**Fix.** Every backend reads a non-finite weight as `GraphEdgeWrite`'s default (1) and a non-finite difficulty, a review row's before
+and after included, as `GraphTouch`'s (the neutral 5), each taken from the record's own default, in `MemoryGraphState` and in the
+relational `GraphFinite`; the file store reads one an older journal spelled the same way. The stability fields are left: none has an
+absent case. A value the SQL stores already hold is read as stored (**D408**).
 
-**Verify.** `MemoryGraphStoreContract.A_non_finite_edge_weight_weighs_what_an_unstated_one_does` and
-`A_non_finite_difficulty_is_the_neutral_one` failed first on all four backends, Postgres included, and pass after;
-`GraphJournalTests.A_non_finite_edge_weight_or_difficulty_in_a_journal_loads_as_none` pins the load.
+**Verify.** `MemoryGraphStoreContract.A_non_finite_edge_weight_weighs_what_an_unstated_one_does`,
+`A_non_finite_difficulty_is_the_neutral_one` and `A_non_finite_difficulty_in_a_review_row_is_the_neutral_one` failed first on all four
+backends, Postgres included, and pass after; `GraphJournalTests.A_non_finite_edge_weight_or_difficulty_in_a_journal_loads_as_none`
+and `A_non_finite_difficulty_in_a_review_line_loads_as_none` pin the load.
 
 **Introduced by.** Not a regression: the stores wrote both as given since the graph store shipped (`4199069c`, 2026-08-14) and the
 import since `5dba2c01` (2026-10-24).

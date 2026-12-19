@@ -1102,10 +1102,12 @@ same key with other content, or for another kind of call, throws `MemoryKeyConfl
 reads a receipt without effect. A receipt names its expiry (`GraphMemoryOptions.ReceiptRetention`, thirty days) and a later keyed
 write purges the expired ones — the library runs no timer — so a repeat after it is a new call, which the revision guard answers.
 **Retention is by the calling engine's clock**, never the store's (the file store judges none when it starts), so hosts sharing a
-store share its skew: one whose clock runs ahead purges receipts another still counts live. The file store journals a keyed end's
-or confirmation's receipt before its memory file, and a restart drops — and compacts away — one whose effect never landed, so the
-repeat applies; not closed is a memory file that cannot be written whose compaction then also fails, after which a later write
-reaching the receipt's revision and a restart would let it answer.
+store share its skew: one whose clock runs ahead purges receipts another still counts live. The file store writes a keyed end's or
+confirmation's memory file, then one journal line holding the effect and its receipt, so a receipt never answers for an effect the
+entry lacks (**D407**). The exception it leaves is the reverse: a crash between the two, or a failed line whose take-back also fails,
+leaves the effect with no receipt, so a retry is a new call. One that names the revision it read is told `Changed` (the exception
+to **D242**'s rule that a receipt exists exactly when its effect does); an end that names none is told `AlreadyEnded`, and a
+confirmation that names none is `Unchanged` or stamps forward to its own later instant. None applies the effect twice.
 Removing an entry removes the receipts that name it. **An engine over a store that cannot hold receipts refuses a keyed call**
 (`IKeyedMemoryGraphStore`, which all four shipped stores implement; the portable line does not carry receipts), and a lexical, semantic
 or curated engine refuses one; an un-keyed call is unchanged on every store. A keyed write states no `Supersedes`, `Disputes` or `Amends`: each
