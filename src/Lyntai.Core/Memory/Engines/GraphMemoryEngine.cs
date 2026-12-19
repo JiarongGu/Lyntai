@@ -2112,7 +2112,8 @@ public sealed class GraphMemoryEngine(
     /// The store never evaluates a curve, so this method does what <see cref="RecallAsync"/> already does —
     /// fetch candidates via <see cref="IMemoryGraphStore.SeedAsync"/>, evaluate <see cref="Retrievability"/>
     /// for each — and removes precisely the ones that fail, through
-    /// <see cref="IMemoryGraphStore.DeleteAsync"/>. <see cref="IMemoryGraphStore.SeedAsync"/> applies no
+    /// <see cref="IConditionalDeleteMemoryGraphStore.DeleteIfUnchangedAsync"/> where the store holds it, so a write landing after the
+    /// judgement keeps the entry, else <see cref="IMemoryGraphStore.DeleteAsync"/>. <see cref="IMemoryGraphStore.SeedAsync"/> applies no
     /// faintness bound of its own, so a sufficiently large <c>limit</c> is a full scope scan, oldest entries
     /// included.</para>
     /// <para><b>That path is EXACT on BOTH age axes, not just one.</b> A store tracks the per-edge age
@@ -2161,14 +2162,17 @@ public sealed class GraphMemoryEngine(
                 || (createdBefore is DateTimeOffset before && n.CreatedAt < before));
 
         // the scan is a snapshot, and nothing serializes a write with it: each entry is judged again as it stands now and deleted
-        // straight after, so one promoted, ended or reinforced since is kept. The delete is unconditional, so a write landing between
-        // an entry's own read and its delete is still lost; that window is one round trip, never the rest of the batch.
+        // straight after, so one promoted, ended or reinforced since is kept. A conditional store deletes it only while it still reads
+        // as judged (D410); on any other the delete is unconditional, and a write between the re-read and the delete is lost.
+        var conditional = store as IConditionalDeleteMemoryGraphStore;
         var doomed = new List<GraphNode>();
         var count = 0;
         foreach (var candidate in candidates.Where(Fails))
             if (await store.GetAsync(Name, candidate.Id, ct).ConfigureAwait(false) is { } now
                 && string.Equals(now.TaskKey, taskKey, StringComparison.Ordinal) && Fails(now)
-                && await store.DeleteAsync(Name, [now.Id], ct).ConfigureAwait(false) is var deleted and > 0)
+                && (conditional is null
+                    ? await store.DeleteAsync(Name, [now.Id], ct).ConfigureAwait(false)
+                    : (await conditional.DeleteIfUnchangedAsync(Name, [now], ct).ConfigureAwait(false)).Count) is var deleted and > 0)
             {
                 count += deleted;
                 doomed.Add(now);
