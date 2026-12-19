@@ -52,6 +52,8 @@ internal static partial class DreamPlanner
         moved out at noon], use "Confirm room holds past noon; two events lost their rooms at that hour."
         No link: [a garden plan in March] + [the garden planted in April].
         """;
+    private const string ConsolidateInstruction =
+        "\nAn entry that cites an earlier dream replaces it: keep in its text what each cited dream says that still holds.";
     private const string HunchInstruction =
         "\nSet hunch true on an entry or link that asserts anything its cited records do not state. It is kept as an intuition.";
 
@@ -82,6 +84,7 @@ internal static partial class DreamPlanner
         var proposedAt = DateTimeOffset.UtcNow;
         var recipe = options?.Recipe ?? DreamRecipe.Checked;
         var selfMarked = recipe.HasFlag(DreamRecipe.SelfMarked);
+        var consolidate = recipe.HasFlag(DreamRecipe.Consolidate);
         bool Folds(DreamChange c) => c.Kind == "merge" || options!.DeleteOriginals;
         // Self-marked entries skip the separate check. A fold still needs it: it removes or merges originals.
         bool NeedsCheck(DreamChange c) => options?.Check != DreamCheck.Off && (selfMarked ? Folds(c) : c.Kind != "link");
@@ -129,7 +132,9 @@ internal static partial class DreamPlanner
                 if (calls.Count >= options.MaxCalls) break;
                 deferred.ExceptWith(window.Select(s => s.Key));
                 var indexOfCall = calls.Count;
-                var prompt = rebuild == null ? instruction : instruction + DreamWindows.Rebuild;
+                var prompt = rebuild != null ? instruction + DreamWindows.Rebuild
+                    : consolidate && window.Any(s => previous.ContainsKey(s.Key)) ? instruction + ConsolidateInstruction
+                    : instruction;
                 var (call, proposals) = await AskAsync(clients, options, prompt, schema, "changes", data, ct);
                 calls.Add(call);
                 var rejected = 0;
@@ -157,6 +162,7 @@ internal static partial class DreamPlanner
                         CallIndex = indexOfCall,
                         Rebuilds = rebuild,
                         IntuitionAt = check?.Support.Any(ids => ids.Length == 0) == true ? proposedAt : change.IntuitionAt,
+                        Absorbs = consolidate ? [.. change.Parents.Where(p => p != change.Revises)] : [],
                     };
                     if ((NeedsCheck(change) && check == null) ||
                         texts.Contains(change.Text) || texts.Contains(proposal.DisplayText) ||

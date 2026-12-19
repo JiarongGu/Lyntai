@@ -37,6 +37,23 @@ internal static partial class DreamPlanner
             (!head.Inputs.ContainsKey(s.Key) || head.Deferred.Contains(s.Key))).ToArray();
         var later = changes.Where(c => c.CallIndex == callIndex && c.Kind != "link" &&
             c.IntuitionAt == null && c.Revises == null && c.Parents.IsEmpty).ToArray();
+        if (options.Recipe.HasFlag(DreamRecipe.TouchedReview))
+        {
+            var shared = window.Select(s => DreamWindows.Words(s.Text)).SelectMany(w => w).CountBy(w => w).ToDictionary();
+            var few = Math.Max(2, window.Length / 10);
+            var cited = changes.Where(c => c.CallIndex == callIndex)
+                .Select(c => c.Evidence.Select(e => e.Key).Concat(c.Parents).ToHashSet()).ToArray();
+            bool Touches(DreamChange claim, string key, string text)
+            {
+                var own = claim.Evidence.Select(e => e.Key).Append(claim.Key).ToHashSet();
+                return cited.Any(c => c.Contains(key) && c.Overlaps(own)) || DreamWindows.Words(claim.Text)
+                    .Any(w => shared.GetValueOrDefault(w) <= few && DreamWindows.Words(text).Contains(w));
+            }
+            targets = [.. targets.Where(t => originals.Any(o => Touches(t, o.Key, o.Text)))];
+            originals = [.. originals.Where(o => targets.Any(t => Touches(t, o.Key, o.Text)))];
+            later = [.. later.Where(c => targets.Any(t => Touches(t, c.Key, c.Text)))];
+            if (targets.Length == 0) return;
+        }
         var sources = originals.Select(s => new { kind = "original", s.Text })
             .Concat(later.Select(c => new { kind = "dream", c.Text }))
             .Take((options.WindowSize ?? 12) - targets.Length).ToArray();

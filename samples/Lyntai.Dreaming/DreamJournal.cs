@@ -128,12 +128,14 @@ public sealed class DreamJournal(ICuratedMemoryStore catalogue, ITextClientFacto
         var replaced = next.Changes.Where(c => c.Revises != null)
             .ToDictionary(c => c.Revises!, c => c.Evidence.Select(e => e.Key).ToHashSet());
         var rebuilds = previous.Rebuilds.Where(r => !next.Changes.Any(c => c.Rebuilds == r.Key)).ToList();
+        // A consolidated dream is replaced, not wrong, so its dependents stay as they are.
+        var absorbed = next.Changes.SelectMany(c => c.Absorbs).ToHashSet();
         var folded = next.DeleteOriginals
             ? next.Changes.SelectMany(c => c.Evidence).Select(e => e.Key).ToHashSet() : [];
         var retained = ImmutableArray.CreateBuilder<DreamChange>();
         foreach (var change in previous.Outputs)
         {
-            if (replaced.ContainsKey(change.Key)) continue;
+            if (replaced.ContainsKey(change.Key) || absorbed.Contains(change.Key)) continue;
             if (change.Parents.Any(replaced.ContainsKey))
             {
                 var keys = change.Evidence.Select(e => e.Key).ToHashSet();

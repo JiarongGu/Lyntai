@@ -14,6 +14,8 @@ public sealed class DreamingLevelsTests : IDisposable
     private readonly ServiceProvider _host;
     private DreamJournal Journal => _host.GetRequiredService<DreamJournal>();
     private ICuratedMemoryStore Notes => _host.GetRequiredService<ICuratedMemoryStore>();
+    // These tests hold the journal's invariants on the full-row recipe they were written for.
+    private static readonly DreamOptions Classic = new("dream") { Recipe = DreamRecipe.Checked };
 
     public DreamingLevelsTests()
     {
@@ -36,10 +38,10 @@ public sealed class DreamingLevelsTests : IDisposable
         return await Journal.CreateAsync(new("t", "s"));
     }
 
-    private Task<DreamPlan> Ask(long book, string changes, bool delete = false)
+    private Task<DreamPlan> Ask(long book, string changes, bool delete = false, DreamCheck check = DreamCheck.Soft)
     {
         _provider.Replies.Enqueue(new("{\"changes\":[" + changes + "]}", ProviderVerdict.Ok));
-        return Journal.DreamAsync(book, new("dream", DeleteOriginals: delete));
+        return Journal.DreamAsync(book, Classic with { DeleteOriginals = delete, Check = check });
     }
 
     private const string Lesson = """
@@ -52,6 +54,15 @@ public sealed class DreamingLevelsTests : IDisposable
     {
         Assert.NotNull(typeof(DreamJournal).GetMethod("DreamAsync"));
         Assert.Null(typeof(DreamJournal).GetMethod("ProposeAsync"));
+    }
+
+    [Fact]
+    public void The_default_dream_is_bounded_by_the_increment_and_checked_softly()
+    {
+        var options = new DreamOptions("dream");
+        Assert.Equal(DreamCheck.Soft, options.Check);
+        Assert.Equal(DreamRecipe.CompactRows | DreamRecipe.LinkedRows | DreamRecipe.LinkUse | DreamRecipe.Increment |
+            DreamRecipe.NearestOnly, options.Recipe);
     }
 
     [Theory]
@@ -70,7 +81,7 @@ public sealed class DreamingLevelsTests : IDisposable
         _provider.Checker.Replies.Enqueue(new("""
             {"checks":[{"id":1,"support":[[1],[2],[1,2]],"contradicts":false,"kept":[1]}]}
             """, ProviderVerdict.Ok));
-        var plan = await Journal.DreamAsync(book, new("dream", DeleteOriginals: delete));
+        var plan = await Journal.DreamAsync(book, Classic with { DeleteOriginals = delete, Check = DreamCheck.Hard });
         Assert.Empty(plan.After.Changes);
         Assert.Contains("lost writes", Assert.Single(_provider.Checker.Calls).Messages.Last().Content);
         Assert.False(await Journal.ApplyAsync(plan));
@@ -105,7 +116,7 @@ public sealed class DreamingLevelsTests : IDisposable
     {
         var book = await Book();
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
-        var plan = await Journal.DreamAsync(book, new("dream", MaxCalls: 1));
+        var plan = await Journal.DreamAsync(book, Classic with { MaxCalls = 1 });
         Assert.Equal(1, Assert.Single(plan.After.Calls).Rejected);
         Assert.Empty(_provider.Checker.Calls);
         Assert.Empty(plan.After.Changes);
@@ -138,7 +149,7 @@ public sealed class DreamingLevelsTests : IDisposable
             {"checks":[{"id":1,"support":[[1],[],[1,2]],"contradicts":true,"kept":[]},
                        {"id":2,"support":[[1,2],[1,2]],"contradicts":false,"kept":[]}]}
             """, ProviderVerdict.Ok));
-        var plan = await Journal.DreamAsync(book, new("dream"));
+        var plan = await Journal.DreamAsync(book, Classic);
         Assert.Equal("Blue and Red use A", Assert.Single(plan.After.Changes).Text);
         Assert.DoesNotContain("Uncited queue C", Assert.Single(_provider.Checker.Calls).Messages.Last().Content);
         Assert.True(await Journal.ApplyAsync(plan));
@@ -158,7 +169,7 @@ public sealed class DreamingLevelsTests : IDisposable
         var plan = await Ask(book, """
             {"kind":"topic","text":"Red drinks tea on Sundays","evidence":[{"source":1},{"source":2}]},
             {"kind":"topic","text":"Red may want to learn about tea","evidence":[{"source":1},{"source":2}]}
-            """);
+            """, check: DreamCheck.Hard);
         var offered = Assert.Single(plan.After.Changes);
         Assert.Equal("Red may want to learn about tea", offered.Text);
         Assert.NotNull(offered.IntuitionAt);
@@ -182,7 +193,7 @@ public sealed class DreamingLevelsTests : IDisposable
         _provider.Checker.Replies.Enqueue(new("""
             {"checks":[{"id":1,"support":[[1],[2],[1,2]],"contradicts":false,"misattributed":false,"kept":[1]}]}
             """, ProviderVerdict.Ok));
-        var plan = await Journal.DreamAsync(book, new("dream", DeleteOriginals: delete) { Check = check });
+        var plan = await Journal.DreamAsync(book, Classic with { DeleteOriginals = delete, Check = check });
         Assert.Equal(offered, plan.After.Changes.Count());
         Assert.Equal(checks, _provider.Checker.Calls.Count());
     }
@@ -201,7 +212,7 @@ public sealed class DreamingLevelsTests : IDisposable
             {"changes":[{"kind":"topic","text":"Red drinks tea on Sundays","evidence":[{"source":1},{"source":2}]},
                         {"kind":"topic","text":"Blue drinks tea and Red asked about brewing","evidence":[{"source":1},{"source":2}]}]}
             """, ProviderVerdict.Ok));
-        var plan = await Journal.DreamAsync(book, new("dream") { Check = DreamCheck.Soft });
+        var plan = await Journal.DreamAsync(book, Classic with { Check = DreamCheck.Soft });
         Assert.Equal("Blue drinks tea and Red asked about brewing", Assert.Single(plan.After.Changes).Text);
         var instructions = _provider.Checker.Calls.Single().Messages.First().Content;
         Assert.Contains("misattributed", instructions);
@@ -302,7 +313,7 @@ public sealed class DreamingLevelsTests : IDisposable
         var book = await Book();
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
         _provider.Checker.Replies.Enqueue(new(response, ProviderVerdict.Ok));
-        var plan = await Journal.DreamAsync(book, new("dream"));
+        var plan = await Journal.DreamAsync(book, Classic);
         Assert.Empty(plan.After.Changes);
         Assert.False(await Journal.ApplyAsync(plan));
     }
@@ -357,11 +368,11 @@ public sealed class DreamingLevelsTests : IDisposable
         var book = await Book();
         var journal = new DreamJournal(Notes, _host.GetRequiredService<ITextClientFactory>());
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("dream"))));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, Classic)));
         _provider.Replies.Enqueue(new("""
             {"changes":[{"kind":"rule","text":"Queue revision","reason":"same job","evidence":[{"source":3},{"source":1}]}]}
             """, ProviderVerdict.Ok));
-        var next = await journal.DreamAsync(book, new("dream", DeleteOriginals: true));
+        var next = await journal.DreamAsync(book, Classic with { DeleteOriginals = true });
         Assert.Empty(next.After.Changes);
         Assert.False(await journal.ApplyAsync(next));
         Assert.Equal(2, (await Notes.ListAsync(enabledOnly: true)).Count);
@@ -402,7 +413,7 @@ public sealed class DreamingLevelsTests : IDisposable
         var book = await Book();
         await Add("Green job paused");
         await Add("Black job paused");
-        var options = new DreamOptions("dream", WindowSize: 2, MaxCalls: 2);
+        var options = Classic with { WindowSize = 2, MaxCalls = 2 };
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
         var first = await Journal.DreamAsync(book, options);
         Assert.Equal(2, first.After.SkippedSources);
@@ -420,7 +431,7 @@ public sealed class DreamingLevelsTests : IDisposable
         var journal = new DreamJournal(Notes, _host.GetRequiredService<ITextClientFactory>(),
             policy: new(Grade: _ => MemoryGrade.Associative, RemoveOriginal: (_, _) => throw new IOException()));
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("dream", DeleteOriginals: true));
+        var plan = await journal.DreamAsync(book, Classic with { DeleteOriginals = true });
         await Assert.ThrowsAsync<IOException>(() => journal.ApplyAsync(plan));
         var note = (await Notes.ListAsync(enabledOnly: true)).First();
         await Notes.UpdateAsync(note.Id, content: "New evidence");
@@ -602,7 +613,7 @@ public sealed class DreamingLevelsTests : IDisposable
         _provider.Replies.Enqueue(new("""
             {"changes":[{"kind":"rule","text":"Overreach","reason":"unsupported","revises":2,"evidence":[{"source":1},{"source":2}]}]}
             """, ProviderVerdict.Ok));
-        var plan = await Journal.DreamAsync(book, new("dream", WindowSize: 2, MaxCalls: 1));
+        var plan = await Journal.DreamAsync(book, Classic with { WindowSize = 2, MaxCalls = 1 });
         Assert.Empty(plan.After.Changes);
         Assert.DoesNotContain("Jobs use queue A", _provider.Calls.Last().Messages.Last().Content);
     }
@@ -664,7 +675,7 @@ public sealed class DreamingLevelsTests : IDisposable
         _provider.Reviewer.Replies.Enqueue(new("""
             {"reviews":[{"target":1,"source":1,"outcome":"confirmed"}]}
             """, ProviderVerdict.Ok));
-        var confirm = await Journal.DreamAsync(book, new("dream"));
+        var confirm = await Journal.DreamAsync(book, Classic);
         Assert.True(await Journal.ApplyAsync(confirm));
         Assert.Equal(new IntuitionScore(1, 0, 0), (await Journal.ReadAsync(book)).Score());
         await Add("No job uses A any more");
@@ -672,7 +683,7 @@ public sealed class DreamingLevelsTests : IDisposable
         _provider.Reviewer.Replies.Enqueue(new("""
             {"reviews":[{"target":1,"source":1,"outcome":"corrected"}]}
             """, ProviderVerdict.Ok));
-        var plan = await Journal.DreamAsync(book, new("dream"));
+        var plan = await Journal.DreamAsync(book, Classic);
         var verdict = Assert.Single(plan.After.Changes);
         Assert.Contains(verdict.Evidence, e => e.Quote.StartsWith("No job"));
         Assert.True(await Journal.ApplyAsync(plan));
@@ -680,6 +691,70 @@ public sealed class DreamingLevelsTests : IDisposable
         Assert.Equal(new IntuitionScore(0, 1, 0), saved.Score());
         Assert.Empty(saved.Active!.Outputs);
         Assert.Equal(4, saved.Entries.Length);
+    }
+
+    [Theory]
+    [InlineData(false, "")]
+    [InlineData(true, "")]
+    [InlineData(true, """{"kind":"link","text":"Both on A","evidence":[{"source":1},{"source":3}]}""")]
+    public async Task A_touched_review_sends_an_intuition_only_the_new_entries_that_touch_it(bool touched, string cite)
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson)));
+        await Add("Unrelated holiday");
+        await Add("All jobs use A");
+        _provider.Replies.Enqueue(new("{\"changes\":[" + cite + "]}", ProviderVerdict.Ok));
+        _provider.Reviewer.Replies.Enqueue(new("""{"reviews":[]}""", ProviderVerdict.Ok));
+        await Journal.DreamAsync(book, new("dream") { Recipe = touched ? DreamRecipe.TouchedReview : DreamRecipe.Checked });
+        var data = Assert.Single(_provider.Reviewer.Calls).Messages.Last().Content!;
+        Assert.Contains("All jobs use A", data);
+        Assert.Equal(!touched || cite.Length > 0, data.Contains("holiday"));
+    }
+
+    [Fact]
+    public async Task A_touched_review_makes_no_call_when_no_new_entry_touches_an_intuition()
+    {
+        var book = await Book();
+        _provider.Checker.Replies.Enqueue(new("""
+            {"checks":[{"id":1,"support":[[],[1]],"contradicts":false,"kept":[]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync(await Ask(book, Lesson)));
+        await Add("Unrelated holiday");
+        _provider.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, new("dream") { Recipe = DreamRecipe.TouchedReview });
+        Assert.Empty(_provider.Reviewer.Calls);
+        Assert.Single(plan.After.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_consolidating_dream_retires_the_earlier_dreams_its_entry_cites(bool consolidate)
+    {
+        var book = await Book();
+        var options = new DreamOptions("dream")
+        {
+            Check = DreamCheck.Off, Recipe = consolidate ? DreamRecipe.Consolidate : DreamRecipe.Checked,
+        };
+        _provider.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Two jobs on queue A","evidence":[{"source":1},{"source":2}]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await Journal.ApplyAsync(await Journal.DreamAsync(book, options)));
+        Assert.DoesNotContain("replaces it", _provider.Calls[0].Messages[0].Content);
+        await Add("Green job uses queue A");
+        _provider.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Three jobs on queue A","evidence":[{"source":3},{"source":4}]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await Journal.DreamAsync(book, options);
+        Assert.Equal(consolidate, _provider.Calls[1].Messages[0].Content!.Contains("replaces it"));
+        Assert.True(await Journal.ApplyAsync(plan));
+        var saved = await Journal.ReadAsync(book);
+        Assert.Equal(consolidate ? ["Three jobs on queue A"] : ["Two jobs on queue A", "Three jobs on queue A"],
+            saved.Active!.Outputs.Select(c => c.Text));
+        Assert.Equal(3, saved.Entries.Count(e => e.Change is null));
     }
 
     [Fact]
@@ -694,7 +769,7 @@ public sealed class DreamingLevelsTests : IDisposable
         _provider.Reviewer.Replies.Enqueue(new("""
             {"reviews":[{"target":1,"source":1,"outcome":"corrected"}]}
             """, ProviderVerdict.Ok));
-        var plan = await Journal.DreamAsync(book, new("dream", MaxCalls: 3));
+        var plan = await Journal.DreamAsync(book, Classic with { MaxCalls = 3 });
         Assert.NotNull(Assert.Single(plan.After.Changes).Revises);
         Assert.True(await Journal.ApplyAsync(plan));
         var saved = await Journal.ReadAsync(book);
@@ -793,7 +868,7 @@ public sealed class DreamingLevelsTests : IDisposable
         Assert.Equal(new IntuitionScore(0, 1, 0), saved.Score());
         Assert.Single(saved.Active.Rebuilds);
         await Add("Unrelated holiday");
-        var limited = await Journal.DreamAsync(book, new("dream", MaxCalls: 1));
+        var limited = await Journal.DreamAsync(book, Classic with { MaxCalls = 1 });
         Assert.False(await Journal.ApplyAsync(limited));
         Assert.Single((await Journal.ReadAsync(book)).Active!.Rebuilds);
         var next = await Ask(book, """
@@ -874,7 +949,7 @@ public sealed class DreamingLevelsTests : IDisposable
                 await Notes.RemoveAsync(long.Parse(s.Key.Split('/')[1]), ct);
             }));
         _provider.Replies.Enqueue(new("{\"changes\":[" + Lesson + "]}", ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("dream", DeleteOriginals: true));
+        var plan = await journal.DreamAsync(book, Classic with { DeleteOriginals = true });
         await Assert.ThrowsAsync<IOException>(() => journal.ApplyAsync(plan));
         Assert.Single(await Notes.ListAsync(enabledOnly: true));
         await Assert.ThrowsAsync<InvalidOperationException>(() => journal.ReadAsync(book));

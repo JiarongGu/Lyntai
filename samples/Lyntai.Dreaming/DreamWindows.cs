@@ -76,6 +76,8 @@ internal static class DreamWindows
         var unread = options.Recipe.HasFlag(DreamRecipe.Increment) ? snapshot.Unread.ToHashSet() : null;
         var close = unread != null && options.Recipe.HasFlag(DreamRecipe.NearestOnly);
         const int Nearest = 3;
+        var touch = close && options.Recipe.HasFlag(DreamRecipe.ReopenTouched);
+        var reopened = new HashSet<string>();
         async Task<Dictionary<string, double>> Near(DreamSource anchor)
         {
             var near = new Dictionary<string, double>();
@@ -142,6 +144,7 @@ internal static class DreamWindows
                 .OrderByDescending(c => Words(c.Text).Count(words[seed.Key].Contains))
                 .Where(c => !close || Words(c.Text).Any(words[seed.Key].Contains)).Take(close ? Nearest : int.MaxValue))
             {
+                if (touch && reopened.Contains(parent.Key)) continue;
                 // Reopen the complete support together. A compacted parent has no surviving originals.
                 var support = parent.Evidence.Where(e => e.Quote.Length > 0).Select(e => e.Key)
                     .Except(window.Select(s => s.Key)).ToArray();
@@ -152,6 +155,7 @@ internal static class DreamWindows
                 foreach (var item in group) Add(item);
                 foreach (var key in support) pending.Remove(key);
                 parents.Add(page);
+                reopened.Add(parent.Key);
             }
             if (close)
             {
@@ -159,10 +163,24 @@ internal static class DreamWindows
                 for (var anchor = seed; ;)
                 {
                     var near = await Near(anchor);
+                    var brought = new HashSet<string> { anchor.Key };
                     foreach (var source in pending.Values.Where(s => !unread!.Contains(s.Key))
                         .Select(s => (Source: s, Score: Close(anchor, near, s))).Where(x => x.Score > 0)
                         .OrderByDescending(x => x.Score).Take(Nearest).Select(x => x.Source).ToArray())
-                        if (Add(source)) pending.Remove(source.Key);
+                        if (Add(source))
+                        {
+                            pending.Remove(source.Key);
+                            brought.Add(source.Key);
+                        }
+                    // An earlier dream on the same originals comes as its text alone, so it can be folded.
+                    foreach (var parent in touch ? previous.Values.Where(p => !reopened.Contains(p.Key) &&
+                        p.Evidence.Any(e => brought.Contains(e.Key))).Take(Nearest).ToArray() : [])
+                    {
+                        var page = Page(parent);
+                        if (!Add(page)) continue;
+                        reopened.Add(parent.Key);
+                        parents.Add(page);
+                    }
                     var next = pending.Values.Where(s => unread!.Contains(s.Key)).OrderByDescending(Affinity).FirstOrDefault();
                     if (next == null || !Add(next)) break;
                     pending.Remove(next.Key);
@@ -184,7 +202,7 @@ internal static class DreamWindows
     }
 
     private static int Size(string row) => Encoding.UTF8.GetByteCount(row);
-    private static HashSet<string> Words(string text) => Regex.Matches(text, @"[\p{L}\p{N}_]+")
+    internal static HashSet<string> Words(string text) => Regex.Matches(text, @"[\p{L}\p{N}_]+")
         .Select(m => m.Value.ToUpperInvariant()).ToHashSet();
     // Symmetric: a link known from either end shows on both rows.
     private static Dictionary<string, HashSet<string>> Linked(DreamSnapshot snapshot, Func<DreamSource, IEnumerable<string>>? related)

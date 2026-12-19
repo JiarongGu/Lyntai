@@ -22,11 +22,11 @@ public sealed record DreamScope(string TaskKey, string Scope, string? ThreadId =
 public sealed record DreamOptions(string ClientName, int? WindowSize = null, int? MaxTokens = null,
     int MaxPromptBytes = 32768, int MaxCalls = 8, bool DeleteOriginals = false)
 {
-    /// <summary>Recipe variants, alone or together. The default is the checked recipe.</summary>
-    public DreamRecipe Recipe { get; init; }
+    /// <summary>Recipe variants, alone or together. The default is <see cref="DreamRecipe.Incremental"/>.</summary>
+    public DreamRecipe Recipe { get; init; } = DreamRecipe.Incremental;
 
-    /// <summary>How hard the separate check is on each proposal. The default is Hard.</summary>
-    public DreamCheck Check { get; init; }
+    /// <summary>How hard the separate check is on each proposal. The default is Soft.</summary>
+    public DreamCheck Check { get; init; } = DreamCheck.Soft;
 }
 
 /// <summary>How hard the separate check judges a proposal against its sources.</summary>
@@ -63,10 +63,23 @@ public enum DreamRecipe
     /// <summary>With Increment, each new entry brings only its three nearest read neighbours and a window reopens
     /// at most three earlier dreams that share its seed's words, so one window holds many new entries.</summary>
     NearestOnly = 32,
+    /// <summary>Review an earlier intuition only beside a new entry that touches it: one this window's dream cites
+    /// with it or its sources, or one sharing a word that few rows of the window share. Only those entries are sent,
+    /// and a window with none makes no review call.</summary>
+    TouchedReview = 64,
+    /// <summary>An entry that cites earlier dreams replaces them, so a dream folds what it reopens instead of
+    /// adding beside it. The originals stay.</summary>
+    Consolidate = 128,
+    /// <summary>With NearestOnly, each new entry also reopens up to three earlier dreams that cite it or its nearest
+    /// neighbours, as their text alone; the check reads such a dream in place of the originals left out.</summary>
+    ReopenTouched = 256,
     /// <summary>The cost variant: compact rows, self-marked entries.</summary>
     Cost = CompactRows | SelfMarked,
     /// <summary>The understanding variant: Cost with linked rows and the link contract.</summary>
     Understanding = Cost | LinkedRows | LinkUse,
+    /// <summary>The default: compact linked rows with the link contract, dreaming each increment beside its
+    /// nearest neighbours, so a dream's cost follows what was added rather than the size of the memory.</summary>
+    Incremental = CompactRows | LinkedRows | LinkUse | Increment | NearestOnly,
 }
 
 public sealed record DreamSource(string Key, string Kind, string Text, DateTimeOffset CreatedAt, long? Revision,
@@ -86,6 +99,8 @@ public sealed record DreamChange(string Kind, string Text, string Reason, Immuta
     public DateTimeOffset? IntuitionAt { get; init; }
     internal string DisplayText => IntuitionAt.HasValue ? "[intuition] " + Text : Text;
     public string? Revises { get; init; }
+    /// <summary>Earlier dreams this entry replaces without correcting them (DreamRecipe.Consolidate).</summary>
+    public ImmutableArray<string> Absorbs { get; init; } = [];
     public string? Rebuilds { get; init; }
     public DreamFeedback? Feedback { get; init; }
     public bool Promote { get; init; }
