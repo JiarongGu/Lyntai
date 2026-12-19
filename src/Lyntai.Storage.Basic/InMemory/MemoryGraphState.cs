@@ -55,6 +55,21 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     public static bool SameRecord(GraphNodeRecord a, GraphNodeRecord b) =>
         a with { Metadata = null } == b with { Metadata = null } && SameMetadata(a.Metadata, b.Metadata);
 
+    /// <summary>The store's own read-only copy of a caller's bag: one it wrote, imported or read back can never change stored
+    /// memory outside the lock, nor leave the file store's copy on disk behind this one.</summary>
+    public static IReadOnlyDictionary<string, string>? Own(IReadOnlyDictionary<string, string>? metadata) =>
+        metadata is null ? null : new Dictionary<string, string>(metadata, StringComparer.Ordinal).AsReadOnly();
+
+    /// <summary>The bag without its non-finite members, as the SQL stores keep it (<see cref="MemorySignalsJson.Serialize"/>
+    /// skips them): every backend stores the same signals.</summary>
+    public static MemorySignals Finite(MemorySignals signals) =>
+        signals.Values.Values.All(double.IsFinite) ? signals
+            : MemorySignals.From(signals.Values.Where(p => double.IsFinite(p.Value)));
+
+    /// <summary>How far a write moves the position: its advance, where that is a finite number above zero, else nowhere — one
+    /// <c>NaN</c> or infinity would make every age it measures non-finite for good.</summary>
+    public static double Advance(double advance) => double.IsFinite(advance) ? Math.Max(0, advance) : 0;
+
     private static bool SameMetadata(IReadOnlyDictionary<string, string>? a, IReadOnlyDictionary<string, string>? b) =>
         (a is null || a.Count == 0) ? (b is null || b.Count == 0)
         : b is not null && a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var v) && v == p.Value);
@@ -105,7 +120,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
         // advance FIRST, so the new entry's age is zero against what it is stamped with. The three primitives
         // advance unconditionally — never from write.Advance, which is the age policy's business.
         var prior = Totals(write.Engine);
-        var totals = new GraphTotals(prior.Position + Math.Max(0, write.Advance), prior.Ordinal + 1,
+        var totals = new GraphTotals(prior.Position + Advance(write.Advance), prior.Ordinal + 1,
             prior.Chars + write.Content.Length, now);
         var change = new GraphChange();
         change.Totals.Add((write.Engine, totals));
@@ -118,10 +133,10 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
         else
             change.Nodes.Add((null, new GraphRow(
                 new GraphNodeRecord(_nextId, write.Engine, write.TaskKey, write.Scope, write.Headline, write.Content,
-                    write.Grade, now, write.Metadata,
+                    write.Grade, now, Own(write.Metadata),
                     ValidFrom: Utc(write.ValidFrom ?? write.ValidFromIfUnset), ValidTo: Utc(write.ValidTo),
                     Recheck: write.Recheck),
-                new GraphNodeState(0, write.InitialStability, totals.Position, write.Signals, totals.Ordinal,
+                new GraphNodeState(0, write.InitialStability, totals.Position, Finite(write.Signals), totals.Ordinal,
                     totals.Chars, totals.EncodedAt, write.ProvenanceRetrievability, write.ProvenanceSalience,
                     MemorySignals.Difficulty(write.Signals)))));
         return change;
@@ -141,7 +156,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
                 // an AUTHORED headline survives a refresh that does not restate it (D91)
                 Headline = write.HeadlineStated ? write.Headline : record.Headline,
                 // an ABSENT bag is "no opinion" and keeps what is stored; a supplied one replaces it, unless it is for a new entry only
-                Metadata = write.KeepStoredMetadata || write.Metadata is null || write.Metadata.Count == 0 ? record.Metadata : write.Metadata,
+                Metadata = write.KeepStoredMetadata || write.Metadata is null || write.Metadata.Count == 0 ? record.Metadata : Own(write.Metadata),
                 // a STATED bound replaces and an unstated one keeps what is stored; the start a superseding write
                 // stamps goes only where none is held, so repeating it moves nothing
                 ValidFrom = ended ? record.ValidFrom : Utc(write.ValidFrom) ?? record.ValidFrom ?? Utc(write.ValidFromIfUnset),
@@ -156,7 +171,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             {
                 LastRecalledPosition = totals.Position,
                 // a bag with no FINITE value is no opinion either — SQL stores it as NULL — so it keeps what is stored, and its attribution with it
-                Signals = opinion ? write.Signals : state.Signals,
+                Signals = opinion ? Finite(write.Signals) : state.Signals,
                 ProvenanceSalience = opinion ? write.ProvenanceSalience : state.ProvenanceSalience,
                 // difficulty has a second writer (TouchAsync): only a bag that NAMES it overwrites
                 Difficulty = write.Signals.Values.ContainsKey(MemorySignals.WellKnown.Difficulty)
@@ -572,11 +587,11 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             planned[identity] = id;
             change.Nodes.Add((null, new GraphRow(
                 new GraphNodeRecord(id, engine, taskKey, node.Scope, node.Headline, node.Content, node.Grade,
-                    node.CreatedAt, node.Metadata is { Count: > 0 } ? node.Metadata : null,
+                    node.CreatedAt, node.Metadata is { Count: > 0 } ? Own(node.Metadata) : null,
                     ValidFrom: Utc(node.ValidFrom), ValidTo: Utc(node.ValidTo), SupersededAt: Utc(node.SupersededAt),
                     EndedReason: node.EndedReason, Recheck: node.Recheck, ConfirmedAt: Utc(node.ConfirmedAt)),
                 new GraphNodeState(node.RecallCount, node.Stability, MemoryGraphAnchor.Behind(head.Position, node.Age),
-                    node.Signals, MemoryGraphAnchor.Behind(head.Ordinal, node.OrdinalAge),
+                    Finite(node.Signals), MemoryGraphAnchor.Behind(head.Ordinal, node.OrdinalAge),
                     MemoryGraphAnchor.Behind(head.Chars, node.VolumeAge), MemoryGraphAnchor.Behind(head.EncodedAt, node.ElapsedAge),
                     node.ProvenanceRetrievability, node.ProvenanceSalience, node.Difficulty))));
             if (MemorySubject.Canonicalize(node.Subjects) is { Count: > 0 } subjects) change.Subjects.Add((engine, id, subjects));

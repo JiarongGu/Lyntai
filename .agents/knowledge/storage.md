@@ -97,8 +97,9 @@ sub-query inside the FTS-merge path — salience leads recency:
 `(grade = authoritative) DESC, salience DESC, last_recalled_position DESC, id DESC` (the exact-facts
 sub-query omits the grade term; its `WHERE` already restricts to `grade = authoritative`, so every row
 ties on it). **SQLite's bm25-matched branch is the one exception, and deliberately so**: everything there
-already matched the query, so match quality leads and salience is only a TIEBREAK —
-`ORDER BY bm25(…), salience DESC, id DESC`. Letting salience outrank bm25 would let a salient POOR match
+already matched the query, so match quality leads within a grade and salience is only a TIEBREAK —
+`ORDER BY (grade = authoritative) DESC, bm25(…), salience DESC, id DESC`; the merge with the exact-facts
+sub-query then puts unmatched exact facts between the two grades' matches. Letting salience outrank bm25 would let a salient POOR match
 displace a strong one; that distortion is the engine-side rank contribution's to own (bounded and
 logarithmic there), not the store's to reproduce unbounded on a query that already discriminates by
 relevance.

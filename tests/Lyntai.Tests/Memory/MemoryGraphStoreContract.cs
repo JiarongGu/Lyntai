@@ -422,8 +422,8 @@ public static class MemoryGraphStoreContract
 
     /// <summary>A grade-admitted node the query never matched reports <c>Relevance</c> exactly 0 — the same
     /// number on every backend and on both of SQLite's paths, which can otherwise disagree with each other:
-    /// the full-text path puts such a row at the TAIL of the gradient, the substring fallback at the HEAD
-    /// (grade leads that ORDER BY).
+    /// the full-text path puts such a row after the authoritative facts it matched, the substring fallback at the
+    /// HEAD (grade leads that ORDER BY).
     /// <para><b>Two assertions, because only the pair is discriminating.</b> Asserting 0 alone would pass
     /// against a backend that reported 0 for EVERYTHING; the matching note must still carry a positive
     /// relevance, which is what makes this a fact about grade-admission rather than about zeroing.</para>
@@ -580,6 +580,45 @@ public static class MemoryGraphStoreContract
         Assert.All(hits, h => Assert.Equal(MemoryGrade.Authoritative, h.Grade));
     }
 
+    /// <summary>Within the authoritative block, MATCH QUALITY still orders: a scope holding <c>limit</c> or more
+    /// exact facts the query does not match keeps the one it does, first and reported matched. The defect this
+    /// guards reserved the page for the unmatched facts and dropped every match.</summary>
+    public static async Task A_matching_exact_fact_survives_a_page_of_unmatched_ones(IMemoryGraphStore store, string key)
+    {
+        await store.UpsertAsync(Write("e", key, "the meeting room is booked on fridays", MemoryGrade.Authoritative));
+        for (var i = 0; i < 4; i++)
+            await store.UpsertAsync(Write("e", key, $"an exact fact numbered {i}", MemoryGrade.Authoritative));
+        await store.UpsertAsync(Write("e", key, "the meeting notes need filing"));
+        await store.UpsertAsync(Write("e", key, "the meeting ran long"));
+
+        var hits = await store.SeedAsync("e", key, "s", "meeting", 3);
+
+        Assert.Equal(3, hits.Count);
+        Assert.All(hits, h => Assert.Equal(MemoryGrade.Authoritative, h.Grade));
+        Assert.Equal("the meeting room is booked on fridays", hits[0].Content);
+        Assert.True(hits[0].Matched);
+        Assert.True(hits[0].Relevance > 0, $"the matching exact fact must keep a positive relevance; got {hits[0].Relevance}");
+    }
+
+    /// <summary>An exact fact the query matches is reported MATCHED however weakly it matched: one that a
+    /// full-text score ranks below a page of stronger associative matches still leads the page, with a positive
+    /// relevance — never the <c>Matched = false, Relevance = 0</c> of a fact admitted by grade alone.</summary>
+    public static async Task A_weakly_matching_exact_fact_is_reported_matched(IMemoryGraphStore store, string key)
+    {
+        await store.UpsertAsync(Write("e", key,
+            "quarterly planning covers the budget, the hiring plan, the office move, the vendor review, the "
+            + "release calendar, the security audit and, near the end, one meeting", MemoryGrade.Authoritative));
+        for (var i = 0; i < 3; i++)
+            await store.UpsertAsync(Write("e", key, $"meeting meeting meeting {i}"));
+
+        var hits = await store.SeedAsync("e", key, "s", "meeting", 3);
+
+        Assert.Equal(3, hits.Count);
+        Assert.Equal(MemoryGrade.Authoritative, hits[0].Grade);
+        Assert.True(hits[0].Matched);
+        Assert.True(hits[0].Relevance > 0, $"the matching exact fact must keep a positive relevance; got {hits[0].Relevance}");
+    }
+
     /// <summary>Signals survive a round trip, including the values a careless serializer mangles. A lost
     /// signal has no symptom: the entry simply decays as if it had never been judged.</summary>
     public static async Task Signals_round_trip_through_the_store(IMemoryGraphStore store, string key)
@@ -650,9 +689,9 @@ public static class MemoryGraphStoreContract
     /// ABOVE every real number, so it silently outranks a genuinely salient entry. The two assertions below
     /// catch all three.</para>
     /// <para>Deliberately behavioural, not a column read: the two SQL backends additionally pin the coerced
-    /// COLUMN content in their own test classes, which no portable fact can reach — and this store's own bag
-    /// keeps the raw value, since the coercion is a READ rule
-    /// (<see cref="MemorySignals.Salience"/>), not a rewrite of what was stored.</para></summary>
+    /// COLUMN content in their own test classes, which no portable fact can reach — and no store's bag keeps the
+    /// raw value (<see cref="A_non_finite_signal_is_dropped_and_the_rest_kept"/>), so the entry reads as one that
+    /// was never judged.</para></summary>
     public static async Task Seeding_treats_a_non_finite_salience_as_the_neutral_value(
         IMemoryGraphStore store, string key)
     {
@@ -2213,6 +2252,78 @@ public static class MemoryGraphStoreContract
         var node = await store.GetAsync(engine, first);
         Assert.Equal("runbook-v2", node!.Metadata!["source"]);
         Assert.DoesNotContain("stale", node.Metadata.Keys);
+    }
+
+    /// <summary><b>A write whose advance is not a finite number moves the position nowhere</b>, as a negative one already does:
+    /// one <c>NaN</c> would otherwise make every entry's age <c>NaN</c> for good (or, on SQLite, fail the write), and an infinite
+    /// one every later age infinite or <c>NaN</c>.</summary>
+    public static async Task A_non_finite_advance_moves_the_position_nowhere(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        await store.UpsertAsync(Write("e", key, "beta", advance: double.NaN));
+        await store.UpsertAsync(Write("e", key, "gamma", advance: double.PositiveInfinity));
+        await store.UpsertAsync(Write("e", key, "delta", advance: double.NegativeInfinity));
+
+        Assert.Equal(0, (await store.GetAsync("e", a))!.Age);
+        var d = await store.UpsertAsync(Write("e", key, "epsilon"));
+        Assert.Equal(1, (await store.GetAsync("e", a))!.Age);
+        Assert.Equal(0, (await store.GetAsync("e", d))!.Age);
+    }
+
+    /// <summary><b>A non-finite signal is dropped on the way in</b>, on every backend as the SQL stores drop it (JSON has no
+    /// spelling for one): the rest of the bag is kept, and a bag left empty is no opinion, keeping what is stored.</summary>
+    public static async Task A_non_finite_signal_is_dropped_and_the_rest_kept(IMemoryGraphStore store, string key)
+    {
+        var bag = MemorySignals.Empty.With(MemorySignals.WellKnown.Salience, 2.5)
+            .With("nan", double.NaN).With("inf", double.PositiveInfinity).With("neg-inf", double.NegativeInfinity);
+        var id = await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "h", "a judged note", MemoryGrade.Associative,
+            Stability, 1, null, bag));
+
+        var node = (await store.GetAsync("e", id))!;
+        Assert.Equal(["salience"], node.Signals.Values.Keys);
+        Assert.Equal(2.5, node.Signals.Get(MemorySignals.WellKnown.Salience), 9);
+
+        await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "h", "a judged note", MemoryGrade.Associative,
+            Stability, 1, null, MemorySignals.Empty.With("nan", double.NaN)));
+        node = (await store.GetAsync("e", id))!;
+        Assert.Equal(["salience"], node.Signals.Values.Keys);
+    }
+
+    /// <summary><b>The stored metadata is the store's own copy</b>: a caller changing the bag it wrote or imported, or one it read
+    /// back, changes nothing stored. A bag read back is a read-only view on the in-process stores and a fresh copy on the SQL ones,
+    /// so each is changed here where it can be; what every backend shares is that the stored bag stays as written.</summary>
+    public static async Task Metadata_a_caller_changes_after_writing_or_reading_it_stays_as_stored(IMemoryGraphStore store, string key)
+    {
+        var portable = Assert.IsAssignableFrom<IPortableMemoryGraphStore>(store);
+        var written = new Dictionary<string, string> { ["source"] = "runbook-v1" };
+        var id = await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "written", "written", MemoryGrade.Associative,
+            Stability, 1, written));
+        var imported = new Dictionary<string, string> { ["source"] = "runbook-v1" };
+        var import = (await portable.ImportNodesAsync("e", key, [new GraphNodeImport("s", "imported", "imported",
+            MemoryGrade.Associative, DateTimeOffset.UnixEpoch, 0, Stability, 5, MemorySignals.Empty, 0, 0, imported, [], 0, 0, 0, 0)])).Single();
+
+        written["source"] = "changed";
+        imported["source"] = "changed";
+        List<GraphNode> reads = [(await store.GetAsync("e", id))!, .. await store.SeedAsync("e", key, "s", null, 10)];
+        foreach (var read in reads)
+            if (read.Metadata is IDictionary<string, string> { IsReadOnly: false } bag) bag["source"] = "changed";
+
+        foreach (var held in new[] { id, import.Id })
+            Assert.Equal("runbook-v1", (await store.GetAsync("e", held))!.Metadata!["source"]);
+    }
+
+    /// <summary><b>A metadata value holding a NUL character is stored and read back</b>, on a write and on a refresh. Postgres's
+    /// metadata index cannot hold one (<c>jsonb</c> refuses the <c>\u0000</c> escape), so there the entry is simply not indexed
+    /// by that bag; the write must not fail for it.</summary>
+    public static async Task A_metadata_value_holding_a_NUL_character_is_stored(IMemoryGraphStore store, string key)
+    {
+        var id = await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "h", "a note", MemoryGrade.Associative, Stability, 1,
+            new Dictionary<string, string> { ["source"] = "a\0b" }));
+        Assert.Equal("a\0b", (await store.GetAsync("e", id))!.Metadata!["source"]);
+
+        await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "h", "a note", MemoryGrade.Associative, Stability, 1,
+            new Dictionary<string, string> { ["source"] = "c\0d" }));
+        Assert.Equal("c\0d", (await store.GetAsync("e", id))!.Metadata!["source"]);
     }
 
     /// <summary><b>A write that keeps the stored metadata stamps a NEW entry only</b> (<see cref="GraphNodeWrite.KeepStoredMetadata"/>):

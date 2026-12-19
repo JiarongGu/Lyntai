@@ -471,8 +471,10 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D399](#d399--a-dream-runs-over-what-was-added-and-is-checked-softly-by-default-2026-12-19) | 2026-12-19 | a dream runs over what was added and is checked softly, by default |
 | [D400](#d400--a-retired-measurement-moves-to-a-tracked-archive-the-gate-still-reads-2026-12-20) | 2026-12-20 | a retired measurement moves to a tracked archive the gate still reads |
 | [D401](#d401--a-finished-document-that-is-evidence-moves-to-docsarchive-tracked-and-marked-2026-12-20) | 2026-12-20 | a finished document that is evidence moves to `docs/archive/`, tracked and marked |
+| [D402](#d402--the-file-graph-store-commits-a-write-with-one-journal-line-after-the-memory-files-it-cannot-rebuild-2026-12-20) | 2026-12-20 | the file graph store commits a write with one journal line, after the memory files it cannot rebuild |
+| [D403](#d403--a-graph-store-reads-a-non-finite-advance-as-none-and-drops-a-non-finite-signal-2026-12-20) | 2026-12-20 | a graph store reads a non-finite advance as none and drops a non-finite signal |
 
-**396 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**398 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9445,3 +9447,51 @@ maintained state, which was D43's reason for moving anything.
 **Rejected.** Untracking (D43, D149): evidence one clone away from gone. A banner in place: `docs/` stops telling
 maintained state from a finished day, the defect D43 fixed. Exempting the folder from the gates: `check-links`
 would stop reading D400's archive, and a live document filed there by mistake would go unchecked.
+
+## D402 — the file graph store commits a write with one journal line, after the memory files it cannot rebuild (2026-12-20)
+
+**Standing.** Taken by the agent fixing two readers' findings on the file store; the owner may reverse it. Built.
+
+**Decided.** `FileSystemMemoryGraphStore` writes a new or refreshed entry's memory file first, then ONE journal line holding the
+whole change (totals, states, subjects, receipt, and an `ended` line per entry it ends), then any ended entry's file, which a
+restart catches up from that line. A commit that fails takes back the files before it: a new file is deleted, a refreshed one
+rewritten as it was. Upsert, import, `SupersedeAsync` and `SupersedeWithAsync` all follow it; a keyed end or confirmation keeps
+**D364**'s receipt-first order.
+
+**Why.** Journal-first let a failed file write leave totals advanced on disk, so a restart aged every entry for a write that never
+landed; an import half-landed, and a retry duplicated it; an un-keyed supersession ended some predecessors on disk and none in
+the process. File-first makes every failure a step at a time recover whole, and leaves a NEW entry's crash a file with no state.
+
+**What it does not make whole.** A crash after a refreshed entry's file and before its commit, or a failed commit whose take-back
+also fails, leaves on disk the refreshed headline, metadata, grade and revision with the entry's state, the engine's totals and any
+receipt as they were; a restart reads that, and a keyed retry finds no receipt and applies the write once more. A new entry's
+file left by a crash or a failed take-back has no state: every load skips it with a warning, its id stays reserved, and nothing
+deletes it, `ForgetAsync` of its scope included, since it deletes known entries only. A load cannot delete one safely, because a
+lost or unreadable journal leaves every file without state.
+
+**Rejected.** Journal-first with a compensating line (a second failure leaves the same state). Carrying a refreshed entry's fields
+in the journal (a second copy of the memory file). Several lines per commit (a crash between them applies part of a change).
+Staging a refreshed file under a temporary name and renaming it after the commit: without a journal mark naming the revision it
+carries, a load cannot tell a leftover's commit landed, so dropping it splits the write the other way.
+
+**Re-opens** when a stateless memory file or a split refresh is observed to matter: the journal then marks a refresh's revision,
+a format change, so a load can finish a staged rename. Or when a keyed end needs the same order (D364).
+
+## D403 — a graph store reads a non-finite advance as none and drops a non-finite signal (2026-12-20)
+
+**Standing.** Taken by the agent fixing two readers' findings on the graph stores; the owner may reverse it. Built.
+
+**Decided.** Every `IMemoryGraphStore` backend moves the position by `GraphNodeWrite.Advance` only where it is a finite number
+above zero, and by nothing otherwise, extending the `Math.Max(0, …)` each already applied. Every backend stores a write's signals
+without their non-finite members, as `MemorySignalsJson.Serialize` already did for SQL; the file store drops one on load too.
+`MemoryGraphStoreContract` holds both.
+
+**Why.** One `NaN` or infinite advance made every age in the engine non-finite for good on three backends and failed the write
+on SQLite; a non-finite signal was stored three different ways.
+
+**Rejected.** Refusing the write (a caller defect in a policy would lose the memory, where salience and difficulty are coerced
+for the same reason). Coercing an infinite advance to a large finite one (no value is right, and every later age would be huge).
+
+**Re-opens** when an age policy is shown to need a non-finite advance. Edge weights, touch values, `InitialStability` and an
+import's `Stability` and `Difficulty` are not covered: which value a non-finite one becomes is open, and the backends do not
+agree on it (SQLite's `NOT NULL` columns refuse a `NaN`, which the others store).

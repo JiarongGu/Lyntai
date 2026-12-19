@@ -24,9 +24,10 @@ internal sealed record ReviewLine(MemoryReview Review) : GraphLine;
 
 internal sealed record ReceiptLine(string Engine, GraphReceipt Receipt) : GraphLine;
 
-/// <summary>An entry ended by a supersession: the end fields of its memory file and the revision they carry. Journaled only inside a
-/// <see cref="BatchLine"/>, so a restart can finish the memory-file write a crash cut short.</summary>
-internal sealed record EndedLine(long Id, string Reason, long? By, DateTimeOffset At, long Revision) : GraphLine;
+/// <summary>An entry ended by a supersession: the end fields of its memory file and the revision they carry; an un-keyed supersession
+/// states no reason. Journaled only inside a <see cref="BatchLine"/>, so a restart can finish the memory-file write a crash cut
+/// short.</summary>
+internal sealed record EndedLine(long Id, string? Reason, long? By, DateTimeOffset At, long Revision) : GraphLine;
 
 /// <summary>Lines that commit together: ONE journal line, so a torn tail is cut whole and a restart sees all of them or none.</summary>
 internal sealed record BatchLine(IReadOnlyList<(GraphLine Line, string Raw)> Lines) : GraphLine;
@@ -35,7 +36,8 @@ internal sealed record BatchLine(IReadOnlyList<(GraphLine Line, string Raw)> Lin
 /// One JSON object per line for the graph store's journals. Each record line ASSIGNS the full state of one
 /// record, so a journal is replayed by keeping the last line per record. Doubles round-trip exactly; a
 /// non-finite one is written as the string <c>"NaN"</c>, <c>"Infinity"</c> or <c>"-Infinity"</c>, so what is
-/// persisted is exactly what the in-memory graph held.
+/// persisted is exactly what the in-memory graph held — except a non-finite signal, which a load drops as every store
+/// drops one on a write (<c>docs/DECISIONS.md</c> D403).
 /// </summary>
 internal static class GraphLines
 {
@@ -126,10 +128,10 @@ internal static class GraphLines
         Time(w, "expires", r.ExpiresAt);
     });
 
-    public static string Ended(long id, string reason, long? by, DateTimeOffset at, long revision) => Encode(w =>
+    public static string Ended(long id, string? reason, long? by, DateTimeOffset at, long revision) => Encode(w =>
     {
         w.WriteNumber("ended", id);
-        w.WriteString("reason", reason);
+        if (reason is null) w.WriteNull("reason"); else w.WriteString("reason", reason);
         if (by is { } successor) w.WriteNumber("by", successor); else w.WriteNull("by");
         Time(w, "at", at);
         w.WriteNumber("revision", revision);
@@ -173,7 +175,7 @@ internal static class GraphLines
             if (e.TryGetProperty("commit", out var batch))
                 return new BatchLine([.. batch.EnumerateArray().Select(inner => (Parse(inner), inner.GetRawText()))]);
             if (e.TryGetProperty("ended", out var endedId))
-                return new EndedLine(endedId.GetInt64(), e.GetProperty("reason").GetString()!,
+                return new EndedLine(endedId.GetInt64(), e.GetProperty("reason").GetString(),
                     e.GetProperty("by").ValueKind == JsonValueKind.Null ? null : Long(e, "by"), Time(e, "at"), Long(e, "revision"));
             if (e.TryGetProperty("receipt", out var receiptKey))
                 return new ReceiptLine(e.GetProperty("engine").GetString()!, new GraphReceipt(receiptKey.GetString()!,
@@ -254,5 +256,7 @@ internal static class GraphLines
 
     private static MemorySignals Signals(JsonElement e) => e.ValueKind == JsonValueKind.Null
         ? MemorySignals.Empty
-        : MemorySignals.From(e.EnumerateObject().Select(p => new KeyValuePair<string, double>(p.Name, Number(p.Value))));
+        // a journal written before the store dropped non-finite signals may still spell one; a load drops it as a write does
+        : MemorySignals.From(e.EnumerateObject().Select(p => new KeyValuePair<string, double>(p.Name, Number(p.Value)))
+            .Where(p => double.IsFinite(p.Value)));
 }
