@@ -249,9 +249,32 @@ public class MemoryValidityPortabilityTests
         Assert.Empty((await into.RecallAsync(new MemoryQuery("t", "s", "Paris"))).Items);
     }
 
-    /// <summary>Stores and carries valid time like the in-process store, but cannot name a successor: the step an
-    /// import takes last.</summary>
-    private sealed class CutShortStore : DelegatingGraphStore, IPortableMemoryGraphStore, ITemporalMemoryGraphStore
+    // The retry an interrupted import is meant to be repeated by finds the ended entry held, and names its successor then;
+    // an entry the target held with an end of its own is still left as it is (Importing_twice_…).
+    [Fact]
+    public async Task A_retried_import_names_the_successor_the_cut_attempt_left_unnamed()
+    {
+        var source = Engine(new InMemoryMemoryGraphStore());
+        await SeedAsync(source);
+        var cut = new CutShortStore();
+        var into = Engine(cut);
+        var jsonl = await ExportAsync(source);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => into.ImportAsync("t", "s", new StringReader(jsonl)));
+
+        cut.Cut = false;
+        var retry = await into.ImportAsync("t", "s", new StringReader(jsonl));
+        await into.ImportAsync("t", "s", new StringReader(jsonl));
+
+        Assert.Equal((0, 4), (retry.Imported, retry.AlreadyPresent));
+        var paris = (await cut.SeedAsync(Name, "t", "s", "Paris", 10)).Single(n => n.Content == "lives in Paris");
+        var berlin = (await cut.SeedAsync(Name, "t", "s", "Berlin", 10)).Single(n => n.Content == "lives in Berlin");
+        Assert.Equal((Mar, berlin.Id), (paris.SupersededAt, paris.SupersededBy));
+    }
+
+    /// <summary>Stores and carries valid time like the store it wraps (the in-process one by default), but cannot name a
+    /// successor: the step an import takes last.</summary>
+    internal sealed class CutShortStore(IMemoryGraphStore? inner = null)
+        : DelegatingGraphStore(inner), IPortableMemoryGraphStore, ITemporalMemoryGraphStore
     {
         private IPortableMemoryGraphStore Portable => (IPortableMemoryGraphStore)Inner;
 
@@ -265,9 +288,14 @@ public class MemoryValidityPortabilityTests
         public Task<int> ImportLinksAsync(string engine, IReadOnlyList<GraphLink> links, CancellationToken ct = default) =>
             Portable.ImportLinksAsync(engine, links, ct);
 
+        /// <summary>Whether naming a successor fails; cleared, the store names it as the in-process store does.</summary>
+        public bool Cut { get; set; } = true;
+
         public Task<int> SupersedeAsync(string engine, IReadOnlyList<GraphSupersession> supersessions,
             CancellationToken ct = default) =>
-            throw new InvalidOperationException("the store went away before the successor was named");
+            Cut
+                ? throw new InvalidOperationException("the store went away before the successor was named")
+                : ((ITemporalMemoryGraphStore)Inner).SupersedeAsync(engine, supersessions, ct);
     }
 
     /// <summary>A store that carries decay state and holds no valid time — what a BYO store written before valid time

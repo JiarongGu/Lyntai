@@ -182,6 +182,30 @@ public sealed class SeedSourceTests : IDisposable
         Assert.Equal([one.Id], seeded.Select(n => n.Id.ToString(CultureInfo.InvariantCulture)));
     }
 
+    // a vector the index still holds under this address may name an entry of another task or scope (an orphan, or an id
+    // a store reused): the task is a boundary (D92), and it does not use the cap either
+    [Fact]
+    public async Task A_match_naming_an_entry_of_another_task_or_scope_is_not_seeded()
+    {
+        var store = new SqliteMemoryGraphStore(_db.Factory);
+        var engine = new GraphMemoryEngine("seedtest", store);
+        var mine = (await engine.RememberAsync(new MemoryWrite("task", "scope", "entry one"))).Reference;
+        var otherTask = (await engine.RememberAsync(new MemoryWrite("other", "scope", "entry two"))).Reference;
+        var otherScope = (await engine.RememberAsync(new MemoryWrite("task", "elsewhere", "entry three"))).Reference;
+        var vectors = new UnsortedVectorStore([
+            new VectorMatch(otherTask.Id, "entry two", 0.99),
+            new VectorMatch(otherScope.Id, "entry three", 0.9),
+            new VectorMatch(mine.Id, "entry one", 0.5),
+        ]);
+        var source = new SemanticSeedSource([new FixedVectorProvider([1f, 0f])], vectors);
+        var request = new MemorySeedRequest("seedtest", store,
+            new MemoryQuery(TaskKey: "task", Scope: "scope", Query: "anything"), Limit: 1);
+
+        var seeded = await source.SeedAsync(request, CancellationToken.None);
+
+        Assert.Equal([mine.Id], seeded.Select(n => n.Id.ToString(CultureInfo.InvariantCulture)));
+    }
+
     [Fact]
     public async Task The_semantic_source_returns_empty_rather_than_throwing_when_the_vector_backend_faults()
     {
@@ -402,5 +426,30 @@ public sealed class SeedSourceTests : IDisposable
         Assert.Equal(5, store.RequestedNodesLimit);
         // RETURN honours Limit's own "may return at most" contract, regardless of how wide the fetch was.
         Assert.Equal(2, seeded.Count);
+    }
+
+    // the cap counts nodes that came back, as the semantic source's does: a stale id first never costs a live one
+    [Fact]
+    public async Task A_stale_subject_id_does_not_cost_a_live_seed_the_limit_would_allow()
+    {
+        var store = new StaleFirstSubjectGraphStore();
+        var engine = new GraphMemoryEngine("seedtest", store);
+        var live = (await engine.RememberAsync(new MemoryWrite("task", "scope", "a fact about the topic"))).Reference;
+        await store.RecordSubjectsAsync("seedtest", long.Parse(live.Id, CultureInfo.InvariantCulture), ["topic"],
+            CancellationToken.None);
+        var request = new MemorySeedRequest("seedtest", store,
+            new MemoryQuery("task", Scope: "scope", Query: "topic"), Limit: 1);
+
+        var seeded = await new SubjectSeedSource().SeedAsync(request, CancellationToken.None);
+
+        Assert.Equal([live.Id], seeded.Select(n => n.Id.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Lists an id whose entry is gone ahead of every subject's own: what a subject row outliving its entry reads as.</summary>
+    private sealed class StaleFirstSubjectGraphStore : DelegatingGraphStore
+    {
+        public override async Task<IReadOnlyList<long>> NodesBySubjectAsync(string engine, string taskKey, string? scope,
+            string subject, int limit, CancellationToken ct = default) =>
+            [9999, .. await base.NodesBySubjectAsync(engine, taskKey, scope, subject, limit, ct)];
     }
 }

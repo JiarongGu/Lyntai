@@ -128,4 +128,39 @@ public class MemoryUpdateCandidatesTests
         Assert.Single(await blend.FindUpdatesAsync(Fact("the client lives in Berlin")));
         Assert.Empty(await lexicalOnly.FindUpdatesAsync(Fact("the client lives in Berlin")));
     }
+
+    // an update supersedes, and a write that supersedes reaches only a member holding valid time: one that cannot hold it
+    // offers candidates no write could end, however early it is listed
+    [Fact]
+    public async Task The_blend_asks_the_member_a_superseding_write_would_reach()
+    {
+        GraphMemoryEngine Member(string name, IMemoryGraphStore store) =>
+            new(name, store, null, new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()] });
+        var untimed = Member("blend/untimed", new DelegatingGraphStore());
+        var timed = Member("blend/timed", new InMemoryMemoryGraphStore());
+        await untimed.RememberAsync(Fact("the client lives in Paris"));
+        await timed.RememberAsync(Fact("the client lives in Paris"));
+        var blend = new CompositeMemoryEngine("blend", [untimed, timed]);
+
+        var found = await blend.FindUpdatesAsync(Fact("the client lives in Berlin"));
+
+        Assert.Equal("blend/timed", Assert.Single(found).Item.Reference.Engine);
+    }
+
+    // a superseding write goes to whichever member owns the entry it names, so every member holding valid time offers its own,
+    // rank by rank, not only the first
+    [Fact]
+    public async Task The_blend_offers_the_candidates_of_every_member_a_superseding_write_could_reach()
+    {
+        GraphMemoryEngine Member(string name) =>
+            new(name, new InMemoryMemoryGraphStore(), null, new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()] });
+        var (first, second) = (Member("blend/first"), Member("blend/second"));
+        await first.RememberAsync(Fact("the office is on floor 3"));
+        await second.RememberAsync(Fact("the client lives in Paris"));
+        var blend = new CompositeMemoryEngine("blend", [first, second]);
+
+        var found = await blend.FindUpdatesAsync(Fact("the client lives in Berlin"));
+
+        Assert.Equal(["blend/first", "blend/second"], found.Select(c => c.Item.Reference.Engine));
+    }
 }

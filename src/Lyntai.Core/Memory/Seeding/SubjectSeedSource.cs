@@ -80,12 +80,14 @@ public sealed class SubjectSeedSource(
         }
 
         // RETURN is capped by request.Limit alone, applied once here — the merge above is already
-        // de-duplicated and ordered, so this is a plain truncation rather than a re-sort.
+        // de-duplicated and ordered, so this is a plain truncation rather than a re-sort. The cap counts nodes
+        // that came back, so an id whose entry is gone never costs a live one lower in the order.
         var results = new List<GraphNode>(Math.Min(ids.Count, request.Limit));
         try
         {
-            foreach (var id in ids.Take(request.Limit))
+            foreach (var id in ids)
             {
+                if (results.Count >= request.Limit) break;
                 var node = await request.Store.GetAsync(request.Engine, id, ct).ConfigureAwait(false);
                 if (node is not null) results.Add(node);
             }

@@ -193,6 +193,32 @@ public class MemoryLinkingTests
         Assert.NotNull(factory.Get("linked"));
     }
 
+    // a re-remember of an older entry is not among a subject's newest ids, so the one extra fetched for it must not become a link
+    [Fact]
+    public async Task Subject_linking_links_Links_others_when_the_written_entry_is_not_among_the_newest()
+    {
+        var reader = new SubjectReader([5, 4, 3, 2, 1]);
+        var context = new MemoryLinkingContext("g", 1, new MemoryWrite("t", "s", "the oldest fact"), [], ["subscription"], reader);
+
+        var links = await new SubjectLinkingPolicy(new SubjectLinkingOptions { Links = 2 }).LinksAsync(context, CancellationToken.None);
+
+        Assert.Equal([5L, 4L], links.Select(l => l.To));
+    }
+
+    /// <summary>Answers every subject with the same ids, newest first, cut to the limit asked for.</summary>
+    private sealed class SubjectReader(long[] newestFirst) : IMemoryLinkingReader
+    {
+        public Task<IReadOnlyList<long>> BySubjectAsync(string subject, int limit, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<long>>([.. newestFirst.Take(limit)]);
+
+        public Task<GraphNode?> PrecedingAsync(GraphPrecedingRequest request, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<GraphNeighbour>> NeighboursAsync(GraphNeighbourRequest request, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<VectorMatch>?> NearestAsync(long id, int k, CancellationToken ct) => throw new NotSupportedException();
+    }
+
     /// <summary>Links every write to one entry with weight 7, under a kind of its choosing, and keeps what it was asked.</summary>
     private sealed class AnchorPolicy(string kind) : IMemoryLinkingPolicy
     {

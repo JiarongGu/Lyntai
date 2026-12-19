@@ -114,6 +114,14 @@ every addition.
 
 - **An empty vector and a non-http(s) base URL are refused** (**D326**, **D329**). Through 3.5.3 the in-memory and SQLite vector stores took an empty vector (Postgres refused one), so a row no query could score was stored; `UpsertAsync` now throws `ArgumentException` on every backend, and `IVectorStore` says an implementation must. `AddHttpProvider` and `AddOllamaProvider` accepted a `BaseUrl` such as `localhost:11434` (a URI whose scheme is `localhost`) and threw out of the HTTP client on the first call; they now throw `ArgumentException` at registration for a non-blank one that is not an absolute http or https URL. **A host that stored an empty embedding must skip it, and one that gave a scheme-less `BaseUrl` must write the scheme.**
 
+- **A graph engine's `LinkAsync` refuses an entry linked to itself.** Through 3.5.3 the call returned and wrote nothing, since every
+  shipped store drops an edge from an entry to itself; it now throws `ArgumentException`, so a caller learns its link was not made.
+  **A host that links an entry to itself must drop the call.**
+
+- **A policy declaring provenance bit 63 is refused when the engine is composed.** Through 3.5.3 `MemoryProvenance.ValidateProvenanceBits`
+  accepted it while `Pack` masked it away, so the policy always read as `None`; it now throws `ArgumentException`. **A BYO policy on
+  bit 63 must move to a bit from 32 to 62.**
+
 ### Changed
 
 - **A walk's default selector no longer teaches the engine** (**D392**). Through 3.5.3 every expansion a `WalkAsync` made reset
@@ -431,8 +439,9 @@ every addition.
 - **A store's edges can be re-linked after its linking configuration changes** (**D395**). `IRelinkableMemory.RelinkAsync(taskKey,
   scope, kinds)`, on the graph engine and a blend, removes the named kinds' edges and runs their policies over every entry again,
   probing similarity from stored vectors with no embed, so a new floor, a thread key or an added policy applies to what was
-  written before it. It never touches an entry, an app's link or a write's declared one, and re-links the write-order kinds for
-  a whole task only, since their pairs can cross scopes.
+  written before it. It needs the vector index, never an embedder, reads every stored vector before removing an edge, and refuses
+  `resembles` over an index that cannot hand a vector back. It never touches an entry, an app's link or a write's declared one, and
+  re-links the write-order kinds for a whole task only, since their pairs can cross scopes.
 - **Writes are linked in sequence, and a write can declare its own links** (**D394**). `SequenceLinkingPolicy`, registered by
   default (`AddMemorySequenceLinking` configures it), links each write to the one written just before it in its scope — that
   entry `precedes` it and it `follows` that entry — without slowing anyone's forgetting. The engine's own read does not walk
@@ -822,8 +831,9 @@ every addition.
   `IKeyedMemory`, `MemoryReceipt`** (**D242**). A remember, a relation, a confirmation and an end each take an optional opaque key
   scoped to (engine, task); the receipt — call kind, reference, revision after, `Created` or `Refreshed` — commits in the effect's own
   transaction, a repeat moves no revision and adds no weight, the same key with other content throws `MemoryKeyConflictException`,
-  and `ReceiptAsync` reads one without effect. Receipts expire (`GraphMemoryOptions.ReceiptRetention`, thirty days) and a later keyed
-  write purges them. A new optional store capability, `IKeyedMemoryGraphStore`, on all four stores (one migration adds
+  and `ReceiptAsync` reads one without effect. A remember's or a supersession's declared `MemoryWrite.Links` are part of what the key
+  answers, and a repeat writes only a declared link its entry lacks, so a retry heals one that failed. Receipts expire
+  (`GraphMemoryOptions.ReceiptRetention`, thirty days) and a later keyed write purges them. A new optional store capability, `IKeyedMemoryGraphStore`, on all four stores (one migration adds
   `lyntai_memory_receipt` on SQLite and Postgres; the portable line does not carry receipts); an engine over a store without it refuses a
   keyed call. Un-keyed calls are unchanged.
 - **A stored fact can be re-checked by its host, and a failed check ends it: `MemoryWrite.Recheck`, `IConfirmableMemory`**
@@ -855,13 +865,14 @@ every addition.
   words. The optional `ITypedLinkMemoryGraphStore` reads typed links among a set of entries on all four shipped stores.
 - **A write can be shown the live entries it may update: `IMemoryCandidates.FindUpdatesAsync`** (**D239**). The graph engine and the
   blend list the entries of the write's own task and scope that are valid now, each with its basis (lexical, or similarity
-  where an embedder is wired) and its revision, and apply none; nothing is reinforced, linked or written. The default limit is ten: measured on 70 revised-fact pairs among a LongMemEval haystack, the lexical basis puts the true predecessor in the first four for 54% and in the first ten for 89%.
+  where an embedder is wired) and its revision, and apply none (a blend asks every member a superseding write could reach and
+  interleaves their candidates rank by rank); nothing is reinforced, linked or written. The default limit is ten: measured on 70 revised-fact pairs among a LongMemEval haystack, the lexical basis puts the true predecessor in the first four for 54% and in the first ten for 89%.
 - **An entry can be ended by reference, with a reason: `IEndableMemory.EndAsync`** (**D239**, **D241**). The graph engine and
   the blend end an entry through the optional `IEndableMemoryGraphStore` (all four shipped stores), which keeps it whole
   under `History` as `MemoryValidity.EndedReason`, takes it out of `Current` and is never undone by a recall. An end may
   carry the `MemoryItem.Revision` it was reviewed on and applies only if that is still current, otherwise returning
   `MemoryEndOutcome.Changed` and writing nothing. Two nullable columns in one migration on SQLite and Postgres (`ended_reason`,
-  `revision`), and `endedReason` on the portable line.
+  `revision`), and `endedReason` on the portable line, where an import refuses one that comes without the end it explains.
 - **An example image pipeline: `samples/Lyntai.ImagePipeline`** (**D230**). It drives `ComfyUiProvider` through five
   API-format workflow templates (setup image, variation, compose from style, subject and pose references, inpaint, upscale),
   each mapped by a manifest to the provider's option keys. Every step writes a recipe (template and its hash, fields, seed,
@@ -1067,14 +1078,31 @@ every addition.
   count, signals, provenance, grade, metadata and subjects, its ages measured from where its engine stands, and
   each link with its weight. An import lands them under new ids, each age as far behind the target's position as it
   was behind the source's, so a buried entry stays buried and a recall ranks as it did; it ages nothing the target
-  already held, leaves an entry the target holds exactly as it is, and counts a link whose other end is not in the
-  file in `MemoryImportResult.LinksDropped`. `MemoryExportResult.Links` and `MemoryImportResult.Links` count the
-  links. The store capability is the optional `IPortableMemoryGraphStore`, which all four shipped stores
+  already held, leaves an entry the target holds exactly as it is (save that a retry names the successor a cut import left
+  unnamed), and counts a link whose other end is not in the file in `MemoryImportResult.LinksDropped`.
+  `MemoryExportResult.Links` and `MemoryImportResult.Links` count the links. The store capability is the optional `IPortableMemoryGraphStore`, which all four shipped stores
   implement; over a store of your own without it the engine refuses both verbs and a blend names it in `Skipped`.
   No migration.
 
 ### Fixed
 
+- **`ScoringVerificationPolicy` gives no opinion on a recall with a blank query.** Through 3.5.3 it scored the candidates against an
+  empty query and its best `EndorseCount` were promoted; the LLM judge already abstained there.
+- **A walk expands only entries of its query's task.** Through 3.5.3 a `MemoryWalkOptions.SeedSelector` returning an entry of
+  another task had it expanded into the walk.
+- **The semantic seed source seeds only entries of the recall's task and scope.** Through 3.5.3 a vector match naming another task's
+  entry, such as an orphaned vector, was seeded into the recall.
+- **A filtering judge fills the graph recall's page, and `MemoryRecall.Answered` speaks of the returned items.** Through 3.5.3,
+  with `VerificationFilters`, the page was filtered after the limit was applied, so under `MemoryVerdictCombination.Fuse` an
+  endorsement fused below the page was lost and the page came back short; the filter now applies before the cut under either
+  combination, so the page fills with what it keeps, an exact fact beyond the reserve included. `Answered` was `true` whenever the
+  judge endorsed anything, including a candidate the page left out.
+- **The authoritative reserve takes and returns exact facts in the ranking's order.** Through 3.5.3 it took them in the order they
+  were gathered, whatever the ranking policy said; that order decided which made a bounded `GraphMemoryOptions.AuthoritativeReserve`,
+  or the default one once exact facts outnumbered the limit, the order they came back in, and which pairs got co-recall edges.
+- **A graph prune under a derivable age policy keeps an entry promoted while it ran.** Through 3.5.3 it deleted what its scan had
+  judged, so an entry made Authoritative after the scan was removed. Each entry is now judged again and deleted straight after; the
+  store's delete is unconditional, so a write landing between one entry's read and its own delete is still lost.
 - **A SQLite graph recall keeps the authoritative facts its query matched.** Through 3.5.3, once a scope held as many
   authoritative facts as the candidate limit that the query did not match, every match was dropped from the page, and a
   matching authoritative fact the full-text score ranked below the page reported `Matched = false` and relevance 0. The page

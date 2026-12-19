@@ -13,8 +13,8 @@ namespace Lyntai.Memory;
 /// <para><b>What this is NOT.</b> It is not a similarity score and not comparable across backends or across
 /// queries — <see cref="IMemoryGraphStore.SeedAsync"/> makes the reported ordering explicitly
 /// backend-specific. It is a monotone transform of ONE query's own result order, which is all the ranking
-/// policies need. <c>InMemoryMemoryGraphStore</c> has no rank order to transform, so it does not use this —
-/// it reports <c>1</c> for a match and <c>0</c> for a grade-admitted non-match directly. (A flat <c>1</c>
+/// policies need. <c>InMemoryMemoryGraphStore</c> does not use this: it orders by how many query terms matched,
+/// yet reports <c>1</c> for a match and <c>0</c> for a grade-admitted non-match directly. (A flat <c>1</c>
 /// only for a query-less enumeration.)</para>
 ///
 /// <para><b>The known limit</b> (<c>.agents/knowledge/pitfalls.md</c> §Storage): normalized by rank

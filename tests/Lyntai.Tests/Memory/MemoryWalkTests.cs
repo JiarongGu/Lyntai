@@ -358,6 +358,20 @@ public class MemoryWalkExpansionTests
         Assert.Equal(3, steps[1].NewItems.Count);
     }
 
+    // ids are engine-wide, so a selector can hand back any entry: the walk's expansions stay inside its query's task (D92)
+    [Fact]
+    public async Task A_selector_cannot_expand_an_entry_of_another_task()
+    {
+        var engine = await StarAsync();
+        var foreign = (await engine.RememberAsync(new MemoryWrite("other", "s", "a secret of another task"))).Reference;
+        var stray = new MemoryItem(foreign, "a secret of another task", null, MemoryGrade.Associative, 1.0, 1.0, 0);
+
+        var steps = await engine.WalkAsync(new MemoryQuery("t", "s", "pipeline", Limit: 3),
+            new MemoryWalkOptions { SeedSelector = step => step.Number == 1 ? [stray] : [] }).ToListAsync();
+
+        Assert.DoesNotContain(steps.SelectMany(s => s.Items), i => i.Reference == foreign);
+    }
+
     [Fact]
     public async Task An_empty_selection_ends_the_walk_after_the_step_that_produced_it()
     {

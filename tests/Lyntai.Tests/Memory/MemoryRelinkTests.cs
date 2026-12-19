@@ -141,6 +141,62 @@ public class MemoryRelinkTests
         await Assert.ThrowsAsync<ArgumentException>(() => engine.RelinkAsync("t", null, ["reminds-of"]));
     }
 
+    // Re-linking reads stored vectors and embeds nothing, so an engine with the index and no embedder rebuilds the edges, and refuses
+    // the kind where the index cannot hand a vector back — rather than removing every edge and rebuilding none.
+    [Fact]
+    public async Task Relinking_without_an_embedder_rebuilds_the_similarity_edges_from_the_stored_vectors()
+    {
+        var store = new InMemoryMemoryGraphStore();
+        var vectors = new InMemoryVectorStore();
+        var refs = await WriteAsync(Engine(store, vectors, [Similar(0.1)]),
+            "cancel your subscription anytime", "cancel your subscription from settings", "cancel the subscription today");
+        var before = await EdgesAsync(store, refs);
+        Assert.Contains(before, e => e.Kind == MemoryEdgeKinds.Resembles);
+        GraphMemoryEngine Unembedded(IVectorStore index) => new(Name, store, null, new GraphMemorySeams
+        {
+            AgePolicies = [new PerWriteAgePolicy()], Vectors = index, Linking = [Similar(0.1)],
+        });
+
+        Assert.True(await Unembedded(vectors).RelinkAsync("t", null, [MemoryEdgeKinds.Resembles]) > 0);
+        Assert.Equal(before, await EdgesAsync(store, refs));
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            Unembedded(new WriteOnlyVectors()).RelinkAsync("t", null, [MemoryEdgeKinds.Resembles]));
+        Assert.Equal(before, await EdgesAsync(store, refs));
+    }
+
+    // The stored vectors are read before any edge is removed, so an index that fails on the read costs the call, never the edges.
+    [Fact]
+    public async Task A_vector_read_failing_during_a_relink_removes_no_edge()
+    {
+        var store = new InMemoryMemoryGraphStore();
+        var vectors = new InMemoryVectorStore();
+        var refs = await WriteAsync(Engine(store, vectors, [Similar(0.1), new SequenceLinkingPolicy()]),
+            "cancel your subscription anytime", "cancel your subscription from settings", "cancel the subscription today");
+        var before = await EdgesAsync(store, refs);
+        var failing = new GraphMemoryEngine(Name, store, null, new GraphMemorySeams
+        {
+            AgePolicies = [new PerWriteAgePolicy()], Vectors = new FailingReads(vectors),
+            Linking = [Similar(0.1), new SequenceLinkingPolicy()],
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => failing.RelinkAsync("t", null, null));
+
+        Assert.Equal(before, await EdgesAsync(store, refs));
+    }
+
+    /// <summary>A readable vector store whose read-back fails, as an index that went away mid-pass does.</summary>
+    private sealed class FailingReads(InMemoryVectorStore inner) : IReadableVectorStore
+    {
+        public Task UpsertAsync(string collection, string id, float[] vector, string payload, CancellationToken ct = default) =>
+            inner.UpsertAsync(collection, id, vector, payload, ct);
+        public Task<IReadOnlyList<VectorMatch>> SearchAsync(string collection, float[] query, int k, CancellationToken ct = default) =>
+            inner.SearchAsync(collection, query, k, ct);
+        public Task DeleteAsync(string collection, string id, CancellationToken ct = default) => inner.DeleteAsync(collection, id, ct);
+        public Task RemoveCollectionAsync(string collection, CancellationToken ct = default) => inner.RemoveCollectionAsync(collection, ct);
+        public Task<IReadOnlyList<VectorEntry>> GetAsync(string collection, IReadOnlyCollection<string> ids, CancellationToken ct = default) =>
+            throw new InvalidOperationException("the index went away");
+    }
+
     /// <summary>A vector store that indexes and searches but cannot hand a stored vector back.</summary>
     private sealed class WriteOnlyVectors : IVectorStore
     {

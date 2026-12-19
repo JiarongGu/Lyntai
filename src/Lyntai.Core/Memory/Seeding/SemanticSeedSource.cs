@@ -23,13 +23,13 @@ namespace Lyntai.Memory.Seeding;
 /// <para><b>Each returned node carries its clamped COSINE as <see cref="GraphNode.Relevance"/> and
 /// <see cref="GraphNode.Matched"/> <c>true</c>.</b> That is this channel's WITHIN-SOURCE gradient, the thing
 /// the engine ranks it by (<see cref="IMemorySeedSource"/>), and never a portable score. Without it every
-/// node would carry <see cref="IMemoryGraphStore.GetAsync"/>'s <c>Relevance 0</c>, the channel would read as
-/// UNORDERED, and it would contribute no relevance evidence at all.</para>
+/// node would carry <see cref="IMemoryGraphStore.GetAsync"/>'s <c>Relevance 0</c> and read as UNORDERED.</para>
 ///
 /// <para><b>Two bounds on two different things.</b> <see cref="SemanticSeedOptions.K"/> is the SEARCH width;
 /// <see cref="MemorySeedRequest.Limit"/> additionally caps what is RETURNED, so a small limit never narrows the
 /// search. The cap is deterministic because a scope-less merge is sorted by score then id. A match that does not
-/// parse or whose entry is gone is skipped without using the cap (up to K matches are read).</para></summary>
+/// parse, whose entry is gone, or whose entry lies outside the query's task or scope is skipped without using the cap
+/// (up to K matches are read).</para></summary>
 public sealed class SemanticSeedSource(
     IEnumerable<IModelProvider> providers,
     IVectorStore vectors,
@@ -105,8 +105,10 @@ public sealed class SemanticSeedSource(
                 if (!seen.Add(id)) continue;
                 var node = await request.Store.GetAsync(request.Engine, id, ct).ConfigureAwait(false);
                 // The cosine rides out as this source's own gradient — see the type's remarks. A fetch by id
-                // reports Relevance 0 / Matched null ("nobody asked"), and this read DID ask.
-                if (node is not null)
+                // reports Relevance 0 / Matched null ("nobody asked"), and this read DID ask. A vector the index holds
+                // under this address may still name an entry of another task or scope (an orphan, a reused id), and
+                // the task is a boundary (D92), so it is skipped like a missing one.
+                if (node is not null && InQuery(node, request.Query))
                     results.Add(node with { Relevance = Math.Clamp(match.Score, 0, 1), Matched = true });
             }
         }
@@ -191,6 +193,10 @@ public sealed class SemanticSeedSource(
         }
         return merged;
     }
+
+    private static bool InQuery(GraphNode node, MemoryQuery query) =>
+        string.Equals(node.TaskKey, query.TaskKey, StringComparison.Ordinal)
+        && (query.Scope is null || string.Equals(node.Scope, query.Scope, StringComparison.Ordinal));
 
     /// <summary>The same key <c>GraphMemoryEngine</c> writes vectors under — the shape is
     /// <see cref="MemoryVectorCollection"/>'s, so a collection this source searches is exactly one an

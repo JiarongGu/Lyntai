@@ -73,12 +73,15 @@ public sealed class ScoringVerificationPolicy(
     }
 
     /// <summary>Endorses the backend's best <see cref="ScoringVerificationOptions.EndorseCount"/> of
-    /// whatever the engine showed it, or <c>NoOpinion</c> when nothing usable answered.</summary>
+    /// whatever the engine showed it, or <c>NoOpinion</c> when nothing usable answered or the query is blank.</summary>
     /// <exception cref="OperationCanceledException">The CALLER's <paramref name="ct"/> was cancelled.</exception>
     public async Task<MemoryVerification> VerifyAsync(
         MemoryVerificationRequest request, CancellationToken ct = default)
     {
-        if (request.Candidates.Count == 0 || !_endorses) return MemoryVerification.NoOpinion;
+        ArgumentNullException.ThrowIfNull(request);
+        // a query-less recall gives the backend nothing to score against, so its best N would be noise promoted
+        if (request.Candidates.Count == 0 || !_endorses || string.IsNullOrWhiteSpace(request.Query))
+            return MemoryVerification.NoOpinion;
 
         // ROUTED since D153, where this used to take FirstOrDefault and stop. A second registered reranker
         // is now a failover rather than decoration, and a rate-limited one is benched instead of being asked

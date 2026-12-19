@@ -20,6 +20,39 @@ public sealed class PostgresStorageTests(PostgresFixture pg)
 {
     private static string Uid() => Guid.NewGuid().ToString("N");
 
+    /// <summary>A retried import names the successor a cut attempt left unnamed on Postgres too, which keeps an instant to the
+    /// microsecond: the file carries the source's 100 ns ticks, so the held end is matched at the precision every store keeps.</summary>
+    [SkippableFact]
+    public async Task A_retried_import_names_the_unnamed_successor_whose_instant_postgres_kept_to_the_microsecond()
+    {
+        Skip.IfNot(pg.Available, pg.InitError ?? "Postgres/Docker unavailable");
+        static Lyntai.Memory.Engines.GraphMemoryEngine Engine(IMemoryGraphStore store) => new("project/graph", store, null,
+            new Lyntai.Memory.Engines.GraphMemorySeams
+            {
+                AgePolicies = [new Lyntai.Memory.Interference.PerWriteAgePolicy()],
+                Clock = () => new DateTimeOffset(2026, 7, 1, 0, 0, 0, TimeSpan.Zero),
+            });
+        var source = Engine(new Lyntai.Storage.InMemory.InMemoryMemoryGraphStore());
+        var paris = (await source.RememberAsync(new MemoryWrite("t", "s", "lives in Paris")
+        {
+            ValidFrom = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+        })).Reference;
+        var moved = new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero).AddTicks(7);   // 0.7 µs past a microsecond
+        await source.RememberAsync(new MemoryWrite("t", "s", "lives in Berlin") { ValidFrom = moved, Supersedes = [paris] });
+        using var file = new StringWriter();
+        await source.ExportAsync("t", "s", file);
+        var key = Uid();
+        var cut = new Lyntai.Tests.Memory.MemoryValidityPortabilityTests.CutShortStore(new PostgresMemoryGraphStore(pg.Factory));
+        var into = Engine(cut);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => into.ImportAsync(key, "s", new StringReader(file.ToString())));
+
+        cut.Cut = false;
+        await into.ImportAsync(key, "s", new StringReader(file.ToString()));
+
+        var held = await cut.SeedAsync("project/graph", key, "s", null, 10);
+        Assert.Equal(held.Single(n => n.Content == "lives in Berlin").Id, held.Single(n => n.Content == "lives in Paris").SupersededBy);
+    }
+
     [SkippableFact]
     public async Task Live_postgres_connection_works()
     {

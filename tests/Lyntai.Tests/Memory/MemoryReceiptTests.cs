@@ -315,4 +315,124 @@ public class MemoryReceiptTests
         await Assert.ThrowsAsync<NotSupportedException>(() => lexOnly.RememberAsync(Fact("lives in Paris", "k1")));
         await Assert.ThrowsAsync<NotSupportedException>(() => lexOnly.ReceiptAsync("t", "k1"));
     }
+
+    // The entry and its receipt commit before the declared links are written, so a link that failed must be written by the retry the
+    // receipt answers — "they hold or the write throws" — restamped rather than weighted.
+    [Fact]
+    public async Task A_keyed_write_whose_declared_link_failed_writes_it_on_the_retry_its_receipt_answers()
+    {
+        var inner = new InMemoryMemoryGraphStore();
+        var store = Faulting.Over<ISupersedingMemoryGraphStore>(inner, out var faults);
+        var engine = new GraphMemoryEngine(Name, store, null,
+            new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()], Clock = () => Jan, Linking = [] });
+        var target = (await engine.RememberAsync(new MemoryWrite("t", "s", "the vault is in Zurich"))).Reference;
+        var write = Fact("the deploy key is in the vault", "k1") with { Links = [new MemoryDeclaredLink(target, "reminds-of")] };
+
+        faults.Add(nameof(IMemoryGraphStore.LinkManyAsync));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.RememberAsync(write));
+        faults.Clear();
+        var again = await engine.RememberAsync(write);
+        await engine.RememberAsync(write);
+
+        Assert.True(again.Receipt!.Replayed);
+        var edge = Assert.Single(await inner.NeighboursAsync(Name, "t", [IdOf(again.Reference)], 10));
+        Assert.Equal((IdOf(target), "reminds-of", 1.0), (edge.Node.Id, edge.Kind, edge.EdgeWeight));
+    }
+
+    // The links are part of what a keyed write stated, so a repeat naming others is another call. Folded in only when stated, so a
+    // write without links keeps the fingerprint every stored receipt was taken under.
+    [Fact]
+    public async Task A_keyed_write_naming_other_links_is_another_call()
+    {
+        var engine = Build();
+        var vault = (await engine.RememberAsync(new MemoryWrite("t", "s", "the vault is in Zurich"))).Reference;
+        var bank = (await engine.RememberAsync(new MemoryWrite("t", "s", "the bank is in Basel"))).Reference;
+        var write = Fact("the deploy key is in the vault", "k1") with { Links = [new MemoryDeclaredLink(vault, "reminds-of")] };
+
+        await engine.RememberAsync(write);
+
+        await Assert.ThrowsAsync<MemoryKeyConflictException>(() =>
+            engine.RememberAsync(write with { Links = [new MemoryDeclaredLink(bank, "reminds-of")] }));
+        await Assert.ThrowsAsync<MemoryKeyConflictException>(() => engine.RememberAsync(write with { Links = null }));
+        Assert.True((await engine.RememberAsync(write with { Links = [new MemoryDeclaredLink(vault, "reminds-of")] })).Receipt!.Replayed);
+        // a target named by another spelling of its id is the same statement
+        Assert.True((await engine.RememberAsync(write with { Links = [new MemoryDeclaredLink(vault with { Id = "0" + vault.Id }, "reminds-of")] }))
+            .Receipt!.Replayed);
+    }
+
+    // A repeat applies nothing: the edge the first call wrote keeps the age it had, so an at-least-once caller slows no forgetting.
+    [Fact]
+    public async Task A_keyed_repeat_restamps_no_declared_link_the_first_call_wrote()
+    {
+        var store = new InMemoryMemoryGraphStore();
+        var engine = Build(store);
+        var target = (await engine.RememberAsync(new MemoryWrite("t", "s", "the vault is in Zurich"))).Reference;
+        var write = Fact("the deploy key is in the vault", "k1") with { Links = [new MemoryDeclaredLink(target, "reminds-of")] };
+        var first = await engine.RememberAsync(write);
+        await engine.RememberAsync(new MemoryWrite("t", "s", "the bank is in Basel"));
+        var before = Assert.Single(await store.NeighboursAsync(Name, "t", [IdOf(first.Reference)], 10)).EdgeAge;
+
+        Assert.True((await engine.RememberAsync(write)).Receipt!.Replayed);
+
+        Assert.True(before > 0);
+        Assert.Equal(before, Assert.Single(await store.NeighboursAsync(Name, "t", [IdOf(first.Reference)], 10)).EdgeAge);
+    }
+
+    private static async Task<MemorySupersededEntry> Reviewed(IMemoryGraphStore store, MemoryRef entry) =>
+        new(entry, (await store.GetAsync(Name, IdOf(entry)))!.Revision!.Value.ToString(CultureInfo.InvariantCulture));
+
+    // The successor and the receipt commit in one transaction and the declared links follow it, so the retry the receipt answers owes
+    // the link that failed — and the links are part of what the call stated.
+    [Fact]
+    public async Task A_keyed_supersession_whose_declared_link_failed_writes_it_on_the_retry_and_states_its_links()
+    {
+        var inner = new InMemoryMemoryGraphStore();
+        var store = Faulting.Over<ISupersedingMemoryGraphStore>(inner, out var faults);
+        var engine = new GraphMemoryEngine(Name, store, null,
+            new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()], Clock = () => Jan, Linking = [] });
+        var vault = (await engine.RememberAsync(new MemoryWrite("t", "s", "the vault is in Zurich"))).Reference;
+        var bank = (await engine.RememberAsync(new MemoryWrite("t", "s", "the bank is in Basel"))).Reference;
+        var paris = (await engine.RememberAsync(new MemoryWrite("t", "s", "the key is in Paris"))).Reference;
+        var request = new MemorySupersession(new MemoryWrite("t", "s", "the key is in the vault")
+        {
+            Links = [new MemoryDeclaredLink(vault, "reminds-of")],
+        }, [await Reviewed(inner, paris)], "moved") { OperationKey = "sup-links" };
+
+        faults.Add(nameof(IMemoryGraphStore.LinkManyAsync));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.SupersedeAsync(request));
+        faults.Clear();
+        var again = await engine.SupersedeAsync(request);
+
+        Assert.True(again.Receipt!.Replayed);
+        var edge = Assert.Single(await inner.NeighboursAsync(Name, "t", [IdOf(again.Successor!.Value)], 10));
+        Assert.Equal((IdOf(vault), "reminds-of"), (edge.Node.Id, edge.Kind));
+        await Assert.ThrowsAsync<MemoryKeyConflictException>(() => engine.SupersedeAsync(request with
+        {
+            Successor = request.Successor with { Links = [new MemoryDeclaredLink(bank, "reminds-of")] },
+        }));
+        await Assert.ThrowsAsync<MemoryKeyConflictException>(() =>
+            engine.SupersedeAsync(request with { Successor = request.Successor with { Links = null } }));
+    }
+
+    [Fact]
+    public async Task A_keyed_supersession_repeat_restamps_no_declared_link_the_first_call_wrote()
+    {
+        var store = new InMemoryMemoryGraphStore();
+        var engine = Build(store);
+        var vault = (await engine.RememberAsync(new MemoryWrite("t", "s", "the vault is in Zurich"))).Reference;
+        var paris = (await engine.RememberAsync(new MemoryWrite("t", "s", "the key is in Paris"))).Reference;
+        var request = new MemorySupersession(new MemoryWrite("t", "s", "the key is in the vault")
+        {
+            Links = [new MemoryDeclaredLink(vault, "reminds-of")],
+        }, [await Reviewed(store, paris)], "moved") { OperationKey = "sup-age" };
+        var first = await engine.SupersedeAsync(request);
+        await engine.RememberAsync(new MemoryWrite("t", "s", "the bank is in Basel"));
+        var before = Assert.Single(await store.NeighboursAsync(Name, "t", new GraphNeighbourRequest([IdOf(first.Successor!.Value)], 10) { IncludedKinds = ["reminds-of"] })).EdgeAge;
+
+        Assert.True((await engine.SupersedeAsync(request)).Receipt!.Replayed);
+
+        Assert.True(before > 0);
+        Assert.Equal(before,
+            Assert.Single(await store.NeighboursAsync(Name, "t", new GraphNeighbourRequest([IdOf(first.Successor!.Value)], 10) { IncludedKinds = ["reminds-of"] })).EdgeAge);
+    }
 }

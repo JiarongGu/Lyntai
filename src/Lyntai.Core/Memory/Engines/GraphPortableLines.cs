@@ -161,6 +161,9 @@ internal static class GraphPortableLines
             // a successor with no instant would name who ended an entry and not when, which no reading can use
             if (nodes[^1].SupersededBy is not null && nodes[^1].Node.SupersededAt is null)
                 throw MemoryPortableFormat.Refuse(line.Number, "carries a \"supersededBy\" and no \"supersededAt\"");
+            // and a reason with no end would read current while every other reading took it as history; an end always sets one
+            if (nodes[^1].Node is { EndedReason: not null, SupersededAt: null, ValidTo: null })
+                throw MemoryPortableFormat.Refuse(line.Number, "carries an \"endedReason\" and neither \"supersededAt\" nor \"validTo\"");
         }
         return (nodes, links);
     }

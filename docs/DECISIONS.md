@@ -6293,6 +6293,10 @@ unstamped collection is claimed by its first write, so an interrupted pass left 
 
 ## D213 — a graph memory travels WITH its decay state through an optional store capability, its ages relative to the engine's head (2026-10-24)
 
+> **One write to a held entry (2026-12-20):** a retry names the successor a cut import left unnamed on an entry ended at
+> the file's `supersededAt`, and that entry's revision moves (`docs/memory.md` §Carry a memory to another store). What
+> still holds: every other held entry is left exactly as it is, and so is the rest of this one.
+
 `GraphMemoryEngine` implements `IPortableMemory` (**D204**) over `IPortableMemoryGraphStore`, which all four shipped
 stores implement: `ExportAsync` reads a task's nodes, the links leaving them to the same task and their subjects as
 of one position; `ImportNodesAsync` inserts each node WITH its stability, difficulty, recall count, signals,

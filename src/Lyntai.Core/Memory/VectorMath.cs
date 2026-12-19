@@ -1,7 +1,8 @@
 namespace Lyntai.Memory;
 
 /// <summary>Shared vector math for <see cref="IVectorStore"/> backends, so brute-force stores rank
-/// identically (the InMemory default and the SQLite store both use this; a BYO backend can too).</summary>
+/// identically. The InMemory default (which caches the stored vector's norm) and the SQLite store (which caches the query's)
+/// each sum <see cref="Cosine"/>'s terms in its order, so they agree with it without calling it; a BYO backend can call it.</summary>
 public static class VectorMath
 {
     /// <summary>Cosine similarity of two equal-length vectors — dot / (‖a‖·‖b‖); 0 when either is a zero

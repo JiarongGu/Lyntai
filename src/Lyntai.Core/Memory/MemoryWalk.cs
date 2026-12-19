@@ -157,12 +157,13 @@ public static class MemoryWalk
                 // `yield return` may not sit inside a try/catch, so the fault is carried out as a flag
                 try
                 {
-                    // the query's own detail and valid-time reading, so a caller states each ONCE and every step
-                    // honours it
+                    // the query's own task, detail and valid-time reading, so a caller states each ONCE and every step
+                    // honours it — the task above all, since a selector may hand back any entry and ids are engine-wide
                     // the default selector's seeds are the engine's own order, so opening them teaches nothing; a
                     // caller's selector is a choice
                     near = await expandable.ExpandAsync(new MemoryExpansion(seed.Reference)
                     {
+                        TaskKey = query.TaskKey,
                         Hops = opts.Hops, Detail = query.Detail, Validity = query.Validity, Lens = opts.Lens ?? query.Lens,
                         Chosen = opts.SeedSelector is not null, Via = seed.Reach,
                     }, ct).ConfigureAwait(false);

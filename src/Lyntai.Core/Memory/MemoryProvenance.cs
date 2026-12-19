@@ -86,8 +86,9 @@ public static class MemoryProvenance
     /// <param name="describe">Names the policy at a given index — its type name, typically, since that is
     /// what makes two instances of one type read as the SAME contributor rather than a collision.</param>
     /// <exception cref="ArgumentException">An entry is <c>0</c> (<c>None</c> — reserved for "nothing
-    /// computed this," never a running policy's own declared identity), is not a single bit, or shares a bit
-    /// with an entry <paramref name="describe"/> names DIFFERENTLY.</exception>
+    /// computed this," never a running policy's own declared identity), is not a single bit, is bit 63, which
+    /// <see cref="Pack(System.Collections.Generic.IEnumerable{long})"/> masks away, or shares a bit with an entry
+    /// <paramref name="describe"/> names DIFFERENTLY.</exception>
     public static void ValidateProvenanceBits(IReadOnlyList<long> bits, Func<int, string> describe)
     {
         ArgumentNullException.ThrowIfNull(bits);
@@ -107,6 +108,10 @@ public static class MemoryProvenance
                     $"{name} declares Provenance = 0x{bit:X}, which is not a single bit. A fitness " +
                     "check reading a multi-bit value could not tell one policy's own contribution from " +
                     "several at once.", nameof(bits));
+            if ((bit & ValidBits) == 0)
+                throw new ArgumentException(
+                    $"{name} declares Provenance = bit 63, which no range holds: Pack masks it away, so the policy " +
+                    "would always read as None. Declare a bit from 32 to 62.", nameof(bits));
             if (seen.TryGetValue(bit, out var earlierName) &&
                 !string.Equals(earlierName, name, StringComparison.Ordinal))
                 throw new ArgumentException(

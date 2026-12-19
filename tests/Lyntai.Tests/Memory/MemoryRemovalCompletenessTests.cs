@@ -166,6 +166,43 @@ public class MemoryRemovalCompletenessTests
         Assert.NotEmpty(await PayloadsAsync(vectors, Collection("t", "s")));
     }
 
+    // A collection is dropped when no surviving entry lives in it, and what survives is read AFTER the deletes: an entry another
+    // instance wrote into the scope while the prune ran keeps its vector.
+    [Fact]
+    public async Task An_entry_written_while_the_derivable_prune_ran_keeps_its_vector()
+    {
+        var vectors = new InMemoryVectorStore();
+        var store = new WritingOnReadStore();
+        GraphMemoryEngine Instance() => new("project/graph", store, seams: new GraphMemorySeams
+        {
+            AgePolicies = [new PerWriteAgePolicy()], Clock = () => DateTimeOffset.UtcNow.AddDays(1),
+            Providers = [new FakeVectorProvider()], Vectors = vectors,
+        });
+        var engine = Instance();
+        var other = Instance();   // another process over the same stores: one engine's removal lock does not reach it
+        await engine.RememberAsync(new MemoryWrite("t", "s", "a faint associative entry about widgets"));
+        store.OnGet = async () =>
+        {
+            store.OnGet = null;
+            await other.RememberAsync(new MemoryWrite("t", "s", "a fresh entry about gadgets"));
+        };
+
+        Assert.Equal(1, await engine.PruneAsync("t", "s", minRetrievability: 0, olderThan: TimeSpan.Zero));
+
+        Assert.Equal(["a fresh entry about gadgets"], await PayloadsAsync(vectors, Collection("t", "s")));
+    }
+
+    private sealed class WritingOnReadStore : DelegatingGraphStore
+    {
+        public Func<Task>? OnGet { get; set; }
+
+        public override async Task<GraphNode?> GetAsync(string engine, long id, CancellationToken ct = default)
+        {
+            if (OnGet is { } write) await write();
+            return await base.GetAsync(engine, id, ct);
+        }
+    }
+
     [Fact]
     public async Task Pruning_removes_the_payloads_on_the_store_s_OWN_prune_path_too()
     {

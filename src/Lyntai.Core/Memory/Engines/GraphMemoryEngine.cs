@@ -348,8 +348,8 @@ public sealed class GraphMemoryEngine(
         CheckRecheck(write);
 
         // A repeat of a keyed write answers its receipt BEFORE the embed and the annotation, which are the costly steps
-        var call = await KeyedRememberAsync(write, ct).ConfigureAwait(false);
-        if (call.Replay is { } repeat) return repeat;
+        var call = await KeyedRememberAsync(write, declared, ct).ConfigureAwait(false);
+        if (call.Replay is { } repeat) return await ReplayedRememberAsync(repeat, write.TaskKey, declared, ct).ConfigureAwait(false);
 
         var prepared = await PrepareAsync(write, predecessors.Count > 0 ? _clock() : null, ct).ConfigureAwait(false);
         var (node, search, annotated, answered) = (prepared.Node, prepared.Search, prepared.Annotation, prepared.Answered);
@@ -359,7 +359,8 @@ public sealed class GraphMemoryEngine(
         {
             var keyed = await keyedStore.UpsertKeyedAsync(node, call.Key!, ct).ConfigureAwait(false);
             // a racing repeat found the key answered inside the store's own transaction, so nothing was applied here
-            if (keyed.Replayed) return ReplayedWrite(keyed.Receipt!);
+            if (keyed.Replayed)
+                return await ReplayedRememberAsync(ReplayedWrite(keyed.Receipt!), write.TaskKey, declared, ct).ConfigureAwait(false);
             (id, receipt) = (keyed.Value, ToReceipt(keyed.Receipt!, false));
         }
         else
@@ -376,6 +377,16 @@ public sealed class GraphMemoryEngine(
             | (indexed ? MemorySources.Similarity : MemorySources.None)
             | (answered && recorded ? MemorySources.Annotation : MemorySources.None))
         { Receipt = receipt };
+    }
+
+    /// <summary>A repeat its receipt answers still owes the declared links the first call did not write: the entry and the receipt
+    /// commit before they are written, so the call that failed on them is answered here (<see cref="MemoryWrite.Links"/>).</summary>
+    private async Task<MemoryWriteResult> ReplayedRememberAsync(MemoryWriteResult repeat, string taskKey,
+        IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
+    {
+        await WriteMissingDeclaredAsync(long.Parse(repeat.Reference.Id, CultureInfo.InvariantCulture), taskKey, declared, ct)
+            .ConfigureAwait(false);
+        return repeat;
     }
 
     /// <summary>What a write becomes before it is stored: the embed and the similarity search, the annotation, the resolved grade and
@@ -653,6 +664,15 @@ public sealed class GraphMemoryEngine(
     private static string? StatedMetadata(MemoryWrite write) =>
         write.KeepStoredMetadata ? $"{MemoryFingerprint.Bag(write.Metadata)}/new-only" : MemoryFingerprint.Bag(write.Metadata);
 
+    // the declared links as resolved, so two spellings of one id are one statement, in no particular order; folded in only when
+    // stated, by the same rule
+    private static string? StatedLinks(IReadOnlyList<(long To, string Kind, bool Symmetric)> declared) =>
+        declared.Count == 0
+            ? null
+            : string.Join(',', declared
+                .Select(l => MemoryFingerprint.Of(MemoryOperationKind.Remember, l.To, l.Kind, l.Symmetric))
+                .Order(StringComparer.Ordinal));
+
     private static void RequireKeyText(string key)
     {
         if (string.IsNullOrWhiteSpace(key) || key.Length > MemoryLimits.MaxOperationKeyChars)
@@ -673,16 +693,18 @@ public sealed class GraphMemoryEngine(
     /// <summary>A keyed write's key, its store, and — when the key already answers it — the answer, read BEFORE the embed and the
     /// annotation so a repeat costs neither. A key that answered another call refuses.</summary>
     private async Task<(IKeyedMemoryGraphStore? Store, GraphOperationKey? Key, MemoryWriteResult? Replay)> KeyedRememberAsync(
-        MemoryWrite write, CancellationToken ct)
+        MemoryWrite write, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
     {
         if (write.OperationKey is not { } operationKey) return (null, null, null);
         if (write.Supersedes is { Count: > 0 } || write.Disputes is { Count: > 0 } || write.Amends is { Count: > 0 })
             throw new ArgumentException(
                 "A keyed write states no supersession or relation: each is its own call with its own receipt — " +
                 $"{nameof(ISupersedingMemory.SupersedeAsync)} and {nameof(IKeyedMemory.RelateKeyedAsync)}. Nothing was written.", nameof(write));
-        var (keyed, key) = Keyed(new KeyedCall(operationKey, MemoryOperationKind.Remember, MemoryFingerprint.Of(
-            MemoryOperationKind.Remember, Name, write.TaskKey, write.Scope, write.Content, write.Headline, StatedGrade(write),
-            StatedMetadata(write), write.ValidFrom, write.ValidTo, write.Recheck)), write.TaskKey);
+        object?[] stated = [Name, write.TaskKey, write.Scope, write.Content, write.Headline, StatedGrade(write),
+            StatedMetadata(write), write.ValidFrom, write.ValidTo, write.Recheck];
+        if (StatedLinks(declared) is { } links) stated = [.. stated, links];
+        var (keyed, key) = Keyed(new KeyedCall(operationKey, MemoryOperationKind.Remember,
+            MemoryFingerprint.Of(MemoryOperationKind.Remember, stated)), write.TaskKey);
         var held = await keyed.ReceiptAsync(Name, write.TaskKey, operationKey, key.At, ct).ConfigureAwait(false);
         if (held is null) return (keyed, key, null);
         if (held.Kind != key.Kind || !string.Equals(held.Fingerprint, key.Fingerprint, StringComparison.Ordinal))
@@ -739,16 +761,19 @@ public sealed class GraphMemoryEngine(
         GraphOperationKey? key = null;
         if (supersession.OperationKey is { } operationKey)
         {
-            var (_, made) = Keyed(new KeyedCall(operationKey, MemoryOperationKind.Supersede, MemoryFingerprint.Of(
-                MemoryOperationKind.Supersede, Name, write.TaskKey, write.Scope, write.Content, write.Headline, StatedGrade(write),
+            object?[] stated = [Name, write.TaskKey, write.Scope, write.Content, write.Headline, StatedGrade(write),
                 StatedMetadata(write), write.ValidFrom, write.ValidTo, write.Recheck, supersession.Reason.Trim(),
-                string.Join(',', ids.Select(i => FormattableString.Invariant($"{i}@{expected[i]}"))))), write.TaskKey);
+                string.Join(',', ids.Select(i => FormattableString.Invariant($"{i}@{expected[i]}")))];
+            if (StatedLinks(declared) is { } links) stated = [.. stated, links];
+            var (_, made) = Keyed(new KeyedCall(operationKey, MemoryOperationKind.Supersede,
+                MemoryFingerprint.Of(MemoryOperationKind.Supersede, stated)), write.TaskKey);
             key = made;
             var held = await atomic.ReceiptAsync(Name, write.TaskKey, operationKey, key.At, ct).ConfigureAwait(false);
             if (held is not null)
             {
                 if (held.Kind != key.Kind || !string.Equals(held.Fingerprint, key.Fingerprint, StringComparison.Ordinal))
                     throw new MemoryKeyConflictException(operationKey, write.TaskKey, held.Kind);
+                await WriteMissingDeclaredAsync(held.NodeId, write.TaskKey, declared, ct).ConfigureAwait(false);
                 return await ReplayedSupersessionAsync(held, ids, ct).ConfigureAwait(false);
             }
         }
@@ -790,8 +815,11 @@ public sealed class GraphMemoryEngine(
             return new MemorySupersessionResult(false, null, null, predecessors);
         var receipt = applied.Receipt is { } landed ? ToReceipt(landed, applied.Replayed) : null;
         if (applied.Replayed)   // a racing repeat found the key answered inside the store's own transaction
+        {
+            await WriteMissingDeclaredAsync(applied.SuccessorId!.Value, write.TaskKey, declared, ct).ConfigureAwait(false);
             return new MemorySupersessionResult(true, Ref(applied.SuccessorId!.Value), applied.SuccessorRevision?.ToString(CultureInfo.InvariantCulture),
                 predecessors) { Receipt = receipt };
+        }
 
         var successorId = applied.SuccessorId!.Value;
         var (indexed, recorded) = await AfterStoreAsync(successorId, write, prepared.Search, prepared.Annotation, declared, ct)
@@ -1261,16 +1289,34 @@ public sealed class GraphMemoryEngine(
         return resolved;
     }
 
+    // the write's own statement holds or the write fails, as a relation does: it is never best-effort
+    private async Task WriteDeclaredAsync(long id, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
+    {
+        if (declared.Count > 0)
+            await store.LinkManyAsync(Name, [.. declared.Select(d => new GraphEdgeWrite(id, d.To, d.Kind, 1, d.Symmetric) { Accumulate = false })],
+                ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The declared links a replayed keyed call owes: only those its entry does not hold, so a repeat after a write that
+    /// landed whole stamps nothing, and one after a write whose links failed heals them. Every store that holds a receipt reads
+    /// typed links (<see cref="IKeyedMemoryGraphStore"/>).</summary>
+    private async Task WriteMissingDeclaredAsync(long id, string taskKey, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared,
+        CancellationToken ct)
+    {
+        if (declared.Count == 0 || store is not ITypedLinkMemoryGraphStore typed) return;
+        var held = (await typed.LinksAmongAsync(Name, taskKey, [id, .. declared.Select(d => d.To)],
+            [.. declared.Select(d => d.Kind).Distinct(StringComparer.Ordinal)], ct).ConfigureAwait(false)).ToHashSet();
+        await WriteDeclaredAsync(id, [.. declared.Where(d => !held.Contains(new GraphTypedLink(id, d.To, d.Kind))
+            || (d.Symmetric && !held.Contains(new GraphTypedLink(d.To, id, d.Kind))))], ct).ConfigureAwait(false);
+    }
+
     /// <summary>Asks every linking policy for its links and writes their union in ONE batch that restamps rather than adds, so a
     /// repeated write leaves its edges' weights as they were. A link to the entry itself, or of a kind its policy does not own,
     /// is dropped; a failing policy costs its own links, a failing batch costs the links, and neither costs the write.</summary>
     private async Task LinkWriteAsync(long id, MemoryWrite write, (float[] Vector, IReadOnlyList<VectorMatch> Near)? search,
         IReadOnlyList<string> subjects, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
     {
-        // the write's own statement holds or the write fails, as a relation does: it is never best-effort
-        if (declared.Count > 0)
-            await store.LinkManyAsync(Name, [.. declared.Select(d => new GraphEdgeWrite(id, d.To, d.Kind, 1, d.Symmetric) { Accumulate = false })],
-                ct).ConfigureAwait(false);
+        await WriteDeclaredAsync(id, declared, ct).ConfigureAwait(false);
         if (_linking.Count == 0) return;
         // a refresh that keeps the stored bag is linked by what is stored, not by what this write carried
         if (write.KeepStoredMetadata && await store.GetAsync(Name, id, ct).ConfigureAwait(false) is { } stored)
@@ -1346,8 +1392,9 @@ public sealed class GraphMemoryEngine(
             throw new ArgumentException(
                 $"Memory engine '{Name}' re-links the write-order kinds ({string.Join(", ", MemoryEdgeKinds.Adjacency)}) for the whole " +
                 "task only, since their pairs can cross scopes. Pass a null scope, or name only kinds that stay within one.", nameof(scope));
-        // the probe a write would have run, read from the stored vector instead of embedding again
-        var probe = _vectors.Enriches && _options.SimilarityK > 0;
+        // the probe a write would have run, read from the stored vector instead of embedding again — so it needs the index, never
+        // an embedder: an engine whose backend is down still holds every vector its writes indexed
+        var probe = _vectors.Wired && _options.SimilarityK > 0;
         if (probe && relinked.Contains(MemoryEdgeKinds.Resembles) && !_vectors.Readable)
             throw new NotSupportedException(
                 $"Memory engine '{Name}' cannot re-link '{MemoryEdgeKinds.Resembles}': its vector store does not implement " +
@@ -1360,17 +1407,23 @@ public sealed class GraphMemoryEngine(
             foreach (var id in await store.NodesBySubjectAsync(Name, taskKey, scope, subject, int.MaxValue, ct).ConfigureAwait(false))
                 (subjectsOf.TryGetValue(id, out var held) ? held : subjectsOf[id] = []).Add(subject);
 
+        // every stored vector is read BEFORE an edge is removed, so an index failing mid-pass costs the call, never the edges
+        var nearestOf = new Dictionary<long, IReadOnlyList<VectorMatch>>();
+        if (probe && _vectors.Readable)
+            foreach (var node in nodes)
+            {
+                var self = node.Id.ToString(CultureInfo.InvariantCulture);
+                nearestOf[node.Id] = [.. (await _vectors.NeighboursOfStoredAsync(node, _options.SimilarityK, ct).ConfigureAwait(false))
+                    .Where(m => !string.Equals(m.Id, self, StringComparison.Ordinal))];
+            }
+
         await store.RemoveEdgesAsync(Name, taskKey, scope, [.. relinked], ct).ConfigureAwait(false);
         var written = 0;
         foreach (var node in nodes.OrderBy(n => n.Id))
         {
             ct.ThrowIfCancellationRequested();
             var write = new MemoryWrite(node.TaskKey, node.Scope, node.Content) { Headline = node.Headline, Metadata = node.Metadata };
-            var self = node.Id.ToString(CultureInfo.InvariantCulture);
-            IReadOnlyList<VectorMatch> nearest = probe && _vectors.Readable
-                ? [.. (await _vectors.NeighboursOfStoredAsync(node, _options.SimilarityK, ct).ConfigureAwait(false))
-                    .Where(m => !string.Equals(m.Id, self, StringComparison.Ordinal))]
-                : [];
+            var nearest = nearestOf.TryGetValue(node.Id, out var near) ? near : [];
             var context = new MemoryLinkingContext(Name, node.Id, write, nearest,
                 subjectsOf.TryGetValue(node.Id, out var subjects) ? subjects : [], new LinkingReader(store, Name, write, _vectors));
 
@@ -1624,39 +1677,46 @@ public sealed class GraphMemoryEngine(
         // Ordinary material leads, in the policy's order, then the reserved exact facts — the same
         // "matches lead, exact facts take the low end" shape the store's own merge uses, so the two agree.
         var page = Math.Max(0, limit - reserved.Count);
-        var scored = ordinary
+        var placed = ordinary
             .Take(page)
             .Concat(reserved)
             .ToList();
-        var placed = scored;
+        var scored = placed;
         var recall = MemoryRecall.Empty;
+        bool Endorsed(RankedMemory x) => verdict.RelevantIds.Contains(x.Candidate.Node.Id.ToString(CultureInfo.InvariantCulture));
 
-        if (scored.Count > 0)
+        // A judgement never removes an answer unless a consumer asked for that separately: a mistaken
+        // verdict should cost a little learning, not a lost result. Authoritative material is exempt
+        // whatever the verdict — objective (1) does not defer to a judge (D56). Filtered BEFORE the cut, so a fused
+        // ordering that left an endorsement below the page fills it rather than returning it short; the page as it would
+        // have been stays `placed`, so a rejection on it is still logged and explained.
+        if (verdict.Judged && _options.VerificationFilters)
         {
-            var judged = scored;
+            var kept = ordinary.Where(x => x.Candidate.Node.Grade == MemoryGrade.Authoritative || Endorsed(x)).Take(page).ToList();
+            scored = [.. kept, .. reserved];
+            var onPage = placed.Select(x => x.Candidate.Node.Id).ToHashSet();
+            // one pulled onto the page is placed where it is returned: after the page it rose into, ahead of the reserve
+            placed = [.. ordinary.Take(page), .. kept.Where(x => !onPage.Contains(x.Candidate.Node.Id)), .. reserved];
+        }
 
-            // A judgement never removes an answer unless a consumer asked for that separately: a mistaken
-            // verdict should cost a little learning, not a lost result. Authoritative material is exempt
-            // whatever the verdict — objective (1) does not defer to a judge (D56).
-            if (verdict.Judged && _options.VerificationFilters)
-                scored = [.. scored.Where(x =>
-                    x.Candidate.Node.Grade == MemoryGrade.Authoritative
-                    || verdict.RelevantIds.Contains(x.Candidate.Node.Id.ToString(CultureInfo.InvariantCulture)))];
+        if (placed.Count > 0)
+        {
+            var judged = placed;
 
             // The ABSTENTION signal. `Judged` is the only absolute quality statement available here — ranking
             // is relative by construction, so a page of uniformly-irrelevant material ranks perfectly well
             // among itself. Null when nothing judged, so the shipped default (no verifier) never reports
             // `false` and a consumer abstaining on `false` does not abstain on everything.
-            // a filter that emptied the page still says a judge looked: `false`, never the null of "no judge"
+            // a filter that emptied the page still says a judge looked: `false`, never the null of "no judge". It speaks of the
+            // RETURNED items, so an endorsement the page left out makes nothing answered.
             var items = scored.Count > 0
                 ? ToItems(scored, query, MemoryQueryMatcher.Create(query.Query, [.. candidates.Select(c => (c.Node.Headline, c.Node.Content))]),
                     found.Where(f => f.Reach is not null).ToDictionary(f => f.Node.Id, f => f.Reach!))
                 : [];
+            bool? answered = verdict.Judged ? items.Any(i => verdict.RelevantIds.Contains(i.Reference.Id)) : null;
             recall = scored.Count > 0
-                ? new MemoryRecall(
-                    await WithRelationsAsync(query.TaskKey, items, ct).ConfigureAwait(false),
-                    RecallSources, verdict.Judged ? verdict.RelevantIds.Count > 0 : null)
-                : new MemoryRecall([], RecallSources, verdict.Judged ? false : null);
+                ? new MemoryRecall(await WithRelationsAsync(query.TaskKey, items, ct).ConfigureAwait(false), RecallSources, answered)
+                : new MemoryRecall([], RecallSources, answered);
 
             // Learning follows what the recall RETURNED, so an entry the character budget cut is neither reinforced nor
             // logged. A judge's rejection stays logged: that row is the observation a fit needs, whatever the filter did.
@@ -1780,12 +1840,16 @@ public sealed class GraphMemoryEngine(
         // NOT COSMETIC: this order feeds ReinforceAsync's own `nodes.Take(CoRecallCap)`, so which pairs
         // get a symmetric co-activation edge PERMANENTLY written to the store depends on it too, not just on
         // what a reader sees in the returned list.
-        var rankedById = ranked.ToDictionary(r => r.Candidate.Node.Id);
+        var position = new Dictionary<long, int>(ranked.Count);
+        foreach (var r in ranked) position.TryAdd(r.Candidate.Node.Id, position.Count);
         var authoritative = candidates
             .Where(c => c.Node.Grade == MemoryGrade.Authoritative)
             // keep the policy's own scoring where it produced one, so an exact fact that ranked on merit is
             // not silently re-scored to zero by being reserved
-            .Select(c => rankedById.TryGetValue(c.Node.Id, out var r) ? r : new RankedMemory(c, 0))
+            .Select(c => position.TryGetValue(c.Node.Id, out var at) ? ranked[at] : new RankedMemory(c, 0))
+            // in the policy's order, bounded or not: the default is a cut too once exact facts outnumber the limit, and the order
+            // is the one returned and co-recalled; one the policy dropped follows, in gather order
+            .OrderBy(r => position.TryGetValue(r.Candidate.Node.Id, out var at) ? at : int.MaxValue)
             .ToList();
 
         // THE LIMIT BOUNDS THE RESERVE, and that outer Math.Min is not belt-and-braces — the two numbers live
@@ -2007,6 +2071,9 @@ public sealed class GraphMemoryEngine(
             !long.TryParse(to.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var b))
             throw new ArgumentException(
                 $"Memory engine '{Name}' addresses nodes by numeric id; got '{from.Id}' and '{to.Id}'.");
+        // an entry linked to itself counts toward its own degree and strength, as every other edge path refuses
+        if (a == b)
+            throw new ArgumentException($"Entry '{from.Id}' cannot be linked to itself.", nameof(to));
 
         // REFUSED ACROSS TASKS, and refused HERE rather than ignored later. Traversal is task-scoped, so a
         // cross-task edge could be written and would then never be walked — a thing a caller can create that
@@ -2085,22 +2152,33 @@ public sealed class GraphMemoryEngine(
         var candidates = await store.SeedAsync(Name, taskKey, scope, query: null, limit: int.MaxValue, ct)
             .ConfigureAwait(false);
 
-        var doomed = candidates
-            .Where(n => n.Grade != MemoryGrade.Authoritative) // never eligible — retrievability fixed at 1
-            .Where(n => !StatesEnd(n)) // history: only a forget removes it, as on the store's own path
-            .Where(n =>
-                // both age axes are resolved through the installed policies (ResolvedState), so a
-                // connected entry's boost is computed in the same unit as its age and the retrievability
-                // criterion is exact for it — no connected-entry carve-out remains
-                (floorValue > 0 && Retrievability(n) < floorValue) ||
-                (createdBefore is DateTimeOffset before && n.CreatedAt < before))
-            .ToList();
+        bool Fails(GraphNode n) =>
+            n.Grade != MemoryGrade.Authoritative // never eligible — retrievability fixed at 1
+            && !StatesEnd(n) // history: only a forget removes it, as on the store's own path
+            // both age axes are resolved through the installed policies (ResolvedState), so a connected entry's boost is
+            // computed in the same unit as its age and the retrievability criterion is exact for it
+            && ((floorValue > 0 && Retrievability(n) < floorValue)
+                || (createdBefore is DateTimeOffset before && n.CreatedAt < before));
 
-        if (doomed.Count == 0) return 0;
+        // the scan is a snapshot, and nothing serializes a write with it: each entry is judged again as it stands now and deleted
+        // straight after, so one promoted, ended or reinforced since is kept. The delete is unconditional, so a write landing between
+        // an entry's own read and its delete is still lost; that window is one round trip, never the rest of the batch.
+        var doomed = new List<GraphNode>();
+        var count = 0;
+        foreach (var candidate in candidates.Where(Fails))
+            if (await store.GetAsync(Name, candidate.Id, ct).ConfigureAwait(false) is { } now
+                && string.Equals(now.TaskKey, taskKey, StringComparison.Ordinal) && Fails(now)
+                && await store.DeleteAsync(Name, [now.Id], ct).ConfigureAwait(false) is var deleted and > 0)
+            {
+                count += deleted;
+                doomed.Add(now);
+            }
 
-        var count = await store.DeleteAsync(Name, [.. doomed.Select(n => n.Id)], ct).ConfigureAwait(false);
-        var doomedIds = doomed.Select(n => n.Id).ToHashSet();
-        await _vectors.RemoveAsync(doomed, [.. candidates.Where(n => !doomedIds.Contains(n.Id))], ct).ConfigureAwait(false);
+        if (count == 0 || !_vectors.Wired) return count;
+
+        // what survives is read after the deletes, so a scope another instance wrote into meanwhile keeps its collection
+        var surviving = await store.SeedAsync(Name, taskKey, scope, query: null, limit: int.MaxValue, ct).ConfigureAwait(false);
+        await _vectors.RemoveAsync(doomed, surviving, ct).ConfigureAwait(false);
         return count;
     }
 
@@ -2315,7 +2393,8 @@ public sealed class GraphMemoryEngine(
     /// <inheritdoc />
     /// <remarks>Each entry is inserted WITH its state, under an id the store allocates, each age as far behind this
     /// engine's head as it was behind the source's; nothing advances, so nothing already held ages. An entry whose
-    /// identity is held is left exactly as it is and its links attach to it; a link already held keeps its weight, and
+    /// identity is held is left exactly as it is and its links attach to it — except that one held ended at the file's
+    /// instant with no successor named, which an import cut short leaves, is given the file's successor; a link already held keeps its weight, and
     /// one whose endpoint is not an entry of the file is dropped and counted (<b>D213</b>). With a vector index, each
     /// inserted entry is embedded afterwards, best-effort: one whose embed fails is stored without its vector, which
     /// <see cref="ReindexAsync"/> repairs.</remarks>
@@ -2348,13 +2427,22 @@ public sealed class GraphMemoryEngine(
         // an entry's END landed with its insert, so an import cut short from here leaves it ended with no successor
         // named, never open. Naming the successor is what remains, for the entries this import INSERTED — a held one
         // is left exactly as it is, valid time included — now that the successor's id in this store is known; a
-        // successor the file does not hold leaves the entry ended with none named
+        // successor the file does not hold leaves the entry ended with none named. A held entry ended at the file's
+        // instant with none named is what a cut attempt left, so a retry names it, and naming it again changes nothing
         if (store is ITemporalMemoryGraphStore temporal)
         {
-            List<GraphSupersession> named = [.. nodes
-                .Select((n, i) => (n, i))
-                .Where(x => results[x.i].Inserted && x.n.SupersededBy is { } by && map.ContainsKey(by))
-                .Select(x => new GraphSupersession(results[x.i].Id, map[x.n.SupersededBy!.Value], x.n.Node.SupersededAt!.Value))];
+            var named = new List<GraphSupersession>();
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i].SupersededBy is not { } by || !map.TryGetValue(by, out var successor)) continue;
+                var at = nodes[i].Node.SupersededAt!.Value;
+                if (results[i].Inserted)
+                    named.Add(new GraphSupersession(results[i].Id, successor, at));
+                // matched to the microsecond, which every store keeps (Postgres keeps no finer): the file carries 100 ns ticks
+                else if (await store.GetAsync(Name, results[i].Id, ct).ConfigureAwait(false) is { SupersededBy: null, SupersededAt: { } ended } held
+                    && Math.Abs((ended - at).Ticks) < TimeSpan.TicksPerMicrosecond)
+                    named.Add(new GraphSupersession(held.Id, successor, ended));
+            }
             if (named.Count > 0) await temporal.SupersedeAsync(Name, named, ct).ConfigureAwait(false);
         }
 

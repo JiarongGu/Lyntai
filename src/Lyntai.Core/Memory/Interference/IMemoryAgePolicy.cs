@@ -277,6 +277,9 @@ public sealed class BurstDampenedAgePolicy(
 
     /// <summary>Delegates to the wrapped (inner) policy's own projection — deliberately NOT an attempt to
     /// reconstruct the damping itself.
+    /// <para><b>A graph engine never calls this.</b> This policy is <see cref="MemoryAgeKind.Accumulating"/>, so an
+    /// entry's age on its axis is the store's own accumulator, which already carries the damping; the projection
+    /// answers only a caller asking the policy directly.</para>
     /// <para>Damping divides <see cref="Advance"/>'s position by the burst size <c>n</c>, which depends on
     /// the TIMING of every intervening write — a genuinely path-dependent quantity no snapshot of
     /// <paramref name="sample"/> can recover, because the sample carries only two points (now and the

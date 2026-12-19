@@ -214,6 +214,23 @@ public sealed class CompositeMemoryEngine
             : throw new NotSupportedException(
                 $"Memory engine '{entry.Engine}' cannot keep a receipt, so the confirmation of '{entry.Id}' was not recorded.");
 
+    /// <summary>The members that can store <paramref name="write"/>'s grade, in order. Inherit is every WRITABLE member's
+    /// business — the grade is unresolved, so each one stores it at its own role; a read-only member (Supported None) is
+    /// never a target. An explicit grade is ROUTED to the members that can hold it, and never downgraded: accepting an
+    /// authoritative write and storing it as associative is precisely the failure the grade split exists to prevent.</summary>
+    private List<IMemoryEngine> Capable(MemoryWrite write)
+    {
+        var wanted = write.Grade switch
+        {
+            MemoryGrade.Authoritative => MemoryGrades.Authoritative,
+            MemoryGrade.Associative => MemoryGrades.Associative,
+            _ => MemoryGrades.None,
+        };
+        return wanted == MemoryGrades.None
+            ? [.. _members.Where(m => m.Supported != MemoryGrades.None)]
+            : [.. _members.Where(m => m.Supported.HasFlag(wanted))];
+    }
+
     /// <inheritdoc />
     /// <remarks>Returns the FIRST written member's reference. Under
     /// <see cref="MemoryWriteRouting.EveryCapable"/> the others hold their own copies under their own ids;
@@ -229,20 +246,7 @@ public sealed class CompositeMemoryEngine
     {
         ArgumentNullException.ThrowIfNull(write);
 
-        var wanted = write.Grade switch
-        {
-            MemoryGrade.Authoritative => MemoryGrades.Authoritative,
-            MemoryGrade.Associative => MemoryGrades.Associative,
-            _ => MemoryGrades.None,
-        };
-
-        // Inherit is every WRITABLE member's business — the grade is unresolved, so each one stores it at its
-        // own role; a read-only member (Supported None) is never a target. An explicit grade is ROUTED to the
-        // members that can hold it, and never downgraded: accepting an authoritative write and storing it as
-        // associative is precisely the failure the grade split exists to prevent.
-        IReadOnlyList<IMemoryEngine> capable = wanted == MemoryGrades.None
-            ? [.. _members.Where(m => m.Supported != MemoryGrades.None)]
-            : [.. _members.Where(m => m.Supported.HasFlag(wanted))];
+        var capable = Capable(write);
 
         // VALID TIME goes only where it is HELD. A member that cannot would store the write without it, and an
         // ended fact held open-ended is returned as current — so under FirstCapable the write goes to the first
@@ -465,23 +469,20 @@ public sealed class CompositeMemoryEngine
         }, ct);
 
     /// <inheritdoc />
-    /// <remarks>Asked of the first member that can offer candidates and store the write's grade — the one a write would
-    /// reach under <see cref="MemoryWriteRouting.FirstCapable"/> among those that hold valid time. None offers none.</remarks>
+    /// <remarks>Asked of every member a write superseding a candidate could reach — each that stores the write's grade, holds valid
+    /// time and offers candidates, since such a write goes to the member owning what it names — and interleaved rank by rank in
+    /// member order, at most <paramref name="limit"/>.</remarks>
     public async Task<IReadOnlyList<MemoryUpdateCandidate>> FindUpdatesAsync(MemoryWrite write, int limit = 10,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(write);
-        var wanted = write.Grade switch
-        {
-            MemoryGrade.Authoritative => MemoryGrades.Authoritative,
-            MemoryGrade.Associative => MemoryGrades.Associative,
-            _ => MemoryGrades.None,
-        };
-        var member = _members.FirstOrDefault(m => m is IMemoryCandidates
-            && (wanted == MemoryGrades.None ? m.Supported != MemoryGrades.None : m.Supported.HasFlag(wanted)));
-        return member is IMemoryCandidates candidates
-            ? await candidates.FindUpdatesAsync(write, limit, ct).ConfigureAwait(false)
-            : [];
+        var lists = new List<IReadOnlyList<MemoryUpdateCandidate>>();
+        foreach (var member in Capable(write).Where(Holds).OfType<IMemoryCandidates>())
+            lists.Add(await member.FindUpdatesAsync(write, limit, ct).ConfigureAwait(false));
+        var found = new List<MemoryUpdateCandidate>();
+        for (var rank = 0; found.Count < limit && lists.Any(l => rank < l.Count); rank++)
+            found.AddRange(lists.Where(l => rank < l.Count).Select(l => l[rank]));
+        return found.Count > limit ? found[..limit] : found;
     }
 
     /// <inheritdoc />

@@ -7,6 +7,266 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A blend found update candidates in one member only, even one no superseding write could reach
+
+**Symptom.** A code reading found that `CompositeMemoryEngine.FindUpdatesAsync` asked the first member that offers candidates and
+stores the write's grade: a member over a store without valid time, listed first, offered candidates no `Supersedes` write could end,
+and a later member's candidates were never offered, though a superseding write goes to whichever member owns the entry it names.
+
+**Root cause.** The member was chosen by capability alone, without the valid-time filter `RememberAsync` applies to a write that
+supersedes, and only one was asked.
+
+**Fix.** The grade routing is one helper both calls use, and `FindUpdatesAsync` asks every member of it that holds valid time and
+offers candidates, interleaving their lists rank by rank in member order, at most `limit`.
+
+**Verify.** `MemoryUpdateCandidatesTests.The_blend_asks_the_member_a_superseding_write_would_reach` (the untimed member answered) and
+`The_blend_offers_the_candidates_of_every_member_a_superseding_write_could_reach` (only the first member's) failed first and pass
+after; the composite, candidate and write-tool suites pass unchanged.
+
+**Introduced by.** `a183bbc7` (2026-10-30), which added update candidates (D239).
+
+## 2026-12-20 — A policy on provenance bit 63 passed validation and always read as None
+
+**Symptom.** A code reading found that `MemoryProvenance.ValidateProvenanceBits` accepted `long.MinValue` (bit 63, a single bit), which
+`Pack` masks away, so a policy declaring it passed composition and every row it computed carried no trace of it.
+
+**Root cause.** The check tested for zero and for one bit, never against the range `Pack` keeps.
+
+**Fix.** Bit 63 is refused with `ArgumentException`, as zero and a multi-bit value are.
+
+**Verify.** `MemoryProvenanceTests.Bit_63_is_rejected` failed first (nothing thrown) and passes after; the provenance, salience and
+engine suites pass unchanged.
+
+**Introduced by.** `9a52ece8` (2026-08-17), which added the check.
+
+## 2026-12-20 — An import took an end's reason without the end
+
+**Symptom.** A code reading found that a graph import accepted a line with `endedReason` and neither `supersededAt` nor `validTo`, so
+the entry read as current under `Current` and `AsOf` while `StatesEnd`, and so reinforcement and co-activation, took it as history.
+
+**Root cause.** The reader refused a `supersededBy` without its instant, but checked nothing about a reason.
+
+**Fix.** `GraphPortableLines.Read` refuses such a line, naming it, before anything is written. Every shipped end sets `ValidTo` or
+`SupersededAt` with its reason, so no file Lyntai exports is refused.
+
+**Verify.** A new row of `GraphMemoryPortabilityTests.A_line_this_reader_cannot_honour_refuses_the_whole_file_and_writes_nothing`
+failed first (nothing thrown) and passes after; the portability, import and export suites pass unchanged.
+
+**Introduced by.** `3f9acdd7` (2026-10-30), which added ending with a reason and carried it in the file (D241).
+
+## 2026-12-20 — The scoring verifier endorsed candidates of a query-less recall
+
+**Symptom.** A code reading found that `ScoringVerificationPolicy` scored a recall with a blank query, which the graph engine hands
+it as an empty string, so the backend's best `EndorseCount` were endorsed and promoted on a recall that asked nothing to judge them
+against; `LlmMemoryVerificationPolicy` already gives no opinion there.
+
+**Root cause.** The policy guarded an empty candidate list and a non-positive `EndorseCount`, not a blank query.
+
+**Fix.** A blank query is `NoOpinion`, and the backend is not called.
+
+**Verify.** `ScoringVerificationPolicyTests.A_blank_query_gives_no_opinion_and_never_calls_the_backend` (empty and whitespace) failed
+first (judged) and passes after; the verification and verdict suites pass unchanged.
+
+**Introduced by.** `03b86341` (2026-09-15), which moved the policy into Core (D139).
+
+## 2026-12-20 — Subject linking linked one entry too many on a re-remember of an older entry
+
+**Symptom.** A code reading found that `SubjectLinkingPolicy` fetched `Links + 1` ids per subject on the assumption that the written
+entry was among them; on a re-remember of an older entry it was not, so the write linked `Links + 1` others.
+
+**Root cause.** The cap was the fetch's limit, and the written entry was skipped inside it rather than before it.
+
+**Fix.** The written entry is excluded, then the subject's ids are cut to `Links`.
+
+**Verify.** `MemoryLinkingTests.Subject_linking_links_Links_others_when_the_written_entry_is_not_among_the_newest` failed first (three
+links at `Links = 2`) and passes after; the linking, subject and relink suites pass unchanged.
+
+**Introduced by.** `73dbe8fc` (2026-11-28), which made linking a set of policies (D393).
+
+## 2026-12-20 — A walk's selector could expand an entry of another task
+
+**Symptom.** A code reading found that `MemoryWalk.WalkAsync` expanded each seed without `MemoryExpansion.TaskKey`, so a caller's
+`SeedSelector` handing back an entry of another task (ids are engine-wide) opened it and folded it, with its neighbours, into the
+walk's items, across the task boundary **D92** makes absolute.
+
+**Root cause.** The walk forwarded the query's detail, reading and lens to every expansion but not its task, and an expansion with
+no task admits any.
+
+**Fix.** Each expansion carries the query's task, so an entry of another task expands to nothing.
+
+**Verify.** `MemoryWalkExpansionTests.A_selector_cannot_expand_an_entry_of_another_task` failed first (the foreign entry among the
+items) and passes after; the walk, dreaming and lens suites pass unchanged.
+
+**Introduced by.** `ec557706` (2026-08-30), which added the walk; `59dc4089` (2026-11-28) gave the expansion its task and the walk did
+not pass it.
+
+## 2026-12-20 — A stale subject id used the subject seed source's cap
+
+**Symptom.** A code reading found that `SubjectSeedSource` cut its id list to `MemorySeedRequest.Limit` before resolving the ids,
+so an id whose entry is gone, listed first, cost a live entry the limit would have allowed.
+
+**Root cause.** `ids.Take(request.Limit)` ran before the missing nodes were skipped; the semantic source counts only nodes that came
+back.
+
+**Fix.** The cap counts resolved nodes, as `SemanticSeedSource` documents for its own.
+
+**Verify.** `SeedSourceTests.A_stale_subject_id_does_not_cost_a_live_seed_the_limit_would_allow` failed first (nothing seeded at a
+limit of one) and passes after; the seed and subject suites pass unchanged.
+
+**Introduced by.** `282ad663` (2026-08-31), which added the source.
+
+## 2026-12-20 — The semantic seed source seeded whatever entry a vector match named
+
+**Symptom.** A code reading found that `SemanticSeedSource` resolved each vector match by id and seeded the entry without checking
+it belonged to the query's task and scope, as every other seed does; a vector the index still holds under this address but naming
+another task's entry (an orphan, an id a store reused) crossed the task boundary **D92** makes absolute.
+
+**Root cause.** The source trusted the collection address to imply the entry's task and scope.
+
+**Fix.** A match whose entry lies outside the query's task, or its scope when one is stated, is skipped like a missing one, without
+using the cap.
+
+**Verify.** `SeedSourceTests.A_match_naming_an_entry_of_another_task_or_scope_is_not_seeded` failed first (the other task's entry
+seeded) and passes after; the seed, semantic and similarity suites pass unchanged.
+
+**Introduced by.** `f86325e1` (2026-08-31), which added the source.
+
+## 2026-12-20 — An explicit link from an entry to itself was silently dropped
+
+**Symptom.** A code reading found that `GraphMemoryEngine.LinkAsync(a, a)` returned as if it had linked, while a declared link refuses
+its entry as its own target. Every shipped store (`MemoryGraphState.PlanLink` for the in-process and file stores, the SQL stores'
+`from == to` guard) drops a self-edge, so nothing was written and the caller was not told; only a BYO store could have kept one.
+
+**Root cause.** `LinkAsync` checked the engine, the ids and the task, never that the two ids differed, and left the case to the store.
+
+**Fix.** It throws `ArgumentException` before it reads the store; `ILinkableMemory.LinkAsync` says so.
+
+**Verify.** `GraphMemoryBoundaryTests.Linking_an_entry_to_itself_is_refused_and_writes_no_edge` failed first (nothing thrown) and
+passes after; its `Degree` assertion held before the change too, since the store dropped the edge.
+
+**Introduced by.** `3a92276e` (2026-08-08), the 3.0 commit whose `LinkAsync` this is.
+
+## 2026-12-20 — A retried import never named the successor its interrupted attempt left unnamed
+
+**Symptom.** A code reading found that a graph import cut short after its inserts left each superseded entry ended with no
+`SupersededBy`, and the retry the import is meant to be repeated by never named it: a held entry is left as it is.
+
+**Root cause.** `GraphMemoryEngine.ImportAsync` named successors only for the entries the same call inserted.
+
+**Fix.** It also names one for a held entry that is ended at the file's instant with none named, which is exactly what a cut
+attempt leaves; naming it again changes nothing, and an entry held with an end of its own is still left alone. The instant is matched
+to the microsecond, which every store keeps: Postgres's `TIMESTAMPTZ` keeps no finer, and the file carries the source's 100 ns ticks,
+so an exact comparison never matched there. The named entry's revision moves, a write to a held entry that `docs/memory.md` and a note
+at the head of **D213** now state.
+
+**Verify.** `MemoryValidityPortabilityTests.A_retried_import_names_the_successor_the_cut_attempt_left_unnamed` failed first
+(`SupersededBy` null after the retry) and passes after, and so does
+`PostgresStorageTests.A_retried_import_names_the_unnamed_successor_whose_instant_postgres_kept_to_the_microsecond` (an end 0.7 µs
+past a microsecond); `Importing_twice_adds_nothing_and_never_changes_what_the_target_already_holds` passes unchanged.
+
+**Introduced by.** `05f1d8be` (2026-10-25), which landed an import's end with its insert and named the successor afterwards.
+
+## 2026-12-20 — Re-linking without an embedder removed every similarity edge and rebuilt none
+
+**Symptom.** A code reading found that `GraphMemoryEngine.RelinkAsync`, on an engine with a readable vector store and no available
+embedder, removed every `resembles` edge and wrote none back, and with an unreadable store skipped the `NotSupportedException`
+`IRelinkableMemory` documents.
+
+**Root cause.** The stored-vector probe was gated on `Enriches` (an index AND an embedder that can run), though it reads stored
+vectors and never embeds.
+
+**Fix.** The probe is gated on the index being wired; the refusal for an index that cannot hand a vector back follows from it. Every
+stored vector is read before an edge is removed, so an index failing mid-pass costs the call, never the edges. At `SimilarityK = 0` a
+re-link still removes `resembles` and rebuilds none, which is what a write does there, as before.
+
+**Verify.** `MemoryRelinkTests.Relinking_without_an_embedder_rebuilds_the_similarity_edges_from_the_stored_vectors` failed first
+(nothing rebuilt) and passes after, with the refusal asserted beside it; `A_vector_read_failing_during_a_relink_removes_no_edge`
+failed first (every re-linked edge gone) and passes after.
+
+**Introduced by.** `e3549dfd` (2026-11-28), which added re-linking (D395).
+
+## 2026-12-20 — A fused, filtering judge returned a short page, and `Answered` spoke of items it did not return
+
+**Symptom.** A code reading found two faults in the graph recall's cut. With `VerificationFilters` and
+`MemoryVerdictCombination.Fuse`, the page was cut before unendorsed items were removed, so it came back short while endorsed
+candidates sat below it. And `MemoryRecall.Answered` was true whenever the judge endorsed anything, though its contract speaks of
+the returned items, so a fused page holding no endorsement answered `true`.
+
+**Root cause.** The filter ran over `ordinary.Take(page)`, which under the partition only ever holds endorsements first, and
+`Answered` read `verdict.RelevantIds.Count`; both were right only while the partition was the one combination.
+
+**Fix.** `GraphMemoryEngine.RecallCoreAsync` filters the ordinary set, then takes the page, under either combination; the page as it
+would have been stays what is logged and explained, so a rejection on it is still observed. Under the partition the filter keeps an
+exact fact the bounded reserve left to compete, so one below the page now fills it too. An item pulled onto the page is explained
+where it is returned, ahead of the reserve. `Answered` is whether a returned item was endorsed.
+
+**Verify.** `MemoryVerdictFusionTests.Fused_and_filtering_the_page_is_filled_from_the_endorsed_candidates` (one item for two),
+`Fused_an_endorsement_below_the_page_does_not_make_the_page_answered` and
+`Fused_and_filtering_an_endorsement_pulled_onto_the_page_is_explained_ahead_of_the_reserve` (positions 3 and 2) failed first and pass
+after; the ordering, explanation and review-log facts pass unchanged.
+
+**Introduced by.** `0bb53bba` (2026-09-04), which added `MemoryVerdictCombination.Fuse` and so a page that does not lead with its
+endorsements; under the partition neither fault could occur.
+
+## 2026-12-20 — A bounded authoritative reserve took the exact facts gathered first, not the ones ranked highest
+
+**Symptom.** A code reading found that with `GraphMemoryOptions.AuthoritativeReserve` below the number of authoritative candidates,
+the reserve took them in gather order, so the exact fact the policy ranked first could be left to compete as ordinary material. The
+default reserve (the limit) is the same cut once exact facts outnumber the limit, and in either case the order is the one returned
+and the one co-recall edges are written from.
+
+**Root cause.** `ReserveAuthoritative` built its list from the candidate set and kept the policy's score but not its order.
+
+**Fix.** The authoritative candidates are ordered by the policy's rank before `Take(reserve)`, bounded or not; one the policy dropped
+follows, in gather order, so a policy that ranks no exact fact reserves as before.
+
+**Verify.** `GraphMemoryRankingGoldenTests.A_bounded_reserve_takes_the_exact_facts_the_policy_ranked_highest` failed first
+(the newest, lower-ranked fact was reserved) and passes after; the reserve's other golden facts pass unchanged.
+
+**Introduced by.** `4199069c` (2026-08-14), the 3.0 commit that added the reserve.
+
+## 2026-12-20 — The derivable prune deleted an entry promoted or ended after it read the scope
+
+**Symptom.** A code reading found that `GraphMemoryEngine.PruneAsync`, on its derivable path, picked the entries to delete from a
+scan and then deleted them unconditionally, so an entry raised to Authoritative, ended or reinforced in between was removed; and it
+dropped a scope's vector collection when none of the SCANNED entries survived, taking the vector of one another instance wrote since.
+
+**Root cause.** The scan is a snapshot, nothing serializes a write with it, and `IMemoryGraphStore.DeleteAsync` has no condition.
+The in-store path is one statement and is not affected.
+
+**Fix.** Each entry the scan condemns is read again, judged by the same criterion as it stands then, and deleted straight after; a
+first version re-read them all and then deleted them in one batch, which moved the window rather than narrowing it. What survives is
+read after the deletes, and a collection is dropped only if nothing survives in it. **What remains:** the delete is unconditional, so a
+write landing between one entry's read and its own delete (one round trip) is still lost, and so is a vector another instance indexes
+after that last read. Closing either needs a conditional delete on `IMemoryGraphStore`, a store-contract question left to the steward.
+
+**Verify.** `MemoryAuthoritativeSurvivalTests.An_entry_promoted_or_ended_after_the_derivable_prune_read_the_scope_survives_it`
+deleted all three entries before the change and deletes one after;
+`An_entry_promoted_while_a_later_entry_is_judged_survives_the_derivable_prune` and
+`MemoryRemovalCompletenessTests.An_entry_written_while_the_derivable_prune_ran_keeps_its_vector` failed against the batch version and
+pass after.
+
+**Introduced by.** `4199069c` (2026-08-14), the 3.0 commit that added the engine-side prune.
+
+## 2026-12-20 — A keyed write whose declared link failed was answered by its receipt and never linked
+
+**Symptom.** A code reading found that a keyed `RememberAsync` or `SupersedeAsync` with `MemoryWrite.Links` committed the entry and
+its receipt, then wrote the links; when that write failed, the retry was answered from the receipt and the links were never written,
+against `Links`' "they hold or the write throws". A repeat naming other links was answered too.
+
+**Root cause.** The replay returned before anything after the store call, and neither fingerprint held `Links`.
+
+**Fix.** A replay (the engine's, and the store's racing one) writes the declared links its entry does not hold, read through
+`ITypedLinkMemoryGraphStore`, which every receipt-holding store implements; a first version restamped every declared link on every
+repeat, which reset the edges' age and broke the keyed contract that a repeat applies nothing. Both fingerprints fold in the links as
+resolved ids, only when stated. Keyed writes and `Links` both arrived after 3.5.3, so no stored receipt predates the change.
+
+**Verify.** `MemoryReceiptTests.A_keyed_write_whose_declared_link_failed_writes_it_on_the_retry_its_receipt_answers`,
+`A_keyed_write_naming_other_links_is_another_call`, `A_keyed_repeat_restamps_no_declared_link_the_first_call_wrote` and
+`A_keyed_supersession_whose_declared_link_failed_writes_it_on_the_retry_and_states_its_links` failed first and pass after;
+`A_keyed_supersession_repeat_restamps_no_declared_link_the_first_call_wrote` pins the supersession path.
+
+**Introduced by.** `e2b3dc6d` (2026-11-28), which added declared links after the keyed replay of `6ee27d48` (2026-10-31, D242).
 ## 2026-12-20 — a BYO SQLite connection factory was not told what each connection must carry
 
 **Symptom.** A reading found that `UseSqliteStorage(factory)`'s doc asked only for SQLite connections, while the stores rely on two
