@@ -77,8 +77,8 @@ public interface IMemoryViewCheck
 
 /// <summary>What a view recalls: <see cref="MemoryQuery"/> without a task, which the view fixes.</summary>
 /// <param name="Query">Optional relevance query; null or whitespace recalls the most recent.</param>
-/// <param name="Scope">Optional scope filter; null recalls across the task's scopes.</param>
-/// <param name="Limit">Maximum items; null takes the engine's default.</param>
+/// <param name="Scope">As <see cref="MemoryQuery.Scope"/>: on a graph view it narrows the seeds, not the page.</param>
+/// <param name="Limit">As <see cref="MemoryQuery.Limit"/>: null takes the engine's default, and zero or less returns no items.</param>
 /// <param name="CharBudget">Maximum characters; null takes the engine's configured budget.</param>
 /// <param name="RankingPolicyName">As <see cref="MemoryQuery.RankingPolicyName"/>.</param>
 /// <param name="Detail">As <see cref="MemoryQuery.Detail"/>.</param>

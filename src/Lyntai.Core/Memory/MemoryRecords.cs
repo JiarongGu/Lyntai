@@ -119,9 +119,10 @@ public enum MemoryDetail
 
 /// <summary>What to recall.</summary>
 /// <param name="TaskKey">The consumer/purpose to recall within.</param>
-/// <param name="Scope">The variant whose entries SEED the recall; null seeds from every scope of the task. It narrows the
-/// seeds, not the page: a graph recall's hops follow edges anywhere inside the task, so an entry of another scope one hop
-/// from a seed can be returned (<c>docs/DECISIONS.md</c> D405). The task is the isolation boundary.</param>
+/// <param name="Scope">The variant to recall from; null recalls across the task's scopes. A lexical, semantic or curated engine
+/// returns only that scope's entries (a curated read with no query also keeps the catalog's entries that name no scope). On a
+/// graph engine it narrows the SEEDS, not the page: hops follow edges anywhere inside the task, so an entry of another scope
+/// one hop from a seed can be returned (<c>docs/DECISIONS.md</c> D405). The task is the isolation boundary.</param>
 /// <param name="Query">Optional relevance query; null or whitespace recalls the most recent.</param>
 /// <param name="Limit">Maximum items; null takes the engine's default. Zero or less returns no items, on every
 /// engine and a blend, never "unbounded".</param>

@@ -9508,7 +9508,7 @@ agree on it (SQLite's `NOT NULL` columns refuse a `NaN`, which the others store)
 **Standing.** Decided by the steward; carried out by the agent fixing the engines' disagreement. Built.
 
 **Decided.** `MemoryQuery.Limit` of zero or less returns an empty page from every shipped engine, with a query or without one, and a
-blend cuts what its members returned to nothing. Null stays the engine's default. `MemoryEngineContract.A_non_positive_limit_returns_no_items`
+blend and its view cut what their members returned to nothing. Null stays the engine's default. `MemoryEngineContract.A_non_positive_limit_returns_no_items`
 holds every engine to it, so a new engine inherits the fact.
 
 **Why.** The graph engine and the stores already read a non-positive limit as asking for nothing, and the curated engine's query-less
@@ -9525,7 +9525,8 @@ computed limit that underflows to zero read the whole task.
 **Standing.** Decided by the steward; documented by the agent, with no code change. Built.
 
 **Decided.** `MemoryQuery.Scope` chooses which entries SEED a graph recall; traversal follows edges anywhere inside the task, so a recall
-naming one scope may return another scope's entry one hop from a seed. `MemoryRecallReachTests` pins it.
+naming one scope may return another scope's entry one hop from a seed. The lexical, semantic and curated engines have no hops, and
+return only the named scope's entries. `MemoryRecallReachTests` pins the graph reading.
 
 **Why.** **D92** made the task the isolation boundary, and cross-scope edges exist by design: thread linking reads every scope of the
 task, and a scopeless recall writes recalled-together edges between scopes. A scope is a variant within a task, not a wall inside it.
@@ -9540,9 +9541,10 @@ written-but-never-walked edge D92 refused, and a host that must hide material ke
 
 **Standing.** Decided by the steward; documented by the agent, with no code change. Built.
 
-**Decided.** A recall writes `recalled-with` edges among its top hits whatever their grade, and a walk follows an authoritative entry's
-edges as it follows any entry's. What an authoritative entry skips is the review log and reinforcement, because its retrievability is
-fixed at 1. `MemoryRecallReachTests` pins it.
+**Decided.** A recall writes `recalled-with` edges among what it reinforces whatever their grade, and a walk follows an authoritative
+entry's edges as it follows any entry's. Under a judging verifier only what the judge endorsed is linked, so an authoritative entry
+reserved out of what the judge is shown takes none from that recall. What an authoritative entry skips is the review log and its own
+touch, because its retrievability is fixed at 1. `MemoryRecallReachTests` pins the walk and the judged arm.
 
 **Why.** The edges record what was read together, which is as true of an exact fact as of any other, and a walk from an exact fact is how
 its context is reached.

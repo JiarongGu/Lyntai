@@ -392,11 +392,11 @@ public sealed class CompositeMemoryEngine
         // it. Making the sub-authoritative order better needs a cross-engine measurement this repository has
         // no instrument for — and building a bad one would produce numbers nobody can act on, which is the
         // failure §5.7.0 was written after.
-        // Only an EXPLICIT limit cuts, and a non-positive one cuts to nothing, as on every member. `Limit: null` documents "the engine's default", and a composite has no
-        // default of its own — each member already applied its own — so the honest answer is what the members
-        // returned. Inventing a constant here would silently truncate a blend somebody deliberately
-        // configured, which is a behaviour change wearing a bug fix's clothes; what a composite's own default
-        // should be is a real design question and does not get settled by a magic number in this method.
+        // Only an EXPLICIT limit cuts, and a non-positive one cuts to nothing, as on every member. `Limit: null`
+        // documents "the engine's default", and a composite has no default of its own — each member applied its
+        // own — so the honest answer is what the members returned. Inventing a constant here would silently
+        // truncate a blend somebody deliberately configured, a behaviour change wearing a bug fix's clothes;
+        // what a composite's own default should be is a real design question, not settled by a magic number.
         if (query.Limit is { } limit && items.Count > Math.Max(limit, 0))
             items = [.. items
                 .OrderByDescending(i => i.Grade == MemoryGrade.Authoritative)
