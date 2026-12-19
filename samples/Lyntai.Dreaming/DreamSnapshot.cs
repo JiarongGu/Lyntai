@@ -25,11 +25,12 @@ public sealed record DreamOptions(string ClientName, int? WindowSize = null, int
     /// <summary>Recipe variants, alone or together. The default is <see cref="DreamRecipe.Incremental"/>.</summary>
     public DreamRecipe Recipe { get; init; } = DreamRecipe.Incremental;
 
-    /// <summary>How hard the separate check is on each proposal. The default is Soft.</summary>
+    /// <summary>How hard the separate check is on each proposal. The default is Soft; deleting originals refuses Off.</summary>
     public DreamCheck Check { get; init; } = DreamCheck.Soft;
 }
 
-/// <summary>How hard the separate check judges a proposal against its sources.</summary>
+/// <summary>How hard the separate check judges a proposal against its sources. Every level but Off checks a fold
+/// that deletes its originals for each source's fact and reason.</summary>
 public enum DreamCheck
 {
     /// <summary>Every claim is audited in detail, and a merge must keep every original it folds.</summary>
@@ -37,29 +38,30 @@ public enum DreamCheck
     /// <summary>Only a contradiction or a misattribution rejects. A summary may leave details out unless it deletes
     /// the originals it folds. An unsupported statement becomes an intuition.</summary>
     Soft = 1,
-    /// <summary>No separate check.</summary>
+    /// <summary>No separate check. Refused with DeleteOriginals.</summary>
     Off = 2,
 }
 
-/// <summary>Switches a host turns on to measure a recipe variant against the checked default.</summary>
+/// <summary>Switches a host combines to measure a recipe variant against the <see cref="Incremental"/> default.
+/// A switch that would change nothing alone is refused: LinkedRows needs CompactRows, NearestOnly needs Increment.</summary>
 [Flags]
 public enum DreamRecipe
 {
-    /// <summary>Full rows, and a separate check of every rule, topic and merge.</summary>
+    /// <summary>No switch: full rows over every source.</summary>
     Checked = 0,
     /// <summary>Rows carry only number, kind, date and text, unescaped. A field every row of a window shares is stated once.</summary>
     CompactRows = 1,
     /// <summary>With CompactRows, a row lists the window rows already linked to it: graph links, the active
     /// generation's links and the host's own relations (DreamSourcePolicy.Related).</summary>
-    LinkedRows = 4,
+    LinkedRows = 2,
     /// <summary>A link must state the use it enables for an agent, and the instruction carries invented examples.</summary>
-    LinkUse = 8,
-    /// <summary>Seed windows only with sources the active generation has not read, changed or deferred; each still
-    /// gathers its nearest neighbours and the dreams it touches. The rest keep the active generation.</summary>
-    Increment = 16,
+    LinkUse = 4,
+    /// <summary>Seed windows only with sources the active generation has not read, changed or deferred, oldest
+    /// first; each still gathers its nearest neighbours and the dreams it touches. The rest keep the active generation.</summary>
+    Increment = 8,
     /// <summary>With Increment, each new entry brings only its three nearest read neighbours and a window reopens
-    /// at most three earlier dreams that share its seed's words, so one window holds many new entries.</summary>
-    NearestOnly = 32,
+    /// at most three earlier dreams per 200 rows, at least one, that share its seed's words.</summary>
+    NearestOnly = 16,
     /// <summary>The default: compact linked rows with the link contract, dreaming each increment beside its
     /// nearest neighbours, so a dream's cost follows what was added rather than the size of the memory.</summary>
     Incremental = CompactRows | LinkedRows | LinkUse | Increment | NearestOnly,
@@ -103,7 +105,8 @@ public sealed record DreamCall(string Client, string? Provider, string? Model, T
 public sealed record DreamGeneration(Guid Id, DateTimeOffset ProposedAt, ImmutableDictionary<string, string> Inputs,
     ImmutableArray<DreamChange> Changes, ImmutableArray<DreamCall> Calls)
 {
-    /// <summary>Sources omitted from model windows because of size, insufficient distinct evidence or call limits.</summary>
+    /// <summary>Sources a later dream still reads (Deferred): omitted from model windows because of size, insufficient
+    /// distinct evidence or call limits, or in a window whose call or check did not answer.</summary>
     public int SkippedSources { get; init; }
     public ImmutableArray<string> Deferred { get; init; } = [];
     public bool DeleteOriginals { get; init; }

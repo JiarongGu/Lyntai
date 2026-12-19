@@ -74,8 +74,11 @@ internal static class DreamWindows
         }
         var deferred = snapshot.Active?.Deferred ?? [];
         var unread = options.Recipe.HasFlag(DreamRecipe.Increment) ? snapshot.Unread.ToHashSet() : null;
-        var close = unread != null && options.Recipe.HasFlag(DreamRecipe.NearestOnly);
-        const int Nearest = 3;
+        var close = options.Recipe.HasFlag(DreamRecipe.NearestOnly);
+        // Three neighbours per new entry is a share of any window. Reopened dreams are a count per window, so they
+        // scale with it: three per 200 rows as measured, and at least one (D399).
+        const int Nearest = 3, MeasuredRows = 200;
+        var reopen = Math.Max(1, limit * Nearest / MeasuredRows);
         async Task<Dictionary<string, double>> Near(DreamSource anchor)
         {
             var near = new Dictionary<string, double>();
@@ -87,6 +90,7 @@ internal static class DreamWindows
                     MemoryEdgeKinds.PrecedesInThread or MemoryEdgeKinds.FollowsInThread => 2,
                     _ => 1,
                 });
+            // Probe only the lexical index. The owner's update candidates may invoke an embedder.
             if (index != null && snapshot.Selection.GraphEngine is { } engine)
                 foreach (var match in await index.SeedAsync(engine, snapshot.Selection.TaskKey, snapshot.Selection.Scope, anchor.Text, limit, ct))
                     if (match.Matched == true) Boost(FormattableString.Invariant($"graph/{match.Id}"), 1);
@@ -105,25 +109,8 @@ internal static class DreamWindows
                     ?? deferred.Select(k => pending.GetValueOrDefault(k)).FirstOrDefault(s => s != null)
                     ?? pending.Values.First();
             if (seed == null) yield break;
-            var related = new Dictionary<string, double>();
-            void Boost(string key, double weight) => related[key] = related.GetValueOrDefault(key) + weight;
-            foreach (var (_, to, kind) in edges[seed.Key])
-                Boost(FormattableString.Invariant($"graph/{to}"), kind switch
-                {
-                    MemoryEdgeKinds.Precedes or MemoryEdgeKinds.Follows => 0.05,
-                    MemoryEdgeKinds.PrecedesInThread or MemoryEdgeKinds.FollowsInThread => 2,
-                    _ => 1,
-                });
-            if (index != null && snapshot.Selection.GraphEngine is { } engine)
-            {
-                // Probe only the lexical index. The owner's update candidates may invoke an embedder.
-                var selection = snapshot.Selection;
-                foreach (var match in await index.SeedAsync(engine, selection.TaskKey, selection.Scope, seed.Text, limit, ct))
-                    if (match.Matched == true) Boost(FormattableString.Invariant($"graph/{match.Id}"), 1);
-            }
-            double Affinity(DreamSource s) => related.GetValueOrDefault(s.Key) +
-                words[s.Key].Where(words[seed.Key].Contains).Sum(w => 1d / frequency[w]) +
-                (seed.Sequence != null && s.Sequence != null ? 0.1 / (1 + Math.Abs(seed.Sequence.Value - s.Sequence.Value)) : 0);
+            var related = await Near(seed);
+            double Affinity(DreamSource s) => Close(seed, related, s);
 
             var window = new List<DreamSource>();
             var remaining = capacity;
@@ -140,7 +127,7 @@ internal static class DreamWindows
             pending.Remove(seed.Key);
             foreach (var parent in previous.Values.Where(p => p.Evidence.Any(e => e.Quote.Length > 0))
                 .OrderByDescending(c => Words(c.Text).Count(words[seed.Key].Contains))
-                .Where(c => !close || Words(c.Text).Any(words[seed.Key].Contains)).Take(close ? Nearest : int.MaxValue))
+                .Where(c => !close || Words(c.Text).Any(words[seed.Key].Contains)).Take(close ? reopen : int.MaxValue))
             {
                 // Reopen the complete support together. A compacted parent has no surviving originals.
                 var support = parent.Evidence.Where(e => e.Quote.Length > 0).Select(e => e.Key)
@@ -156,9 +143,8 @@ internal static class DreamWindows
             if (close)
             {
                 // Each new entry brings its nearest read neighbours; the next new entry is the one closest to the seed.
-                for (var anchor = seed; ;)
+                for (var (anchor, near) = (seed, related); ; near = await Near(anchor))
                 {
-                    var near = await Near(anchor);
                     foreach (var source in pending.Values.Where(s => !unread!.Contains(s.Key))
                         .Select(s => (Source: s, Score: Close(anchor, near, s))).Where(x => x.Score > 0)
                         .OrderByDescending(x => x.Score).Take(Nearest).Select(x => x.Source).ToArray())

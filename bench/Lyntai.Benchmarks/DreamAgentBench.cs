@@ -84,7 +84,9 @@ internal static partial class DreamAgentBench
                 {
                     if ((await journal.ReadAsync(book)).Active != null) return;
                     var clock = Stopwatch.StartNew();
-                    var plan = await journal.DreamAsync(book, new("synthesis", 112, 4096, 65536, 12));
+                    // The recipe this bench's records were made with, not the sample's later default (D399).
+                    var plan = await journal.DreamAsync(book, new("synthesis", 112, 4096, 65536, 12)
+                        { Recipe = DreamRecipe.Checked, Check = DreamCheck.Hard });
                     var gen = plan.After;
                     Console.WriteLine($"{id}/{book}: {clock.Elapsed.TotalSeconds:F1}s {gen.Calls.Length} calls " +
                         $"{gen.Calls.Sum(c => c.Usage?.InputTokens)} in {gen.Calls.Sum(c => c.Usage?.OutputTokens)} out " +

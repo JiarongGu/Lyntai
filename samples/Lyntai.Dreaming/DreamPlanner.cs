@@ -75,6 +75,12 @@ internal static partial class DreamPlanner
     {
         if (options is { WindowSize: <= 0 } or { MaxTokens: <= 0 } or { MaxPromptBytes: <= 0 } or { MaxCalls: <= 0 })
             throw new ArgumentOutOfRangeException(nameof(options));
+        if (options is { Recipe: var flags } && ((flags & ~DreamRecipe.Incremental) != 0 ||
+            (flags.HasFlag(DreamRecipe.LinkedRows) && !flags.HasFlag(DreamRecipe.CompactRows)) ||
+            (flags.HasFlag(DreamRecipe.NearestOnly) && !flags.HasFlag(DreamRecipe.Increment))))
+            throw new ArgumentException("LinkedRows needs CompactRows and NearestOnly needs Increment.", nameof(options));
+        if (options is { Check: var level } && (!Enum.IsDefined(level) || (options.DeleteOriginals && level == DreamCheck.Off)))
+            throw new ArgumentException("A fold that deletes its originals needs a check.", nameof(options));
 
         var proposedAt = DateTimeOffset.UtcNow;
         var recipe = options?.Recipe ?? DreamRecipe.Checked;
@@ -120,7 +126,6 @@ internal static partial class DreamPlanner
             {
                 ct.ThrowIfCancellationRequested();
                 if (calls.Count >= options.MaxCalls) break;
-                deferred.ExceptWith(window.Select(s => s.Key));
                 var indexOfCall = calls.Count;
                 var prompt = rebuild == null ? instruction : instruction + DreamWindows.Rebuild;
                 var (call, proposals) = await AskAsync(clients, options, prompt, schema, "changes", data, ct);
@@ -140,8 +145,10 @@ internal static partial class DreamPlanner
                     }
                     pending.Add(change);
                 }
-                var verified = await CheckAsync([.. pending.Where(NeedsCheck)], window, previous,
+                var (verified, checkedAll) = await CheckAsync([.. pending.Where(NeedsCheck)], window, previous,
                     clients, options, calls, ct);
+                // A window is read only once its call answered and every proposal it made was checked.
+                if (call.Status == DreamCallStatus.Readable && checkedAll) deferred.ExceptWith(window.Select(s => s.Key));
                 foreach (var change in pending)
                 {
                     var check = verified.GetValueOrDefault(change);
@@ -149,7 +156,7 @@ internal static partial class DreamPlanner
                     {
                         CallIndex = indexOfCall,
                         Rebuilds = rebuild,
-                        IntuitionAt = check?.Support.Any(ids => ids.Length == 0) == true ? proposedAt : change.IntuitionAt,
+                        IntuitionAt = check?.Support.Any(ids => ids.Length == 0) == true ? proposedAt : null,
                     };
                     if ((NeedsCheck(change) && check == null) ||
                         texts.Contains(change.Text) || texts.Contains(proposal.DisplayText) ||

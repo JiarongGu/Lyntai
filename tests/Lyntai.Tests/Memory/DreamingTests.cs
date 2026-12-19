@@ -226,28 +226,44 @@ public class DreamingTests
     public async Task A_blended_page_gives_some_places_to_the_other_lens_and_shows_no_entry_twice()
     {
         using var db = new TempDb();
-        using var host = Host(db, Observations);
+        using var host = Host(db);
+        var engine = host.GetRequiredService<IMemoryEngineFactory>().Get("work/graph");
+        foreach (var text in new[] { "the north path is closed", "path repairs start monday",
+            "a ballad about the path and the long winding road", "path path path signs" })
+            await engine.RememberAsync(new("task", "a", text));
         var journal = host.GetRequiredService<DreamJournal>();
-        var book = await Seed(host);
-        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, Reflect)));
+        var book = await journal.CreateAsync(new("task", "a", GraphEngine: engine.Name));
         var graph = await (await journal.ReadAsync(book)).BuildAsync();
+        // Opening one entry under wander reinforces it there; lookup ranks without retrievability, so the two differ.
+        var closed = Assert.Single((await graph.RecallAsync(new("task", "a", "closed") { Lens = MemoryLenses.Lookup })).Items);
+        for (var i = 0; i < 5; i++)
+            await graph.ExpandAsync(new MemoryExpansion(closed.Reference) { Lens = MemoryLenses.Wander });
         var wander = new MemoryQuery("task", "a", "path", Limit: 3, Detail: MemoryDetail.Full) { Lens = MemoryLenses.Wander };
         var lookup = wander with { Lens = MemoryLenses.Lookup };
-        async Task<List<MemoryRef>> Page(MemoryQuery q, DreamBlend? blend = null) =>
-            [.. (await graph.RecallAsync(q, blend == null ? null : new DreamArrangement { Blend = blend })).Items.Select(i => i.Reference)];
-        List<MemoryRef> Expected(List<MemoryRef> first, List<MemoryRef> then) => [.. first.Concat(then).Distinct().Take(3)];
+        async Task<List<string>> Page(MemoryQuery q, DreamBlend? blend = null) =>
+            [.. (await graph.RecallAsync(q, blend == null ? null : new DreamArrangement { Blend = blend })).Items.Select(i => i.Content!)];
+        // DreamBlend's contract: Count places at the head when Lead, else after the query's own ranking fills the rest.
+        static List<string> Expected(List<string> own, List<string> other, int count, bool lead) =>
+            [.. (lead ? other.Take(count).Concat(own).Concat(other.Skip(count))
+                : own.Take(3 - count).Concat(other).Concat(own.Skip(3 - count))).Distinct().Take(3)];
         var (own, other) = (await Page(wander), await Page(lookup));
         Assert.Equal(3, own.Count);
+        Assert.NotEqual(own, other);
         Assert.Equal(own, await Page(wander, null));
-        Assert.Equal(own, [.. (await graph.RecallAsync(wander, new DreamArrangement())).Items.Select(i => i.Reference)]);
-        Assert.Equal(Expected([other[0]], own), await Page(wander, new(MemoryLenses.Lookup, 1, Lead: true)));
-        Assert.Equal(Expected(other[..2], own), await Page(lookup, new(MemoryLenses.Wander, 1)));
+        Assert.Equal(own, [.. (await graph.RecallAsync(wander, new DreamArrangement())).Items.Select(i => i.Content!)]);
+        var led = await Page(wander, new(MemoryLenses.Lookup, 2, Lead: true));
+        Assert.Equal(Expected(own, other, 2, true), led);
+        Assert.NotEqual(own, led);
+        var given = await Page(lookup, new(MemoryLenses.Wander, 1));
+        Assert.Equal(Expected(other, own, 1, false), given);
+        Assert.NotEqual(other, given);
         var all = await Page(wander with { Limit = 12 }, new(MemoryLenses.Lookup, 12, Lead: true));
         Assert.Equal(all.Distinct().Count(), all.Count);
-        var tight = await graph.RecallAsync(wander with { CharBudget = 1 },
-            new DreamArrangement { Blend = new(MemoryLenses.Lookup, 1, Lead: true) });
-        Assert.Equal(other[0], Assert.Single(tight.Items).Reference);
+        // The engine's cut: an entry past the budget is skipped and a later one that fits still takes the place.
+        var budget = led[0].Length + led[2].Length;
+        Assert.True(led[1].Length > led[2].Length);
+        var tight = await Page(wander with { CharBudget = budget }, new(MemoryLenses.Lookup, 2, Lead: true));
+        Assert.Equal([led[0], led[2]], tight);
     }
 
     [Fact]
@@ -720,6 +736,7 @@ public class DreamingTests
         var book = await Seed(host);
         var huge = new string('海', 8000);
         await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", huge, taskKey: "task", scope: "a");
+        _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
         var plan = await host.GetRequiredService<DreamJournal>().DreamAsync(book, Reflect);
         Assert.Contains(plan.Before.Sources, s => s.Text == huge);
         var request = Assert.Single(_first.Calls);
@@ -744,7 +761,8 @@ public class DreamingTests
         var plan = await host.GetRequiredService<DreamJournal>().DreamAsync(book, Reflect with { WindowSize = 2 });
         Assert.Equal(8, _first.Calls.Count);
         Assert.Equal(8, plan.After.Calls.Length);
-        Assert.Equal(4, plan.After.SkippedSources);
+        // No window answered, so every source is still unread.
+        Assert.Equal(plan.Before.Sources.Length, plan.After.SkippedSources);
         Assert.All(plan.After.Calls, call => Assert.Equal(DreamCallStatus.InvalidResponse, call.Status));
     }
 
@@ -760,6 +778,7 @@ public class DreamingTests
             await chat.AppendMessageAsync("input", "user", $"{i} {new string('海', 100)}");
         var book = await journal.CreateAsync(new("task", "a", "input"));
         var options = Reflect with { MaxTokens = 89, MaxPromptBytes = 3400, MaxCalls = 2 };
+        for (var i = 0; i < 2; i++) _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
         var plan = await journal.DreamAsync(book, options);
         Assert.Equal(2, _first.Calls.Count);
         Assert.Equal(2, plan.After.SkippedSources);
@@ -897,11 +916,103 @@ public class DreamingTests
         foreach (var text in new[] { "quartz restored", "ripe bananas" })
             await notes.AddAsync("note", text, taskKey: "task", scope: "a");
         var recipe = options.Recipe | DreamRecipe.Increment | (nearest ? DreamRecipe.NearestOnly : 0);
+        _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
         var plan = await journal.DreamAsync(book, options with { Recipe = recipe });
         var data = Assert.Single(_first.Calls.Skip(earlier)).Messages.Last().Content!;
         Assert.All(new[] { "quartz restored", "ripe bananas", "quartz failed", "check bananas", "buy bananas" }, t => Assert.Contains(t, data));
         Assert.Equal(!nearest, data.Contains("plum"));
         Assert.Equal(0, plan.After.SkippedSources);
+    }
+
+    [Fact]
+    public async Task The_default_recipe_dreams_a_base_then_only_what_was_added_across_restart_and_undo()
+    {
+        using var db = new TempDb();
+        var options = new DreamOptions("reflect");
+        long book;
+        Guid first;
+        using (var host = Host(db, Observations))
+        {
+            book = await Seed(host);
+            var journal = host.GetRequiredService<DreamJournal>();
+            _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+            var plan = await journal.DreamAsync(book, options);
+            Assert.Equal(3, plan.After.Changes.Length);
+            Assert.Empty(plan.After.Deferred);
+            Assert.True(await journal.ApplyAsync(plan));
+            first = plan.After.Id;
+        }
+        using var reopened = Host(db, Observations);
+        var dreams = reopened.GetRequiredService<DreamJournal>();
+        Assert.Equal(first, (await dreams.ReadAsync(book)).Active!.Id);
+        var earlier = _first.Calls.Count;
+        var idle = await dreams.DreamAsync(book, options);
+        Assert.Equal(earlier, _first.Calls.Count);
+        Assert.False(await dreams.ApplyAsync(idle));
+        await reopened.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", "probe the runner path again", taskKey: "task", scope: "a");
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"link","text":"Same path","use":"Check the path before rerunning","evidence":[{"source":1},{"source":2}]}]}
+            """, ProviderVerdict.Ok));
+        var next = await dreams.DreamAsync(book, options);
+        var data = Assert.Single(_first.Calls.Skip(earlier)).Messages.Last().Content!;
+        Assert.Contains("probe the runner path again", data);
+        Assert.DoesNotContain("Diagnosing command discovery", data);
+        Assert.Equal("link", Assert.Single(next.After.Changes).Kind);
+        Assert.Empty(next.After.Deferred);
+        Assert.True(await dreams.ApplyAsync(next));
+        var saved = await dreams.ReadAsync(book);
+        Assert.Equal(4, saved.Active!.Outputs.Count());
+        Assert.True(await dreams.UndoAsync(book, next.After.Id, saved.Revision));
+        Assert.Equal(first, (await dreams.ReadAsync(book)).Active!.Id);
+    }
+
+    private async Task<(ServiceProvider Host, DreamJournal Journal, long Book)> Quartz(TempDb db, string answer)
+    {
+        var host = Host(db, Observations);
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        foreach (var i in Enumerable.Range(1, 6))
+            await notes.AddAsync("note", $"quartz {i}", taskKey: "task", scope: "a");
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await journal.CreateAsync(new("task", "a"));
+        _first.Replies.Enqueue(new(answer, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
+        await notes.AddAsync("note", "quartz omega", taskKey: "task", scope: "a");
+        _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        return (host, journal, book);
+    }
+
+    private System.Text.Json.JsonElement[] LastRows()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(_first.Calls.Last().Messages.Last().Content!);
+        return [.. doc.RootElement.GetProperty("rows").EnumerateArray().Select(r => r.Clone())];
+    }
+
+    [Fact]
+    public async Task The_default_brings_each_new_entry_at_most_three_read_neighbours()
+    {
+        using var db = new TempDb();
+        var (host, journal, book) = await Quartz(db, """
+            {"changes":[{"kind":"link","text":"Quartz","use":"Compare the two","evidence":[{"source":1},{"source":2}]}]}
+            """);
+        using var _ = host;
+        await journal.DreamAsync(book, new("reflect"));
+        var rows = LastRows();
+        Assert.Equal(4, rows.Length);
+        Assert.Contains(rows, r => r.GetProperty("text").GetString() == "quartz omega");
+    }
+
+    [Theory]
+    [InlineData(12, 1)]
+    [InlineData(200, 3)]
+    public async Task A_window_reopens_earlier_dreams_in_the_share_measured_at_two_hundred_rows(int window, int reopened)
+    {
+        using var db = new TempDb();
+        var topics = string.Join(',', Enumerable.Range(1, 5).Select(i =>
+            $$"""{"kind":"topic","text":"Quartz topic {{i}}","evidence":[{"source":{{i}}},{"source":{{i + 1}}}]}"""));
+        var (host, journal, book) = await Quartz(db, $$"""{"changes":[{{topics}}]}""");
+        using var _ = host;
+        await journal.DreamAsync(book, new("reflect", WindowSize: window));
+        Assert.Equal(reopened, LastRows().Count(r => r.GetProperty("kind").GetString() == "dream"));
     }
 
     [Fact]

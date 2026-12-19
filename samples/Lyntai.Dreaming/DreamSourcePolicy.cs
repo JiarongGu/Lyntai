@@ -6,8 +6,10 @@ namespace Lyntai.Dreaming;
 
 /// <summary>Share the curated engine's grading delegate. The predicates restrict each input to originals
 /// using the host's own provenance conventions, in addition to the recipe's cache and projection checks.
-/// Related names the source keys a host already relates to a source outside the graph; it is shown to the
-/// model under DreamRecipe.LinkedRows only, never grouped on or imported into a reading.</summary>
+/// Related names the source keys (<c>note/{id}</c>, <c>event/{id}</c>, <c>log/{id}</c>, <c>graph/{id}</c>) a host
+/// already relates to a source outside the graph. Notes, events and log entries have no graph links, so without
+/// it their rows list only the links an earlier dream made. It is shown to the model under DreamRecipe.LinkedRows only, never grouped on or
+/// imported into a reading.</summary>
 public sealed record DreamSourcePolicy(
     Func<CuratedMemory, MemoryGrade>? Grade = null,
     Func<CuratedMemory, bool>? IsOriginalNote = null,

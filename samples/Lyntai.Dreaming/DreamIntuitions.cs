@@ -57,8 +57,9 @@ public sealed partial class DreamSnapshot
         if (!Enum.IsDefined(feedback)) throw new ArgumentOutOfRangeException(nameof(feedback));
         var claim = Active?.Outputs.SingleOrDefault(c => c.Key == key && c.IntuitionAt.HasValue)
             ?? throw new ArgumentException("Name an active intuition in this reading.", nameof(key));
-        // Feedback publishes against today's fingerprints without consuming the next dream's evidence.
-        var deferred = Active!.Deferred.Union(Sources.Select(s => s.Key).Except(Active.Inputs.Keys)).ToImmutableArray();
+        // Feedback publishes against today's fingerprints without consuming the next dream's evidence: every source
+        // the head has not read as it is now, a new one or an edited one, stays unread.
+        var deferred = Unread.ToImmutableArray();
         return new(this, new(Guid.NewGuid(), DateTimeOffset.UtcNow, Fingerprints, [Verdict(claim, feedback, note)], [])
         {
             Deferred = deferred, SkippedSources = deferred.Length,

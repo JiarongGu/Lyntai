@@ -7,6 +7,32 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-19 — An incremental dream marked a window read when its call failed or ran past the limit
+
+**Symptom.** Two readings of the Dreaming branch found that under `DreamRecipe.Increment`, the default, a
+window whose call failed, or whose check fell past `MaxCalls`, was never dreamed again once any other change
+was approved. A verdict published after a source edit consumed that edit the same way. `Check = Off` with
+`DeleteOriginals` deleted originals with no check, and a soft check asked a deleting fold only which sources
+"the text keeps".
+
+**Root cause.** The planner took a window's sources out of `Deferred` before asking for it, which had
+cost only priority while every pass re-read every source. `Increment` seeds only unread sources, so the
+loss became permanent. `Review` deferred new keys only, so an edited source looked read. The soft check
+had its own fold sentence, and nothing refused `Off` with deletion.
+
+**Fix.** A window leaves `Deferred` only after a readable call and a check of every proposal it made.
+`Review` defers every source the head has not read as it is now. A fold that deletes its originals gets the
+full fold clause under every level, and `Off` with deletion is refused (D399).
+
+**Verify.** `A_window_whose_call_fails_or_falls_past_the_call_limit_stays_unread` (both cases),
+`A_verdict_published_after_an_edit_leaves_the_edited_source_unread` (also re-checked against the old line),
+`A_fold_that_deletes_its_originals_is_always_checked_for_every_fact_and_reason` and the deferral assertion
+added to `A_checker_failure_keeps_the_link_and_audits_the_failed_attempt` failed first and pass after.
+
+**Introduced by.** `1b14aed7` (2026-12-17) deferred before the call, which became a loss of coverage
+with `6990242f` (2026-12-18, `Increment`). `49f23ece` (2026-12-18) deferred verdicts by key, and `b0572bbc`
+(2026-12-18) added the soft check without the fold clause.
+
 ## 2026-12-18 — The Dreaming reader returned a bare ANSWER on three sampled questions
 
 **Symptom.** Three replies in the ranked comparison's 30-answer review contained only the action label.
