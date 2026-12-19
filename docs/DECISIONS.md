@@ -469,9 +469,10 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D397](#d397--a-traversal-edge-carries-the-reached-entrys-out-degree-in-the-edges-own-kind-2026-11-29) | 2026-11-29 | a traversal edge carries the reached entry's out-degree in the edge's own kind |
 | [D398](#d398--a-dream-is-a-host-selected-reading-with-evidence-kept-at-the-source-2026-12-17) | 2026-12-17 | a dream is a host-selected reading, with evidence kept at the source |
 | [D399](#d399--a-dream-runs-over-what-was-added-and-is-checked-softly-by-default-2026-12-19) | 2026-12-19 | a dream runs over what was added and is checked softly, by default |
-| [D402](#d402--a-finished-document-that-is-evidence-moves-to-docsarchive-tracked-and-marked-2026-12-20) | 2026-12-20 | a finished document that is evidence moves to `docs/archive/`, tracked and marked |
+| [D400](#d400--a-retired-measurement-moves-to-a-tracked-archive-the-gate-still-reads-2026-12-20) | 2026-12-20 | a retired measurement moves to a tracked archive the gate still reads |
+| [D401](#d401--a-finished-document-that-is-evidence-moves-to-docsarchive-tracked-and-marked-2026-12-20) | 2026-12-20 | a finished document that is evidence moves to `docs/archive/`, tracked and marked |
 
-**395 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**396 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -1176,8 +1177,11 @@ guarantee of it, and an entry only appears there once a decision has deliberatel
 
 ## D43 — a document that has finished its purpose is ARCHIVED out of `docs/` (2026-08-08)
 
-> **Where a tracked document goes is superseded by D402**: it moves to the tracked `docs/archive/`, not to
-> `local/`. The conditions for archiving, and a new spec or plan written straight into `local/`, stand.
+> **Where a tracked document goes is superseded by D401**: it moves to the tracked `docs/archive/` under a
+> banner naming where its conclusions live, so a fresh clone carries it and the gates still read it. The
+> column and the cost below now apply to a record in `local/` only. The conditions for archiving, and a new
+> spec or plan written straight into `local/`, stand.
+
 `docs/` had grown to hold every design and plan the library ever produced, and a reader could not tell
 which files described the library and which described a finished day. Tracked `docs/` is **maintained
 state**; a spec or plan is written straight into the gitignored `local/superpowers/`, and a finished
@@ -3053,7 +3057,7 @@ new costume. It broke five corpus tests and reversed three recorded findings bef
 seeding" today. If a second, non-registration off-route is ever added on top of it, **D85** applies: report
 the collision at wiring time rather than let the two silently disagree about whether the channel runs.
 
-**Its scope is stated where it was measured** (`docs/memory-measurements.md` §5,
+**Its scope is stated where it was measured** (`docs/archive/memory-measurements-retired.md`,
 `locomo-fusion-sem-rel-only`): only a store reporting a relevance gradient is reached, so at the shipped
 registration the in-process core, and the file graph store sharing it (**D174**), run the pooled fallback;
 and `MultiplicativeRankingPolicy` still ranks on the pooled field.
@@ -4611,7 +4615,7 @@ unavoidable everywhere else in this seam.
 
 ## D149 — a document kept for its "live half" is re-READ, not re-asserted; both pre-3.0 records leave `docs/` (2026-09-16)
 
-> **Untracking is superseded by D402** for a document from now on: it moves to the tracked `docs/archive/`. The
+> **Untracking is superseded by D401** for a document from now on: it moves to the tracked `docs/archive/`. The
 > re-read rule stands, and the two records this entry untracked stay in `local/`.
 
 `docs/2026-08-04-generation-platform-plan.md` (1,911 lines) and `docs/migration-2.5-to-3.0.md` (1,161) are <!-- link-ok: this entry IS the move, so it names what left -->
@@ -9387,28 +9391,57 @@ those dreams reopened by each new entry's neighbours (below X1 in every final re
 
 **Open.** Whether to dream to read better: no. Across four models of three makers no dream read above the same
 session's originals by more than the readings' noise. Every Sonnet 5.5 and Opus 5.5 dream read below them (1.60 to
-1.85 against 1.83 to 2.03); DeepSeek-V4.1-Flash at max broke even, the only maker whose dream did (1.84 and 1.87 against 1.83); Grok 4.7
-was read after its base dream only, inside Claude's range. Dreaming stays opt-in. A host that dreams with DeepSeek
+1.85 against 1.83 to 2.03); DeepSeek-V4.1-Flash at max broke even (1.84 and 1.87 against 1.83); Grok 4.7
+was read after its base dream only, with no originals beside it. Dreaming stays opt-in. A host that dreams with DeepSeek
 uses `high`, which broke even with the same session's originals (1.84 and 1.95 against 1.87) at about half of max's
 output tokens; `low` cost precision (right share 88.4% and 90.5% against 93.1%). Still open: `gpt-6.3-astra` has no same-session originals reading under this harness; the panel
 cannot tell whether new links help an agent; and every reading used Mw pages. Dream only under D398's rule.
 
-## D402 — a finished document that is evidence moves to `docs/archive/`, tracked and marked (2026-12-20)
+## D400 — a retired measurement moves to a tracked archive the gate still reads (2026-12-20)
 
-**Standing.** Amends **D43** and **D149** for tracked documents; the person asked that evidence stay in the repository.
+**Amends D114.** The memory record's header said splitting it was the move to avoid, because D114's split turned
+eight bare `§5` citations into silent lies. For RETIRED results only, it is now the move to make.
 
-**Decided.** A tracked document under `docs/` that nobody needs to understand the library today, and from which
-nothing open still executes, moves byte for byte to the tracked `docs/archive/`, headed by a banner: superseded,
-kept as evidence, and where its conclusions live now. Its `docs/documents.md` row moves to the archive table, and
-every inbound reference is repointed. The gates read `docs/archive/` as history, as they read
-`docs/task-archive.md` (`check-docs`' `HISTORICAL`). A document with an open row stays in `docs/`. What still goes
-to the gitignored `local/superpowers/` is what was never tracked: a new spec or plan, written there from the start,
-whose `docs/superpowers/INDEX.md` row names where its conclusions live.
+**Decided.** A section of `docs/memory-measurements.md` whose every result reads SUPERSEDED or RETRACTED in the index
+moves whole and verbatim to `docs/archive/memory-measurements-retired.md`, under a banner saying so and naming where
+each section stood and what replaced it. A section mixing a live result with a dead one stays. `check-measurements`
+reads both files, under the rules `docs/GATES.md` §check-measurements states. Every inbound citation of a moved
+result is repointed to the archive, by id where one exists, and every "above" or "below" in a staying section that
+named a moved one is rewritten to name it by id.
+
+**Why.** The record should read as current performance: a reader looking for what holds today read past nine
+sections, about 540 lines, in which nothing does. The evidence stays tracked, gated and linked, so nothing is lost
+and a retraction stays traceable from the live row that superseded it.
+
+**Rejected.** Deleting retired sections: a retraction is evidence, and the archive is where the next session checks
+whether an idea was already refuted. Leaving them in place: that is the cost above, paid on every read. An archive the
+gate does not read: every live `supersedes=` naming a moved row would dangle, and an archived figure could drift back
+to CURRENT unseen. Moving a section that is only partly retired: it would split one argument across two files.
+
+**What the checks do not cover.** A word of place inside a moved section still means the record it was written in;
+the archive's banner says so and its table names each section's former neighbours. A citation naming no id (a bare
+`§5`, "the measurement record") and a positional reference in a staying section are invisible to every gate, so each
+move searches for them by the moved sections' figures and topics, not only by id.
+
+## D401 — a finished document that is evidence moves to `docs/archive/`, tracked and marked (2026-12-20)
+
+**Standing.** D400's rule for a whole document. It replaces the untracking of **D43** and **D149** for a tracked
+document, whose conditions for archiving stand; the person asked that evidence stay in the repository.
+
+**Decided.** A tracked document under `docs/` that nobody needs to understand the library today, and from which no
+open `TASKS.md` row still executes, moves to the tracked `docs/archive/` with its body unchanged, under a banner:
+SUPERSEDED, kept as evidence, and where its conclusions live now. A row executes from the document its backlog
+entry works from; naming the row is not enough. The `docs/documents.md` row moves to the archive table, and every
+inbound reference is repointed. The gates read the folder as they read D400's archive: `check-links` checks every
+file in it, and the banner, never the folder, exempts a file from the retired-term, count and sample checks
+(`SUPERSEDED_BANNER`), so a file filed there without one stays maintained state. A new spec or plan is still
+written to the gitignored `local/superpowers/`, and its `docs/superpowers/INDEX.md` row names where its
+conclusions live.
 
 **Why.** Untracking leaves `git show` as the only copy, and that route needs the old path, which a reader asking
 how a ruling was reached does not have. A folder named for what it holds keeps the rest of `docs/` readable as
 maintained state, which was D43's reason for moving anything.
 
-**Rejected.** Untracking (D43, D149): evidence one clone away from gone. A banner in place: `docs/` stops
-telling maintained state from a finished day, the defect D43 fixed. Holding the archive to the gates: a later
-rename would force an edit to evidence of its own day.
+**Rejected.** Untracking (D43, D149): evidence one clone away from gone. A banner in place: `docs/` stops telling
+maintained state from a finished day, the defect D43 fixed. Exempting the folder from the gates: `check-links`
+would stop reading D400's archive, and a live document filed there by mistake would go unchecked.

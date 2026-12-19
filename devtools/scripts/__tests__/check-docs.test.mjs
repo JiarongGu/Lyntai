@@ -193,10 +193,20 @@ describe('check-docs — CHANGELOG.md is historical only BELOW its first release
       'the deleted archive must not leave an exemption behind');
   });
 
-  it('reads the document archive as history, as it reads the task archive (D402)', () => {
-    assert.equal(IS_SCANNED('docs/archive/a-finished-study.md'), false);
-    assert.equal(IS_SCANNED('docs/archived-notes.md'), true, 'the folder only, never a name that starts the same');
-    assert.equal(run({ 'docs/archive/a-finished-study.md': `${stale}\n`, 'docs/guide.md': 'current\n' }).code, 0);
+  /**
+   * The document archive (D400, D401) is exempt by its BANNER, never by its folder: a folder exemption would
+   * also take it out of `check-links`, which must keep reading the measurement archive, and would hide a live
+   * document moved there without one.
+   */
+  it('exempts an archived document by its banner, never by its folder (D400, D401)', () => {
+    assert.equal(IS_SCANNED('docs/archive/a-finished-study.md'), true);
+    assert.ok(!HISTORICAL.some((re) => re.test('docs/archive/a-finished-study.md')));
+    assert.equal(run({ 'docs/archive/a-finished-study.md': `${stale}\n`, 'docs/guide.md': 'current\n' }).code, 1,
+      'an unbannered file in the archive is maintained state');
+    assert.equal(run({
+      'docs/archive/a-finished-study.md': `> **SUPERSEDED — kept as evidence (D401).**\n\n${stale}\n`,
+      'docs/guide.md': 'current\n',
+    }).code, 0);
   });
 
   it('CATCHES a stale claim under ## Unreleased', () => {

@@ -1,9 +1,10 @@
 # Lyntai.Dreaming — a host recipe over one memory store
 
 How a host reads one store three ways and dreams over it. The memory contract this stands on is
-`docs/memory.md`; what each dream measured is `docs/memory-measurements.md`.
+[`docs/memory.md`](../../docs/memory.md); what each dream measured is
+[`docs/memory-measurements.md`](../../docs/memory-measurements.md).
 
-### One store, three verbs — lookup, wander and dream
+## One store, three verbs — lookup, wander and dream
 
 [Lyntai.Dreaming](Lyntai.Dreaming.csproj) is a referenceable, non-packable sample.
 Reference the project or take its sources including the linked vector collection address alongside Core and Storage.Basic. The
@@ -11,7 +12,7 @@ Reference the project or take its sources including the linked vector collection
 Use `lookup` to find evidence, `wander` to follow associations and `dream` to propose refinements.
 The first two are lenses. The third is an explicit host operation with a separate approval step.
 
-**Evaluate on your own questions.** The [agent comparison](../../docs/memory-measurements.md#dreaming-with-deepseek-at-a-lower-thinking-level-2026-12-20)
+**Evaluate on your own questions.** The [agent comparison](../../docs/memory-measurements.md#dreaming-with-intuition-review-2026-12-18)
 measures answers, reading cost and whether the reader could reach a complete answer within budget.
 The [incident benchmark](../../docs/memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
 counts original evidence reached by a walk. Start with originals and test each reading separately.
@@ -170,9 +171,12 @@ endpoint validation. A failed window leaves the other proposals available for re
 The [agent bench](../../bench/Lyntai.Benchmarks/DreamAgentBench.cs) selects a strong route at the host,
 using `AddCodexCliProvider` with `-c model_reasoning_effort=high` and a single candidate
 `codex-cli` with model `gpt-6.3-astra`. The deployment can change the model. The tier records the observed
-attempt. The CLI does not independently report what served it. No dream has been shown to beat the originals,
-so dreaming stays opt-in; which generators broke even, at what output cost and thinking level, and what is not
-yet measured is **D399** and the measurements below. The recipe stays experimental
+attempt. The CLI does not independently report what served it. No dream has been shown to beat the originals:
+on one private memory no generator's dream read above the same session's originals by more than the readings'
+noise, so dreaming stays opt-in. A host that dreams for another reason, such as links or intuitions, uses
+DeepSeek at effort `high`, which broke even with the originals at about half of maximum effort's output tokens;
+maximum broke even too, for about five times Claude's output tokens. Which generators were read, and what is not
+yet measured, is `docs/DECISIONS.md` **D399** and the two sections cited below. The recipe stays experimental
 under D398's rule, so read the host's own questions against `DreamReading.Originals` in the same session before
 relying on any generator (`docs/memory-measurements.md` §"Dreaming with DeepSeek and Grok generators (2026-12-19)"
 and §"Dreaming with DeepSeek at a lower thinking level (2026-12-20)").

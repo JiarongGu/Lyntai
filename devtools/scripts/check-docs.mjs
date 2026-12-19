@@ -29,8 +29,6 @@ const repo = join(dirname(here), '..', '..');
 export const HISTORICAL = [
   /^CHANGELOG\.md$/,
   /^docs\/task-archive\.md$/,
-  // The document archive (D402): finished documents kept as evidence, right in the vocabulary of their day.
-  /^docs\/archive\//,
   // The frozen v0.1 design record: its seeds are kept verbatim, and its DATED AMENDMENTS — the file's live
   // half — are read through LIVE_REGIONS below (D164). Checking current vocabulary against a record of its
   // own day manufactures drift instead of finding it; a sweep that did so is `docs/GATES.md` §check-tautology.

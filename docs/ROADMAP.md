@@ -51,7 +51,8 @@ _One line per step, because a roadmap entry is not a task: nothing below can sta
 - **Wave 2, extraction that picks from a consumer's attribute schema or abstains**, after Wave 1 and only on
   **D217**'s trigger.
 - **Wave 3, context sources over the existing composer**. Dreaming remains an opt-in host recipe (**D398**).
-  [The agent comparison](memory-measurements.md#dreaming-with-deepseek-at-a-lower-thinking-level-2026-12-20) measures useful claims per token.
+  [Dreaming at a glance](memory-measurements.md#dreaming-at-a-glance--every-generator-as-one-performance-test)
+  reads every dream generator against its own session's originals.
   An Agent Framework package waits for a second consumer of the mapping (**D216**).
 - **Wave 4, shared memory across agents**, when a second host needs a shared scope; orchestration stays the host's.
 

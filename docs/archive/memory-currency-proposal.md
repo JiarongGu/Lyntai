@@ -1,6 +1,6 @@
-> **SUPERSEDED — kept as evidence (D402).** Lyntai's sealed round-1 proposal, settled by the synthesis
+> **SUPERSEDED — kept as evidence (D401).** Lyntai's sealed round-1 proposal, settled by the synthesis
 > (`docs/memory-currency-synthesis.md`, **D241**). Its conclusions live in **D239** to **D241**, the synthesis, and
-> the MC rows closed in `docs/task-archive.md`; MC8 is open in `TASKS.md` Part 417.
+> the MC rows closed in `docs/task-archive.md`; MC8 is open in `TASKS.md` Part 417 and runs from the synthesis §5.
 
 # Memory a model-driven knowledge system keeps current — Lyntai's sealed proposal, round 1
 

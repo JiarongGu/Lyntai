@@ -14,7 +14,7 @@ measured, and it stays a record of that moment. A *record* is append-only and re
 | `docs/2026-07-17-lyntai-design.md` | contract | the design contract — semantics; the API baselines own shape: read the section you touch | current, amended by the decisions it cites |
 | `tests/Lyntai.Tests/Api/Baselines/` | contract | the frozen public surface, one file per assembly | current |
 | `docs/memory.md` | contract | the memory CONTRACT, headed by the five invariants no gate holds | current |
-| `docs/memory-measurements.md` | evidence | the memory EVIDENCE, behind a generated results index whose `ships` and status columns are the two things read wrongly here (D114) | each result a record of its run |
+| `docs/memory-measurements.md` | evidence | the memory EVIDENCE, behind a generated results index whose `ships` and status columns are the two things read wrongly here (D114); its head compares every Dreaming generator in one table | each result a record of its run |
 | `docs/agent-provider-layer.md` | study | the agent-provider layer: the evidence, the placement, the contract and the rows (D219; the rows are closed in `docs/task-archive.md`) | proposal; AG1 to AG9 built |
 | `docs/agent-provider-daoris-study.md` | study | the layer read against Daoris's accepted provider design, every row of it answered; the general gaps AG10 to AG20 are all built and archived (AG20 as D234 and `docs/task-archive.md` Part 415, AG11 and AG12 as D243 and Parts 429 and 430, AG10, AG18, AG13, AG14, AG17 and AG15 in Parts 432 to 437, AG19 in Part 439 and AG16 in Part 445), the ruling for the HTTP door is D233, §9 is how a host consumes the layer before a release (D235), §10 answers Daoris's second request, A-LQ3 to A-LQ17, by D244 to D249 and AG25 to AG45 (`docs/task-archive.md` Parts 447 to 465), and §11 designs the run kept across turns (D251) as AG46 to AG48 (Parts 469 to 471), and §12 answers Daoris's third request, A-LQ18 to A-LQ24 (D340 to D343, Part 518) | proposal; read for its reasoning; every row it files, AG10 to AG49, AG51 and AG52, is built, and AG50 and AG53 are open: their state is `TASKS.md` Part 518's roster |
 | `docs/memory-currency-study.md` | study | Daoris's requests LQ16 to LQ20 read against the memory engine: ending an entry by reference, write tools for an agent, candidates a write is shown, a writer's relation between entries, and a host's re-check; the rulings are D239 and D240 and the rows MC1 to MC5, which D241 amends and extends to MC9 | proposal; read for its reasoning; MC1 to MC5 are built (`docs/task-archive.md` Parts 419, 420, 422, 423 and 440), D241 orders and amends it, and D361 and D372 change what a tool write may state |
@@ -42,13 +42,16 @@ measured, and it stays a record of that moment. A *record* is append-only and re
 | `CHANGELOG.md` | record | per-release detail | current |
 | `docs/ROADMAP.md` | record | one line per version | current |
 | `docs/superpowers/INDEX.md` | record | the tracked list of specs and plans, whose records live untracked in `local/superpowers/` | current |
+| `docs/AGENTS.md` | method | this folder's room: its conventions, traps and checks (`docs/CLAUDE.md` imports it) | current |
 
 ## The archive
 
-A finished document kept as evidence moves to `docs/archive/` (**D402**): nobody needs it to understand the library
-today and nothing open executes from it. It opens with a banner naming where its conclusions live, and the gates
-read it as history.
+Evidence nobody needs to understand the library today moves to `docs/archive/`: a retired measurement under
+**D400**, a finished document from which no open row executes under **D401**. Each file opens with a banner
+saying it is superseded, kept as evidence, and where its conclusions live; `check-links` reads every file here,
+and the banner exempts it from the retired-term, count and sample checks.
 
 | Document | Kind | For | Where it stands |
 |---|---|---|---|
-| `docs/archive/memory-currency-proposal.md` | study | Lyntai's sealed round-1 proposal on memory a model-driven knowledge system keeps current: the retirement channel, what a model does alone, memory shared across repositories, records as memory, and the order | archive: sealed round 1, settled by the synthesis (**D241**) |
+| `docs/archive/memory-measurements-retired.md` | evidence | the memory record's sections whose every result is superseded or retracted, moved whole and still listed in its index (D400) | superseded or retracted, kept as evidence |
+| `docs/archive/memory-currency-proposal.md` | study | Lyntai's sealed round-1 proposal on memory a model-driven knowledge system keeps current: the retirement channel, what a model does alone, memory shared across repositories, records as memory, and the order | archive: sealed round 1, settled by the synthesis (**D241**); the rows it names are built except MC8 (`TASKS.md` Part 417), which runs from the synthesis |

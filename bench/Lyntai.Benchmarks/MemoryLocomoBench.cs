@@ -539,7 +539,7 @@ internal static class MemoryLocomoBench
                     // PRE-REGISTERED, 2026-09-01, before the first QA run of the fused arm.
                     //
                     // The retrieval half moved the best mechanical arm 63.5% -> 83.0% (D103,
-                    // docs/memory-measurements.md §5). This arm asks the only question that follows: does that
+                    // docs/archive/memory-measurements-retired.md). This arm asks the only question that follows: does that
                     // reach the READER, or does a 28.5-point retrieval gain wash out in answering?
                     //
                     // Prediction: PARTIAL conversion. gemma3:4b is the bottleneck on multi-hop and
