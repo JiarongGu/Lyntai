@@ -127,6 +127,10 @@ every addition.
   refused with `InvalidDataException` naming the line, and nothing is written. Every end Lyntai records sets one of the two, so a
   file Lyntai exported is unaffected. **A hand-written or BYO file must state the end with its reason.**
 
+- **A policy declaring provenance bit 63 is refused when the engine is composed.** Through 3.5.3 `MemoryProvenance.ValidateProvenanceBits`
+  accepted it while `Pack` masked it away, so the policy always read as `None`; it now throws `ArgumentException`. **A BYO policy on
+  bit 63 must move to a bit from 32 to 62.**
+
 ### Changed
 
 - **A walk's default selector no longer teaches the engine** (**D392**). Through 3.5.3 every expansion a `WalkAsync` made reset

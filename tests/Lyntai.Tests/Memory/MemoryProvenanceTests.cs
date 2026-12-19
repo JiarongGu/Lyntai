@@ -177,6 +177,16 @@ public class MemoryProvenanceTests
         Assert.Contains("single bit", ex.Message, StringComparison.Ordinal);
     }
 
+    // Pack masks bit 63 away, so a policy declaring it would always read as None to Fits
+    [Fact]
+    public void Bit_63_is_rejected()
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            MemoryProvenance.ValidateProvenanceBits([long.MinValue], _ => "SomePolicy"));
+        Assert.Contains("SomePolicy", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("63", ex.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>The other half of "catches both", run against the PRODUCTION check: a
     /// consumer's own policy occupying a bit a shipped one already uses, this time with a name that
     /// genuinely differs from the shipped policy's own.</summary>

@@ -7,6 +7,20 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A policy on provenance bit 63 passed validation and always read as None
+
+**Symptom.** A code reading found that `MemoryProvenance.ValidateProvenanceBits` accepted `long.MinValue` (bit 63, a single bit), which
+`Pack` masks away, so a policy declaring it passed composition and every row it computed carried no trace of it.
+
+**Root cause.** The check tested for zero and for one bit, never against the range `Pack` keeps.
+
+**Fix.** Bit 63 is refused with `ArgumentException`, as zero and a multi-bit value are.
+
+**Verify.** `MemoryProvenanceTests.Bit_63_is_rejected` failed first (nothing thrown) and passes after; the provenance, salience and
+engine suites pass unchanged.
+
+**Introduced by.** `9a52ece8` (2026-08-17), which added the check.
+
 ## 2026-12-20 — An import took an end's reason without the end
 
 **Symptom.** A code reading found that a graph import accepted a line with `endedReason` and neither `supersededAt` nor `validTo`, so
