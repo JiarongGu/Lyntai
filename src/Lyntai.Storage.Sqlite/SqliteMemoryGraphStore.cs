@@ -38,7 +38,7 @@ public sealed class SqliteMemoryGraphStore(
     IDbConnectionFactory factory,
     ILogger<SqliteMemoryGraphStore>? logger = null,
     Func<DateTimeOffset>? clock = null) : ICountableMemoryGraphStore, IPortableMemoryGraphStore, IConfirmableMemoryGraphStore,
-    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore
+    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore, IConditionalDeleteMemoryGraphStore
 {
     private readonly ILogger _logger = logger ?? NullLogger<SqliteMemoryGraphStore>.Instance;
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -755,6 +755,33 @@ public sealed class SqliteMemoryGraphStore(
         return await conn.ExecuteAsync(new CommandDefinition("""
             DELETE FROM lyntai_memory_node WHERE engine = @engine AND id IN (SELECT value FROM json_each(@ids))
             """, new { engine, ids = IdArray(ids) }, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<long>> DeleteIfUnchangedAsync(string engine, IReadOnlyCollection<GraphNode> judged,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(judged);
+        ct.ThrowIfCancellationRequested();
+        if (judged.Count == 0) return [];
+        await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
+        // BEGIN IMMEDIATE: the write lock is held from the first read, so nothing lands between the judgement and the delete
+        await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var totals = await TotalsAsync(conn, engine, ct, tx).ConfigureAwait(false);
+        var ids = new List<long>();
+        foreach (var node in judged.DistinctBy(n => n.Id))
+        {
+            var row = await conn.QuerySingleOrDefaultAsync<MemoryNodeRow>(new CommandDefinition(MemoryGraphSql.NodeById,
+                new { id = node.Id, engine, position = totals.Position, ordinal = totals.Ordinal, chars = totals.Chars },
+                transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+            if (row?.ToNode(totals.EncodedAt) is { } now && IConditionalDeleteMemoryGraphStore.Unchanged(node, now)) ids.Add(node.Id);
+        }
+        if (ids.Count > 0)
+            await conn.ExecuteAsync(new CommandDefinition("""
+                DELETE FROM lyntai_memory_node WHERE engine = @engine AND id IN (SELECT value FROM json_each(@ids))
+                """, new { engine, ids = IdArray(ids) }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return ids;
     }
 
     // An id list travels as ONE JSON parameter: `IN @ids` expands to a parameter per id, which SQLite refuses past

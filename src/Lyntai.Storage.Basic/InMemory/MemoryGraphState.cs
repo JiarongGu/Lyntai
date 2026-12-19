@@ -647,6 +647,11 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     public IReadOnlyList<long> DeleteIds(string engine, IReadOnlyCollection<long> ids) =>
         [.. ids.Distinct().Where(id => _nodes.TryGetValue(id, out var n) && n.Record.Engine == engine)];
 
+    /// <summary>The judged entries the engine holds that still read as judged (<see cref="IConditionalDeleteMemoryGraphStore.Unchanged"/>).</summary>
+    public IReadOnlyList<long> UnchangedIds(string engine, IReadOnlyCollection<GraphNode> judged) =>
+        [.. judged.DistinctBy(n => n.Id).Where(n => Get(engine, n.Id) is { } now && IConditionalDeleteMemoryGraphStore.Unchanged(n, now))
+            .Select(n => n.Id)];
+
     public IReadOnlyList<long> ForgetIds(string engine, string taskKey, string? scope) =>
         [.. InScope(engine, taskKey, scope).Select(n => n.Id)];
 

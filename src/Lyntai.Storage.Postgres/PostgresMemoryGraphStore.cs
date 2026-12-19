@@ -30,7 +30,7 @@ public sealed class PostgresMemoryGraphStore(
     IDbConnectionFactory factory,
     ILogger<PostgresMemoryGraphStore>? logger = null,
     Func<DateTimeOffset>? clock = null) : ICountableMemoryGraphStore, IPortableMemoryGraphStore, IConfirmableMemoryGraphStore,
-    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore
+    ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore, IConditionalDeleteMemoryGraphStore
 {
     private readonly ILogger _logger = logger ?? NullLogger<PostgresMemoryGraphStore>.Instance;
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -630,6 +630,42 @@ public sealed class PostgresMemoryGraphStore(
         return await conn.ExecuteAsync(new CommandDefinition("""
             DELETE FROM lyntai_memory_node WHERE engine = @engine AND id = ANY(@ids)
             """, new { engine, ids = ids.ToArray() }, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<long>> DeleteIfUnchangedAsync(string engine, IReadOnlyCollection<GraphNode> judged,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(judged);
+        ct.ThrowIfCancellationRequested();
+        if (judged.Count == 0) return [];
+        var candidates = judged.DistinctBy(n => n.Id).ToArray();
+        await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
+        await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        // Locked in a writer's order, so nothing that moves a reading lands before the delete: the position (every write
+        // advances it first), then the entries (a touch, an upsert, and an edge insert's key check), then their outgoing edges
+        // (a strengthen, which takes no lock on the entry).
+        await conn.ExecuteAsync(new CommandDefinition("""
+            SELECT 1 FROM lyntai_memory_position WHERE engine = @engine FOR SHARE;
+            SELECT 1 FROM lyntai_memory_node WHERE engine = @engine AND id = ANY(@ids) ORDER BY id FOR UPDATE;
+            SELECT 1 FROM lyntai_memory_edge WHERE from_id = ANY(@ids) ORDER BY from_id, to_id, kind FOR UPDATE;
+            """, new { engine, ids = candidates.Select(n => n.Id).ToArray() }, transaction: tx, cancellationToken: ct))
+            .ConfigureAwait(false);
+        var totals = await TotalsAsync(conn, engine, ct, tx).ConfigureAwait(false);
+        var ids = new List<long>();
+        foreach (var node in candidates)
+        {
+            var row = await conn.QuerySingleOrDefaultAsync<MemoryNodeRow>(new CommandDefinition(MemoryGraphSql.NodeById,
+                new { id = node.Id, engine, position = totals.Position, ordinal = totals.Ordinal, chars = totals.Chars },
+                transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+            if (row?.ToNode(totals.EncodedAt) is { } now && IConditionalDeleteMemoryGraphStore.Unchanged(node, now)) ids.Add(node.Id);
+        }
+        if (ids.Count > 0)
+            await conn.ExecuteAsync(new CommandDefinition("""
+                DELETE FROM lyntai_memory_node WHERE engine = @engine AND id = ANY(@ids)
+                """, new { engine, ids = ids.ToArray() }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return ids;
     }
 
     /// <inheritdoc />

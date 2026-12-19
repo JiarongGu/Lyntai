@@ -23,7 +23,7 @@ namespace Lyntai.Storage.InMemory;
 /// <param name="clock">Time source for the audit timestamps; null takes the system clock.</param>
 public sealed class InMemoryMemoryGraphStore(Func<DateTimeOffset>? clock = null)
     : ICountableMemoryGraphStore, IPortableMemoryGraphStore, IConfirmableMemoryGraphStore,
-        ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore
+        ITypedLinkMemoryGraphStore, ISupersedingMemoryGraphStore, IConditionalDeleteMemoryGraphStore
 {
     private readonly MemoryGraphState _graph = new(clock ?? (() => DateTimeOffset.UtcNow));
     private readonly Lock _lock = new();
@@ -271,6 +271,20 @@ public sealed class InMemoryMemoryGraphStore(Func<DateTimeOffset>? clock = null)
         ArgumentNullException.ThrowIfNull(ids);
         ct.ThrowIfCancellationRequested();
         lock (_lock) return Task.FromResult(Remove(_graph.DeleteIds(engine, ids)));
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<long>> DeleteIfUnchangedAsync(string engine, IReadOnlyCollection<GraphNode> judged,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(judged);
+        ct.ThrowIfCancellationRequested();
+        lock (_lock)
+        {
+            var ids = _graph.UnchangedIds(engine, judged);
+            Remove(ids);
+            return Task.FromResult(ids);
+        }
     }
 
     /// <inheritdoc />
