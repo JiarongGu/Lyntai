@@ -1080,6 +1080,8 @@ every addition.
 
 ### Fixed
 
+- **`SubjectLinkingPolicy` links at most `SubjectLinkingOptions.Links` entries per subject.** Through 3.5.3 a re-remember of an
+  older entry linked one more.
 - **A walk expands only entries of its query's task.** Through 3.5.3 a `MemoryWalkOptions.SeedSelector` returning an entry of
   another task had it expanded into the walk.
 - **The semantic seed source seeds only entries of the recall's task and scope.** Through 3.5.3 a vector match naming another task's

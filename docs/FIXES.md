@@ -7,6 +7,20 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — Subject linking linked one entry too many on a re-remember of an older entry
+
+**Symptom.** A code reading found that `SubjectLinkingPolicy` fetched `Links + 1` ids per subject on the assumption that the written
+entry was among them; on a re-remember of an older entry it was not, so the write linked `Links + 1` others.
+
+**Root cause.** The cap was the fetch's limit, and the written entry was skipped inside it rather than before it.
+
+**Fix.** The written entry is excluded, then the subject's ids are cut to `Links`.
+
+**Verify.** `MemoryLinkingTests.Subject_linking_links_Links_others_when_the_written_entry_is_not_among_the_newest` failed first (three
+links at `Links = 2`) and passes after; the linking, subject and relink suites pass unchanged.
+
+**Introduced by.** `73dbe8fc` (2026-11-28), which made linking a set of policies (D393).
+
 ## 2026-12-20 — A walk's selector could expand an entry of another task
 
 **Symptom.** A code reading found that `MemoryWalk.WalkAsync` expanded each seed without `MemoryExpansion.TaskKey`, so a caller's

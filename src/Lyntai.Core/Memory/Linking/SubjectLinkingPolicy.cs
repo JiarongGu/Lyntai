@@ -19,9 +19,11 @@ public sealed class SubjectLinkingPolicy(SubjectLinkingOptions? options = null) 
         var linked = new HashSet<long>();
         var links = new List<MemoryLink>();
         foreach (var subject in context.Subjects)
-            // one more than asked: the written entry is recorded under the subject too, and is not its own neighbour
-            foreach (var other in await context.Reader.BySubjectAsync(subject, _options.Links + 1, ct).ConfigureAwait(false))
-                if (other != context.Id && linked.Add(other))
+            // one more than asked: the written entry is recorded under the subject too, and is not its own neighbour — but a
+            // re-remember of an older one is not among the newest, so the cap counts the others
+            foreach (var other in (await context.Reader.BySubjectAsync(subject, _options.Links + 1, ct).ConfigureAwait(false))
+                         .Where(o => o != context.Id).Take(_options.Links))
+                if (linked.Add(other))
                     links.Add(new MemoryLink(other, MemoryEdgeKinds.SharesSubject, Symmetric: true) { Connects = _options.Connects });
         return links;
     }
