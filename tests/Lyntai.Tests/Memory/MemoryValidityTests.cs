@@ -624,7 +624,9 @@ public class MemoryValidityTests
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             rig.Engine.RememberAsync(Fact("lives in Lyon", supersedes: paris)));
         Assert.Contains("nothing was ended", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"Entry '{Id(paris)}' began at", refused.Message, StringComparison.Ordinal);   // the cause, named
         Assert.Null((await rig.Store.GetAsync(Name, Id(paris)))!.SupersededAt);
+        Assert.Single(await rig.Store.SeedAsync(Name, "t", null, null, 10));   // and Lyon was not stored either (D411)
         rig.Clock.Now = Jun;
         await rig.Engine.RememberAsync(Fact("lives in Rome", supersedes: paris));
         Assert.Equal(Jun, (await rig.Store.GetAsync(Name, Id(paris)))!.SupersededAt);
@@ -642,6 +644,7 @@ public class MemoryValidityTests
             rig.Engine.RememberAsync(Fact("lives in Paris", from: Jun, supersedes: berlin)));
 
         Assert.Contains("nothing was ended", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"entry '{Id(paris)}', which has ended", refused.Message, StringComparison.Ordinal);   // the cause, named
         Assert.Null((await rig.Store.GetAsync(Name, Id(berlin)))!.SupersededAt);
         var held = (await rig.Store.GetAsync(Name, Id(paris)))!;
         Assert.Equal((Id(berlin), Mar), (held.SupersededBy, held.SupersededAt));
