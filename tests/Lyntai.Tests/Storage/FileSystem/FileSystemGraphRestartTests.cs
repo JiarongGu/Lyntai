@@ -731,20 +731,24 @@ public class FileSystemGraphRestartTests : IDisposable
         Assert.Equal("moved", (await reopened.GetAsync("e", paris))!.EndedReason);
     }
 
+    // A keyed write commits its state and its receipt as ONE line, so a crash that tears it leaves neither: the memory file written
+    // before it has no state and is skipped, and the key is a new call.
     [Fact]
-    public async Task A_receipt_line_torn_by_a_crash_is_set_aside_and_its_key_is_a_new_call()
+    public async Task A_keyed_write_whose_commit_a_crash_tore_is_set_aside_and_its_key_is_a_new_call()
     {
         var store = Open(_temp.Root);
         var first = await store.UpsertKeyedAsync(Write("lives in Paris"), Keyed("k1", MemoryOperationKind.Remember));
-        // the crash cut the journal inside the receipt, the last line of the append
         var lines = File.ReadAllLines(JournalPath);
-        Assert.StartsWith("{\"receipt\"", lines[^1], StringComparison.Ordinal);
+        Assert.StartsWith("{\"commit\"", lines[^1], StringComparison.Ordinal);
         File.WriteAllText(JournalPath, string.Join("\n", lines[..^1]) + "\n" + lines[^1][..40]);
 
         var reopened = Open(_temp.Reopen());
 
         Assert.Null(await reopened.ReceiptAsync("e", "task", "k1", _now));
-        Assert.Equal("lives in Paris", (await reopened.GetAsync("e", first.Value))!.Content);
+        Assert.Null(await reopened.GetAsync("e", first.Value));
         Assert.True(File.Exists(JournalPath + ".torn"));
+        var again = await reopened.UpsertKeyedAsync(Write("lives in Paris"), Keyed("k1", MemoryOperationKind.Remember));
+        Assert.False(again.Replayed);
+        Assert.Equal("lives in Paris", (await reopened.GetAsync("e", again.Value))!.Content);
     }
 }

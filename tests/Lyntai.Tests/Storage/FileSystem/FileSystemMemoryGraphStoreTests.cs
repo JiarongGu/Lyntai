@@ -25,7 +25,7 @@ public class FileSystemMemoryGraphStoreTests : IDisposable
     private string EngineDirectory(string engine) => Path.Combine(_root.Directory, "graph", RecordName.For(engine));
 
     [Fact]
-    public async Task A_failed_memory_file_write_never_reissues_its_journaled_id()
+    public async Task A_failed_memory_file_write_never_reissues_its_id_in_this_process()
     {
         var store = new FileSystemMemoryGraphStore(_root.Root);
         var first = await store.UpsertAsync(Note("zeta", "one"));
@@ -36,9 +36,10 @@ public class FileSystemMemoryGraphStoreTests : IDisposable
         var failed = await Record.ExceptionAsync(() => store.UpsertAsync(Note("zeta", "two")));
         Assert.True(failed is IOException or UnauthorizedAccessException, $"expected the file write to fail: {failed}");
 
-        // the journal holds first + 1 already, so no other memory — in any engine — may be given it
+        // nothing was journaled, but the failed write reserves first + 1: a file it could not take back would hold that id, so no
+        // other memory — in any engine — may be given it
         var next = await store.UpsertAsync(Note("alpha", "three"));
-        Assert.True(next > first + 1, $"id {next} was re-issued after its journal line was written");
+        Assert.True(next > first + 1, $"id {next} was re-issued after a write that planned it failed");
 
         var reopened = new FileSystemMemoryGraphStore(_root.Reopen());
         Assert.Equal(["one"], (await reopened.SeedAsync("zeta", "task", null, null, 10)).Select(n => n.Content));

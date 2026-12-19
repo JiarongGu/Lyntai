@@ -84,7 +84,7 @@ public sealed class PostgresMemoryGraphStore(
         var totals = await conn.QuerySingleAsync<MemoryPositionRow>(new CommandDefinition(
             MemoryGraphSql.AdvancePosition, new
             {
-                engine = write.Engine, advance = Math.Max(0, write.Advance),
+                engine = write.Engine, advance = double.IsFinite(write.Advance) ? Math.Max(0, write.Advance) : 0,
                 contentLength = write.Content.Length, now,
             }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
 

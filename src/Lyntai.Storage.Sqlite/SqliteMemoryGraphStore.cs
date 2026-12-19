@@ -97,7 +97,7 @@ public sealed class SqliteMemoryGraphStore(
         var totals = await conn.QuerySingleAsync<MemoryPositionRow>(new CommandDefinition(
             MemoryGraphSql.AdvancePosition, new
             {
-                engine = write.Engine, advance = Math.Max(0, write.Advance),
+                engine = write.Engine, advance = double.IsFinite(write.Advance) ? Math.Max(0, write.Advance) : 0,
                 contentLength = write.Content.Length, now,
             }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
 
@@ -313,10 +313,9 @@ public sealed class SqliteMemoryGraphStore(
         {
             try
             {
-                // bm25 leads here, unlike every other branch: everything in this result already matched the
-                // query, so match quality decides first — salience is only a TIEBREAK between comparably
-                // good matches. Letting salience outrank bm25 would let a salient POOR match displace a
-                // strong one; rank contribution belongs to the engine's ranking policy, bounded there.
+                // Grade, then bm25, unlike every other branch: everything here already matched, so match quality
+                // decides within a grade and salience is only a TIEBREAK — a salient POOR match must not displace
+                // a strong one. Grade first, so a weak authoritative match is never cut below the slice.
                 var fts = new DynamicParameters(args);
                 fts.Add("match", match);
                 var hits = await SeedQueryAsync(conn, $"""
@@ -325,7 +324,7 @@ public sealed class SqliteMemoryGraphStore(
                     WHERE f.lyntai_memory_node_fts MATCH @match
                       AND n.engine = @engine AND n.task_key = @taskKey
                       AND (@scope IS NULL OR n.scope = @scope)
-                    ORDER BY bm25(f.lyntai_memory_node_fts), n.salience DESC, n.id DESC
+                    ORDER BY (n.grade = @authoritative) DESC, bm25(f.lyntai_memory_node_fts), n.salience DESC, n.id DESC
                     LIMIT @limit
                     """, fts, totals.EncodedAt, ct).ConfigureAwait(false);
 
@@ -371,35 +370,31 @@ public sealed class SqliteMemoryGraphStore(
     /// <para><b>Exact facts get RESERVED capacity, not an append.</b> <paramref name="matched"/> is itself
     /// <c>LIMIT</c>-bound, so appending exact facts after a full page of matches and truncating the tail
     /// would drop every one of them.</para>
-    /// <para><b>Only exact facts the query did NOT match are ordered last, and the gradient is renormalized
-    /// over the matches alone.</b> <see cref="GraphNode.Relevance"/> is a per-QUERY rank position, so each of
-    /// the two queries arrives with its own 1.0-topped gradient; splicing them would report a fact that
-    /// matched NOTHING as the best hit. A non-matching exact fact reports <b>0</b>, the contract's number on
-    /// every backend (<see cref="IMemoryGraphStore.SeedAsync"/>).</para>
-    /// <para><b>An exact fact that IS among the matches keeps the position bm25 earned it.</b> Re-appending it
-    /// at the tail would hand the fact that directly answers the query the bottom of the gradient, which
-    /// the engine multiplies into its rank — and can drop it from recall outright.</para></summary>
+    /// <para><b>The gradient is renormalized over the matches alone.</b> <see cref="GraphNode.Relevance"/> is a
+    /// per-QUERY rank position, so each of the two queries arrives with its own 1.0-topped gradient; splicing
+    /// them would report a fact that matched NOTHING as the best hit. A non-matching exact fact reports
+    /// <b>0</b>, the contract's number on every backend.</para>
+    /// <para><b>The page is the contract's order: matched exact facts, unmatched exact facts, then associative
+    /// matches</b> (<see cref="IMemoryGraphStore.SeedAsync"/>), so a page of unmatched exact facts never displaces
+    /// a matched one. <paramref name="matched"/> arrives grade-first, so an exact fact missing from it either
+    /// matched nothing or lost its place to a page of exact facts that did.</para></summary>
     private static IReadOnlyList<GraphNode> Merge(IReadOnlyList<GraphNode> matched,
         IReadOnlyList<GraphNode> exact, int limit)
     {
         var matchedIds = matched.Select(n => n.Id).ToHashSet();
-        var unmatched = exact.Where(n => !matchedIds.Contains(n.Id)).ToList();
-        var keepExact = Math.Min(unmatched.Count, limit);
-        var kept = matched.Take(limit - keepExact).ToList();
+        var page = matched.Where(n => n.Grade == MemoryGrade.Authoritative)
+            .Concat(exact.Where(n => !matchedIds.Contains(n.Id)))
+            .Concat(matched.Where(n => n.Grade != MemoryGrade.Authoritative))
+            .Take(limit).ToList();
+        var matchCount = page.Count(n => matchedIds.Contains(n.Id));
 
         // Matched rides beside Relevance on both branches: this read DID ask, so it may answer (D97)
+        var rank = 0;
         return
         [
-            .. kept.Select((node, i) => node with
-            {
-                Relevance = MemoryRelevance.ByRankPosition(i, kept.Count),
-                Matched = true,
-            }),
-            .. unmatched.Take(keepExact).Select(node => node with
-            {
-                Relevance = MemoryRelevance.ByRankPosition(0, 1, matched: false),
-                Matched = false,
-            }),
+            .. page.Select(node => matchedIds.Contains(node.Id)
+                ? node with { Relevance = MemoryRelevance.ByRankPosition(rank++, matchCount), Matched = true }
+                : node with { Relevance = MemoryRelevance.ByRankPosition(0, 1, matched: false), Matched = false }),
         ];
     }
 

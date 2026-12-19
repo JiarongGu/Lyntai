@@ -30,7 +30,7 @@ public class GraphJournalTests : IDisposable
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]
-    public void A_node_state_round_trips_exactly_including_non_finite_doubles(double awkward)
+    public void A_node_state_round_trips_exactly_and_drops_only_a_non_finite_signal(double awkward)
     {
         var state = new GraphNodeState(3, awkward, 12.5, MemorySignals.Empty.With("salience", awkward), 7, 900, When, 1, 2, 5);
 
@@ -38,7 +38,9 @@ public class GraphJournalTests : IDisposable
 
         Assert.Equal(42, back.Id);
         Assert.Equal(state with { Signals = default }, back.State with { Signals = default });
-        Assert.Equal(awkward, back.State.Signals.Get("salience"));
+        // a non-finite signal is dropped on load, as every store drops it on a write; a finite one round-trips exactly
+        if (double.IsFinite(awkward)) Assert.Equal(awkward, back.State.Signals.Get("salience"));
+        else Assert.Equal(0, back.State.Signals.Count);
     }
 
     [Fact]
@@ -184,5 +186,19 @@ public class GraphJournalTests : IDisposable
 
         Assert.True(journal.Rewrite(["""{"totals":"e","position":0,"ordinal":0,"chars":0,"at":"2026-09-23T00:00:00.0000000+00:00"}"""], "e", 0));
         Assert.Equal((1, 1, false), (journal.Lines, journal.Baseline, journal.NeedsCompaction));
+    }
+
+    // the baseline counts records, so a commit's one line must count as the records it holds, appended and reloaded
+    [Fact]
+    public void A_batch_counts_toward_compaction_as_the_records_it_holds()
+    {
+        var journal = new GraphJournal(_temp.Root, JournalPath, compactionFloor: 2);
+        var totals = GraphLines.Totals("e", new GraphTotals(1, 1, 5, When));
+        journal.AppendBatch([totals, totals, totals], "e", 0);
+
+        var reloaded = new GraphJournal(_temp.Root, JournalPath, 2);
+        reloaded.Load((_, _) => { });
+        Assert.Equal((3, 3), (journal.Lines, reloaded.Lines));
+        Assert.Single(File.ReadAllLines(JournalPath).Skip(1));
     }
 }

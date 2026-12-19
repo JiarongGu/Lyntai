@@ -267,6 +267,123 @@ resolved ids, only when stated. Keyed writes and `Links` both arrived after 3.5.
 `A_keyed_supersession_repeat_restamps_no_declared_link_the_first_call_wrote` pins the supersession path.
 
 **Introduced by.** `e2b3dc6d` (2026-11-28), which added declared links after the keyed replay of `6ee27d48` (2026-10-31, D242).
+## 2026-12-20 — a BYO SQLite connection factory was not told what each connection must carry
+
+**Symptom.** A reading found that `UseSqliteStorage(factory)`'s doc asked only for SQLite connections, while the stores rely on two
+things `SqliteConnectionFactory` sets per connection: `PRAGMA foreign_keys=ON` (a memory's delete takes its edges and subjects by
+cascade) and the `lyntai_fold` scalar function (the substring search calls it). A factory without them leaves rows behind on a
+delete or fails a search.
+
+**Root cause.** `lyntai_fold` arrived with D324 and the cascade with the graph store, both inside `SqliteConnectionFactory`; the
+BYO overload's doc predates both and was never revisited.
+
+**Fix.** The overload's XML doc states both requirements and the one-line registration. No behaviour change.
+
+**Verify.** `check-warnings`, `check-comments` clean. Doc only.
+
+**Introduced by.** D324 (`lyntai_fold`), which added the requirement without the doc.
+
+## 2026-12-20 — Postgres refused a graph write whose metadata held a NUL character
+
+**Symptom.** A reading of `M202611281851_MemoryNodeMeta` found its trigger skips only `invalid_text_representation` and
+`invalid_parameter_value`. Reproduced: a `GraphNodeWrite` with metadata `{"source": "a\0b"}` failed on Postgres with `22P05:
+unsupported Unicode escape sequence`, and stored on SQLite, in-memory and file.
+
+**Root cause.** The metadata column is JSON text, where NUL is the escape `\u0000`; the trigger casts it to `jsonb`, which cannot
+hold NUL and raises `untranslatable_character`, uncaught, so the whole upsert failed. The same path runs that migration's backfill,
+so upgrading a database that already held such a row failed the migration.
+
+**Fix.** `M202611281851`'s own trigger function also skips `untranslatable_character`, folded into that migration because no
+release carries it (**D9**): the entry is stored and not indexed by its metadata, as a malformed cell is not, and the backfill
+passes over an older row the same way.
+
+**Verify.** `MemoryGraphStoreContract.A_metadata_value_holding_a_NUL_character_is_stored` failed on Postgres only and passes on all
+four. `PgMemoryNodeMetaBackfillTests` stops the run before `M202611281851`, seeds a NUL row, and finishes: it failed with 22P05 and
+passes.
+
+**Introduced by.** `19fe48b9` (2026-11-28), which added the trigger.
+
+## 2026-12-20 — a non-finite advance poisoned every age, and non-finite signals were stored three ways
+
+**Symptom.** A reading of the graph stores found `Math.Max(0, write.Advance)` lets `NaN` through. Reproduced: one write with a `NaN`
+advance left every entry's `Age` `NaN` on the in-memory, file and Postgres stores, and failed the write on SQLite ("Cannot store
+'NaN' values"); `+∞` made every later age infinite or `NaN`. A non-finite signal was kept in the in-process bag and spelled as a
+string in the file journal, while SQL dropped it.
+
+**Root cause.** `Math.Max` is a clamp, not a finiteness guard (`Math.Max(0, NaN)` is `NaN`), and the in-process stores put the
+caller's `MemorySignals` in the state as given, where `MemorySignalsJson.Serialize` filters it on the SQL side.
+
+**Fix.** D403: every backend moves the position only by a finite advance above zero; `MemoryGraphState.Finite` drops non-finite
+signals on write, refresh and import, and the journal codec drops them on load.
+
+**Verify.** `MemoryGraphStoreContract.A_non_finite_advance_moves_the_position_nowhere` failed on all four backends and
+`A_non_finite_signal_is_dropped_and_the_rest_kept` on the in-memory and file stores; both pass on all four.
+`GraphJournalTests.A_node_state_round_trips_exactly_and_drops_only_a_non_finite_signal` now expects the signal dropped.
+
+**Introduced by.** `3a92276e` (2026-08-08) for the advance clamp, carried into the shared core by `aae8036d` (2026-09-23);
+`618d9198` (2026-09-23) for the journal's signals.
+
+## 2026-12-20 — the in-process graph stores kept a caller's metadata dictionary by reference
+
+**Symptom.** A reading of `MemoryGraphState` found that the in-memory and file graph stores stored the very dictionary a write or
+an import passed, and handed it back on every read. A caller changing that bag, or one it read back, changed stored memory outside
+the store's lock; the file store then compared the next write against the changed bag, found no change and skipped the file, so
+the process and the disk disagreed.
+
+**Root cause.** `PlanUpsert`, `Refresh` and `PlanImportNodes` put `write.Metadata` into the record as given, and `ToNode` returned
+the record's own instance. The SQL stores serialize on write and parse on read, so they never shared one.
+
+**Fix.** `MemoryGraphState.Own` takes a read-only ordinal copy on write, refresh, import and the file store's load; a read returns
+that read-only copy, which a cast cannot change.
+
+**Verify.** `MemoryGraphStoreContract.Metadata_a_caller_changes_after_writing_or_reading_it_stays_as_stored` failed on the in-memory
+and file stores, passed on SQLite and Postgres, and passes on all four.
+
+**Introduced by.** The in-memory store held the caller's instance from the start; `aae8036d` (2026-09-23) carried it into the
+core the file store also runs (D174), where it first cost a skipped file write.
+
+## 2026-12-20 — the file graph store's writes could land in part, on disk or in the process
+
+**Symptom.** A reading found four ways a failed step left the file store's journal, its memory files and the running process
+disagreeing. An upsert whose memory file could not be written left its totals line journaled, so a restart aged every entry
+for a write that never landed. An import cut short by a file left the journaled entries whose files landed, and a retry wrote
+them again under new ids. An un-keyed `SupersedeAsync` failing on its second file left the first ended on disk and open in the
+process. A `SupersedeWithAsync` whose journal append failed left its new successor's file behind. Each reproduced in
+`FileSystemGraphCommitTests`.
+
+**Root cause.** Three orders in one store: upsert and import journaled first, then wrote files; un-keyed supersession wrote
+files only; `SupersedeWithAsync` wrote the file first and committed one line, but took nothing back when the line failed.
+
+**Fix.** One rule (D402): files the journal cannot rebuild, then one journal line holding the whole change, then the files it
+can (an `ended` line, now carrying a null reason for an un-keyed supersession). A failed commit deletes or restores the files
+written before it. A crash before a refresh's commit, or a restore that also fails, still splits the refresh; D402 says what
+it leaves. A batch counts toward compaction as the records it holds, as before the commit became one line.
+
+**Verify.** The five failing `FileSystemGraphCommitTests` facts pass, with two more guarding that a failed commit leaves no new
+file and puts a refreshed one back; `GraphJournalTests.A_batch_counts_toward_compaction_as_the_records_it_holds` holds the count.
+The torn-receipt restart test now tears the one commit line and is renamed for it. File-store, graph, supersession, receipt
+and import suites: 814 passed.
+
+**Introduced by.** `e3c7b116` (2026-09-23), the file graph store's first commit, for the upsert and import order; `57fbfee9`
+(2026-10-31) added the one-line supersession without a take-back.
+
+## 2026-12-20 — SQLite's graph seed dropped the authoritative facts its query matched
+
+**Symptom.** A reading of `SqliteMemoryGraphStore.Merge` found that once a scope held `limit` or more authoritative facts
+the query did not match, the full-text seed returned only those and dropped every match, and that a matching
+authoritative fact ranked below the bm25 slice came back `Matched = false`, relevance 0. Postgres, in-memory and the
+file store order by grade, then match count.
+
+**Root cause.** The FTS query ranked by bm25 alone, so its `LIMIT` cut by match quality across grades, and `Merge`
+reserved `min(unmatched, limit)` slots for exact facts outside that slice before taking any match.
+
+**Fix.** The FTS query orders by grade, then bm25. `Merge` builds the page in the contract's order (matched exact
+facts, unmatched exact facts, associative matches) and renormalizes the gradient over the matches it kept.
+
+**Verify.** `MemoryGraphStoreContract.A_matching_exact_fact_survives_a_page_of_unmatched_ones` and
+`A_weakly_matching_exact_fact_is_reported_matched` failed on SQLite only and pass on all four backends.
+
+**Introduced by.** `4199069c` (2026-08-14), the 3.0 window as one commit.
 
 ## 2026-12-19 — An incremental dream marked a window read when its call failed or ran past the limit
 
