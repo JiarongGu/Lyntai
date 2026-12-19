@@ -1084,6 +1084,9 @@ every addition.
   write or import passed and returned it on reads, so a caller changing it changed stored memory, and the file store could then
   skip writing a change to disk. Stored metadata is now copied on the way in and read back read-only, as the SQL stores already
   behaved.
+- **A graph write whose advance is `NaN` or infinite no longer breaks every age** (**D409**). Through 3.5.3 one such write left
+  every entry's age `NaN` on the in-memory, file and Postgres stores and failed on SQLite; it now moves the position by nothing.
+  The in-memory and file stores also drop a non-finite signal from the bag they store, as the SQL stores already did.
 - **Disposing the container releases the SQLite file `UseSqliteStorage` opened.** Through 3.5.3 the driver's connection pool kept the
   database (and its `-wal` and `-shm` files) open after the service provider was disposed, and a migration left its connections pooled
   too, so the file could not be deleted or moved until the process cleared every pool. The pool for that one file is now cleared when

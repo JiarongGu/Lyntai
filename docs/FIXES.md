@@ -7,6 +7,26 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — a non-finite advance poisoned every age, and non-finite signals were stored three ways
+
+**Symptom.** A reading of the graph stores found `Math.Max(0, write.Advance)` lets `NaN` through. Reproduced: one write with a `NaN`
+advance left every entry's `Age` `NaN` on the in-memory, file and Postgres stores, and failed the write on SQLite ("Cannot store
+'NaN' values"); `+∞` made every later age infinite or `NaN`. A non-finite signal was kept in the in-process bag and spelled as a
+string in the file journal, while SQL dropped it.
+
+**Root cause.** `Math.Max` is a clamp, not a finiteness guard (`Math.Max(0, NaN)` is `NaN`), and the in-process stores put the
+caller's `MemorySignals` in the state as given, where `MemorySignalsJson.Serialize` filters it on the SQL side.
+
+**Fix.** D409: every backend moves the position only by a finite advance above zero; `MemoryGraphState.Finite` drops non-finite
+signals on write, refresh and import, and the journal codec drops them on load.
+
+**Verify.** `MemoryGraphStoreContract.A_non_finite_advance_moves_the_position_nowhere` failed on all four backends and
+`A_non_finite_signal_is_dropped_and_the_rest_kept` on the in-memory and file stores; both pass on all four.
+`GraphJournalTests.A_node_state_round_trips_exactly_including_non_finite_doubles` now expects the signal dropped.
+
+**Introduced by.** `3a92276e` (2026-08-08) for the advance clamp, carried into the shared core by `aae8036d` (2026-09-23);
+`618d9198` (2026-09-23) for the journal's signals.
+
 ## 2026-12-20 — the in-process graph stores kept a caller's metadata dictionary by reference
 
 **Symptom.** A reading of `MemoryGraphState` found that the in-memory and file graph stores stored the very dictionary a write or

@@ -38,7 +38,9 @@ public class GraphJournalTests : IDisposable
 
         Assert.Equal(42, back.Id);
         Assert.Equal(state with { Signals = default }, back.State with { Signals = default });
-        Assert.Equal(awkward, back.State.Signals.Get("salience"));
+        // a non-finite signal is dropped on load, as every store drops it on a write; a finite one round-trips exactly
+        if (double.IsFinite(awkward)) Assert.Equal(awkward, back.State.Signals.Get("salience"));
+        else Assert.Equal(0, back.State.Signals.Count);
     }
 
     [Fact]

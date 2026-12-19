@@ -255,5 +255,7 @@ internal static class GraphLines
 
     private static MemorySignals Signals(JsonElement e) => e.ValueKind == JsonValueKind.Null
         ? MemorySignals.Empty
-        : MemorySignals.From(e.EnumerateObject().Select(p => new KeyValuePair<string, double>(p.Name, Number(p.Value))));
+        // a journal written before the store dropped non-finite signals may still spell one; a load drops it as a write does
+        : MemorySignals.From(e.EnumerateObject().Select(p => new KeyValuePair<string, double>(p.Name, Number(p.Value)))
+            .Where(p => double.IsFinite(p.Value)));
 }

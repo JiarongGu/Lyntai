@@ -470,8 +470,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D398](#d398--a-dream-is-a-host-selected-reading-with-evidence-kept-at-the-source-2026-12-17) | 2026-12-17 | a dream is a host-selected reading, with evidence kept at the source |
 | [D399](#d399--a-dream-runs-over-what-was-added-and-is-checked-softly-by-default-2026-12-19) | 2026-12-19 | a dream runs over what was added and is checked softly, by default |
 | [D408](#d408--the-file-graph-store-commits-a-write-with-one-journal-line-after-the-memory-files-it-cannot-rebuild-2026-12-20) | 2026-12-20 | the file graph store commits a write with one journal line, after the memory files it cannot rebuild |
+| [D409](#d409--a-graph-store-reads-a-non-finite-advance-as-none-and-drops-a-non-finite-signal-2026-12-20) | 2026-12-20 | a graph store reads a non-finite advance as none and drops a non-finite signal |
 
-**395 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**396 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9405,3 +9406,21 @@ the process. File-first leaves at worst a memory file with no state, which **D17
 in the journal (a second copy of the memory file). Several lines per commit (a crash between them applies part of a change).
 
 **Re-opens** when a stateless memory file left by a crash is observed to matter, or a keyed end needs the same order (D364).
+
+## D409 — a graph store reads a non-finite advance as none and drops a non-finite signal (2026-12-20)
+
+**Standing.** Taken by the agent fixing two readers' findings on the graph stores; the owner may reverse it. Built.
+
+**Decided.** Every `IMemoryGraphStore` backend moves the position by `GraphNodeWrite.Advance` only where it is a finite number
+above zero, and by nothing otherwise, extending the `Math.Max(0, …)` each already applied. Every backend stores a write's signals
+without their non-finite members, as `MemorySignalsJson.Serialize` already did for SQL; the file store drops one on load too.
+`MemoryGraphStoreContract` holds both.
+
+**Why.** One `NaN` advance made every age in the engine `NaN` for good on three backends and failed the write on SQLite; a
+non-finite signal was stored three different ways.
+
+**Rejected.** Refusing the write (a caller defect in a policy would lose the memory, where salience and difficulty are coerced
+for the same reason). Coercing an infinite advance to a large finite one (no value is right, and every later age would be huge).
+
+**Re-opens** when an age policy is shown to need a non-finite advance. Edge weights, touch values and `InitialStability` are
+not covered: which value a non-finite one becomes is open.

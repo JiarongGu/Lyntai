@@ -689,9 +689,9 @@ public static class MemoryGraphStoreContract
     /// ABOVE every real number, so it silently outranks a genuinely salient entry. The two assertions below
     /// catch all three.</para>
     /// <para>Deliberately behavioural, not a column read: the two SQL backends additionally pin the coerced
-    /// COLUMN content in their own test classes, which no portable fact can reach — and this store's own bag
-    /// keeps the raw value, since the coercion is a READ rule
-    /// (<see cref="MemorySignals.Salience"/>), not a rewrite of what was stored.</para></summary>
+    /// COLUMN content in their own test classes, which no portable fact can reach — and no store's bag keeps the
+    /// raw value (<see cref="A_non_finite_signal_is_dropped_and_the_rest_kept"/>), so the entry reads as one that
+    /// was never judged.</para></summary>
     public static async Task Seeding_treats_a_non_finite_salience_as_the_neutral_value(
         IMemoryGraphStore store, string key)
     {
@@ -2252,6 +2252,41 @@ public static class MemoryGraphStoreContract
         var node = await store.GetAsync(engine, first);
         Assert.Equal("runbook-v2", node!.Metadata!["source"]);
         Assert.DoesNotContain("stale", node.Metadata.Keys);
+    }
+
+    /// <summary><b>A write whose advance is not a finite number moves the position nowhere</b>, as a negative one already does:
+    /// one <c>NaN</c> would otherwise make every entry's age <c>NaN</c> for good (or, on SQLite, fail the write), and an infinite
+    /// one every later age infinite or <c>NaN</c>.</summary>
+    public static async Task A_non_finite_advance_moves_the_position_nowhere(IMemoryGraphStore store, string key)
+    {
+        var a = await store.UpsertAsync(Write("e", key, "alpha"));
+        await store.UpsertAsync(Write("e", key, "beta", advance: double.NaN));
+        await store.UpsertAsync(Write("e", key, "gamma", advance: double.PositiveInfinity));
+        await store.UpsertAsync(Write("e", key, "delta", advance: double.NegativeInfinity));
+
+        Assert.Equal(0, (await store.GetAsync("e", a))!.Age);
+        var d = await store.UpsertAsync(Write("e", key, "epsilon"));
+        Assert.Equal(1, (await store.GetAsync("e", a))!.Age);
+        Assert.Equal(0, (await store.GetAsync("e", d))!.Age);
+    }
+
+    /// <summary><b>A non-finite signal is dropped on the way in</b>, on every backend as the SQL stores drop it (JSON has no
+    /// spelling for one): the rest of the bag is kept, and a bag left empty is no opinion, keeping what is stored.</summary>
+    public static async Task A_non_finite_signal_is_dropped_and_the_rest_kept(IMemoryGraphStore store, string key)
+    {
+        var bag = MemorySignals.Empty.With(MemorySignals.WellKnown.Salience, 2.5)
+            .With("nan", double.NaN).With("inf", double.PositiveInfinity).With("neg-inf", double.NegativeInfinity);
+        var id = await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "h", "a judged note", MemoryGrade.Associative,
+            Stability, 1, null, bag));
+
+        var node = (await store.GetAsync("e", id))!;
+        Assert.Equal(["salience"], node.Signals.Values.Keys);
+        Assert.Equal(2.5, node.Signals.Get(MemorySignals.WellKnown.Salience), 9);
+
+        await store.UpsertAsync(new GraphNodeWrite("e", key, "s", "h", "a judged note", MemoryGrade.Associative,
+            Stability, 1, null, MemorySignals.Empty.With("nan", double.NaN)));
+        node = (await store.GetAsync("e", id))!;
+        Assert.Equal(["salience"], node.Signals.Values.Keys);
     }
 
     /// <summary><b>The stored metadata is the store's own copy</b>: a caller changing the bag it wrote or imported, or one it read
