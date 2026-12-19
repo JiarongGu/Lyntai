@@ -27,9 +27,14 @@ measured, and it stays a record of that moment. A *record* is append-only and re
 | `README.md` | contract | the landing page every package ships, linked ABSOLUTELY (D197) | current |
 | `docs/AOT.md` | contract | trimming and Native AOT status, per package | current |
 | `docs/guide.md` | method | the consuming story | current |
+| `docs/agent-sessions.md` | method | an external agent running its own tool loop through `IAgentSession`: the CLI, protocol and HTTP doors, accounts, retries, pools and the usage reading | current |
 | `docs/generation.md` | method | the media generation guide | current |
+| `samples/Lyntai.ImagePipeline/README.md` | method | how a host runs the image-pipeline sample; `docs/generation.md` says what it stands on (D230) | current |
+| `samples/Lyntai.Dreaming/README.md` | method | the dreaming recipe: lookup, wander and dream over one store, review, approval and withdrawal (D398, D399) | current |
+| `llms.txt` | contract | the index of these documents written for language models; its agent rules equal README's (D197) | current |
 | `docs/extensions-ai.md` | method | composing with `Microsoft.Extensions.AI` and Agent Framework: the two recipes the suite runs, and what they do not carry | current |
 | `docs/GATES.md` | method | what each gate is for and the numbers it holds | current |
+| `.claude/templates/rule-template.md` | method | the template a new rule or knowledge document is copied from | current |
 | `daoris.lanes.json` | method | the lanes work is dispatched by, the paths each owns, and what is laneless on purpose (D214); `check-lanes` holds it to the tree | current |
 | `docs/DECISIONS.md` | record | the rationale log, present tense, contiguous `D1..Dn`; read §How to read it and its generated index | current |
 | `TASKS.md` | record | the OPEN backlog, whose generated roster is the live work: read it, never a copy kept elsewhere | current |

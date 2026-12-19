@@ -379,6 +379,9 @@ every addition.
   that registers one (a fake clock in a test, say) sees `BridgeProvider` arm its inactivity window on it, as
   `AgentAccountPool` and the retry decorator already wait on it; with none registered the window runs on the
   cancellation source's own timer, as before. The deadline of a non-streaming call is unchanged.
+- **The agent-session reference has its own document, and the Dreaming how-to lives with its sample.**
+  `docs/agent-sessions.md` holds what `docs/guide.md` said about `IAgentSession` (the guide keeps a paragraph and a
+  link under the same heading), and `samples/Lyntai.Dreaming/README.md` holds the recipe `docs/memory.md` carried.
 
 ### Added
 

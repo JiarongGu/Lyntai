@@ -8,11 +8,19 @@
   ],
   "excludeFolders": [
     "docs/superpowers",
-    "docs/assets"
+    "docs/assets",
+    "docs/archive"
   ],
   "excludeFiles": [
     "CHANGELOG.md",
     "CLAUDE.md",
+    "AGENTS.md",
+    "documents.md",
+    "agent-provider-layer.md",
+    "agent-provider-daoris-study.md",
+    "memory-currency-study.md",
+    "memory-currency-synthesis.md",
+    "vnext-modular-capabilities.md",
     "TASKS.md",
     "DECISIONS.md",
     "task-archive.md",

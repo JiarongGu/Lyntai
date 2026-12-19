@@ -20,7 +20,8 @@ Rules for writing code against Lyntai:
 ## Docs
 
 - [README](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/README.md): what Lyntai is, a quickstart, the backends and every package
-- [Guide](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/guide.md): when to use Lyntai and when not to, three starting scenarios, then every feature with its semantics and a sample — routing and fallback, structured output, the cache, budget and rate limit, memory engines, semantic memory, observability, CLI backends, bridging, tool calling, MCP, agent sessions, durable jobs
+- [Guide](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/guide.md): when to use Lyntai and when not to, three starting scenarios, then every feature with its semantics and a sample — routing and fallback, structured output, the cache, budget and rate limit, memory engines, semantic memory, observability, CLI backends, bridging, tool calling, MCP, durable jobs
+- [Agent sessions](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/agent-sessions.md): the `claude` and `codex` CLIs, an Agent Client Protocol agent or a chat-completions endpoint running its own tool loop through `IAgentSession` — doors, accounts, retries, pools and usage reading
 - [Long-term memory](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/memory.md): the memory engine's contract, its configuration and measured costs
 - [Media generation](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/generation.md): image, video, audio and 3D backends, the three delivery modes, pipelines and durable renders
 
@@ -29,6 +30,8 @@ Rules for writing code against Lyntai:
 - [Model-backed tasks](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/model-tasks.md): every model-backed seam by the shape of the question it asks, and how to size a model for it
 - [Deployment shapes](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/deployment-shapes.md): which configuration fits which deployment
 - [AOT and trimming](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/AOT.md): per-package Native AOT and trimming status
+- [Microsoft.Extensions.AI and Agent Framework](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/extensions-ai.md): composing with `IChatClient` both ways, the two recipes the suite runs, and what they do not carry
+- [Glossary](https://raw.githubusercontent.com/JiarongGu/Lyntai/master/docs/glossary.md): the namespace map and the names the code uses
 
 ## Examples
 

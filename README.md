@@ -86,7 +86,7 @@ down, rate-limited, unconfigured or refused the request. Add `Lyntai.Storage.Sql
 | Long-term memory for an agent | `AddMemory()`, `AddMemoryEngine(…)`, `IMemoryEngineFactory` | [memory engines](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#named-memory-engines), [graph memory](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#graph-memory--forgetting-relinking-and-a-cheap-first-load), [the memory guide](https://github.com/JiarongGu/Lyntai/blob/master/docs/memory.md) |
 | Retrieval by meaning (RAG) | `AddSemanticMemory()`, `IVectorStore` on SQLite or pgvector | [semantic memory](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#semantic-memory) |
 | Tool calling and MCP | `IToolLoop`, `AddTool`, `AddMcpTools`, `AddMcpToolHost` | [tool-calling](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#tool-calling-lyntaiagents) |
-| Claude Code or Codex as an agent | `IAgentSession`, `AddClaudeCliAgentSession()`, `AddAcpAgentSession(…)` | [CLI-agent sessions](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#cli-agent-session-vs-itoolloop-iagentsession) |
+| Claude Code or Codex as an agent | `IAgentSession`, `AddClaudeCliAgentSession()`, `AddAcpAgentSession(…)` | [agent sessions](https://github.com/JiarongGu/Lyntai/blob/master/docs/agent-sessions.md) |
 | Prompts, scores, traces, OpenTelemetry | `IPromptRegistry`, `AddScorer<T>()`, `ITraceService`, `AddTextCallTracing()` | [observability](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#observability) |
 | Background work that survives a restart | `AddJobHandler<T>()`, `IJobQueue`, `AddCronSchedule` | [durable jobs](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#durable-jobs-lyntaijobs) |
 | Image, video, audio and 3D | `Lyntai.Generation`, `IMediaRouter` | [generation](https://github.com/JiarongGu/Lyntai/blob/master/docs/guide.md#generation-image--video--audio--3d-lyntaigeneration), [the generation guide](https://github.com/JiarongGu/Lyntai/blob/master/docs/generation.md) |
@@ -168,6 +168,9 @@ so check there before assuming a member is in the version you installed.
   configuration, and measured costs.
 - [Media generation](https://github.com/JiarongGu/Lyntai/blob/master/docs/generation.md) — backends, delivery,
   pipelines, durable renders, and what is and is not verified against a real service.
+- [Agent sessions](https://github.com/JiarongGu/Lyntai/blob/master/docs/agent-sessions.md) — the `claude` and
+  `codex` CLIs, an Agent Client Protocol agent or a chat-completions endpoint running its own tool loop:
+  their doors, accounts, retries, pools and usage reading.
 - [Model-backed tasks](https://github.com/JiarongGu/Lyntai/blob/master/docs/model-tasks.md) — every
   model-backed seam by the SHAPE of the question it asks; read it before sizing a model, since bounding the
   input is usually cheaper than a bigger model.
