@@ -7446,10 +7446,12 @@ is in `docs/FIXES.md` dated 2026-12-20.
 
 ✅ done 2026-12-20 — **Outcome:** The steward's three contract changes, built tests first on all four stores. SQLite and Postgres
 move a revision only on a real change (D409). A conditional delete removes an entry only while it reads as judged, and the
-derivable prune uses it (D410): the pre-check found that a touch, a link and an identical re-remember move no revision yet change
-what the prune judges, so the guard compares the whole reading rather than the revision alone. A remember with `Supersedes` goes
-through `SupersedeWithAsync`, which now takes no reason and an unjudged predecessor (D411); every existing test kept its expectation,
-with two messages keeping "nothing was ended" and three comments updated. Each fix: `docs/FIXES.md`, 2026-12-20.
+derivable prune uses it (D410): the pre-check found that a touch of the entry, a link from it that connects and a remember
+elsewhere move no revision yet change what the prune judges, so the guard compares the whole reading rather than the revision
+alone. A remember with `Supersedes` goes through `SupersedeWithAsync`, which now takes no reason and an unjudged predecessor (D411).
+A fix pass on two readers' findings made the SQL keyed replay of a reasonless supersession answer `Ended`, locked Postgres's delete
+`NOWAIT` (no deadlock with a writer), restored the refusal's named cause, folded the changelog into the unreleased Added entries
+and banner-amended D372. Each fix: `docs/FIXES.md`, 2026-12-20.
 
 - The revision moves only on a real change; delete conditionally on the entry as judged; route a `Supersedes` remember through the
   store's one-change call.

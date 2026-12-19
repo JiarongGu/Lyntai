@@ -3522,7 +3522,7 @@ public static class MemoryGraphStoreContract
         var romeId = first.SuccessorId!.Value;
         var itself = await atomic.SupersedeWithAsync(self, [new GraphPredecessor(romeId, await Revision(store, engine, romeId))], "x", Mar, null);
         Assert.False(itself.Applied);
-        // refused whatever revision the refresh left it at (a SQL refresh advances it), and never ended
+        // refused whatever revision the refresh left it at (one that changes the entry advances it, D409), and never ended
         Assert.Equal(GraphPredecessorStanding.Refused, itself.Predecessors.Single().Standing);
         Assert.Null((await store.GetAsync(engine, romeId))!.EndedReason);
     }

@@ -1,6 +1,6 @@
 namespace Lyntai.Memory;
 
-/// <summary>A predecessor of a supersession and the revision its approver read.</summary>
+/// <summary>A predecessor of a supersession and, optionally, the revision its approver read.</summary>
 /// <param name="Id">The entry.</param>
 /// <param name="ExpectedRevision">The revision read, or null to end it at whatever revision it holds, as a remember that supersedes
 /// does (<c>docs/DECISIONS.md</c> D411).</param>
@@ -42,7 +42,7 @@ public sealed record GraphSupersedeResult(
 /// <summary>OPTIONAL half of <see cref="IKeyedMemoryGraphStore"/> that replaces entries in ONE transaction (the in-process store
 /// under its lock, the file store in one journal line): it stores the successor and ends every predecessor, or changes nothing —
 /// a stale predecessor leaves the successor absent, no position advanced, no predecessor ended (<c>docs/DECISIONS.md</c> D242).
-/// <para>Each predecessor is judged as <see cref="IEndableMemoryGraphStore.EndAsync"/> judges one, by the revision given, and
+/// <para>Each predecessor is judged as <see cref="IEndableMemoryGraphStore.EndAsync"/> judges one, by the revision given where one is, and
 /// the whole result says which moved. The key's receipt, when given, commits in the same transaction and names the successor.</para>
 /// <para>With no reason and no revisions it is a remember that supersedes, made one change (D411): each predecessor ends as
 /// <see cref="ITemporalMemoryGraphStore.SupersedeAsync"/> ends one, keeping an end's reason it already carries, so a repeat
@@ -58,8 +58,7 @@ public interface ISupersedingMemoryGraphStore : IKeyedMemoryGraphStore
     /// <see cref="GraphPredecessorStanding.Refused"/>, whatever revision its refresh left it at.</param>
     /// <param name="reason">Why they ended, or null to store none (<see cref="GraphNode.EndedReason"/> stays as it was).</param>
     /// <param name="at">The end, where the successor holds no start.</param>
-    /// <param name="key">The key, whose kind is the calling operation's (<see cref="MemoryOperationKind.Supersede"/>, or
-    /// <see cref="MemoryOperationKind.Remember"/> for a remember), or null for none.</param>
+    /// <param name="key">The key, of kind <see cref="MemoryOperationKind.Supersede"/>, or null for none.</param>
     /// <param name="ct">Cancellation.</param>
     /// <exception cref="ArgumentException">No predecessor, or one named twice.</exception>
     Task<GraphSupersedeResult> SupersedeWithAsync(GraphNodeWrite successor, IReadOnlyList<GraphPredecessor> predecessors,

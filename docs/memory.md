@@ -1082,7 +1082,8 @@ until that instant and ended from it. Only a host schedules one; the end tool re
 (D241), never a decay input**: it is out of `Current` however the entry ranks, read back under `History` as
 `MemoryValidity.EndedReason`, and no recall, expansion or touch restores it, nor does any re-remember, whatever validity
 it states (**D362**). **A confirmer's approval is bound to a revision**: every `MemoryItem` carries an opaque `Revision` that
-advances when a write lands on the entry (on the SQL stores any refresh, on the in-process stores one that changes it),
+advances when a write changes the entry (a refresh only when it changes the headline, grade, metadata, valid time or re-check,
+on every store, **D409**),
 an end lands or a supersession does, and nothing a recall does moves it;
 passing it as `ExpectedRevision` makes the end apply only if it is still current, in one statement on the SQL stores and
 under the lock on the others. A rewrite that keeps the validity and changes the headline, the grade or the metadata

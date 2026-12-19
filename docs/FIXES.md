@@ -7,7 +7,47 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
-## 2026-12-20 — A remember that supersedes left the successor and its predecessors current together when its end failed
+## 2026-12-20 — The SQL stores' keyed replay of a supersession with no reason answered its predecessors `Changed`
+
+**Symptom.** A keyed `SupersedeWithAsync` with a null reason, repeated, answered each predecessor `Changed` on SQLite and Postgres and
+`Ended` on the in-memory and file stores, though the successor held every one.
+
+**Root cause.** `GraphSupersedeSql.ReplayedAsync` read "ended by this successor" as `ended_reason IS NOT NULL AND superseded_by =
+successor`. The reason was a proxy that held only while the call demanded one; **D411** let it be null, and the in-process replay
+(`MemoryGraphState.PlanSupersedeWith`) had always judged by the successor alone. Nothing else reads the reason as "ended": the engine's
+replay, the file journal's `ended` line, export and import already carry a null reason as an end without one.
+
+**Fix.** The SQL replay judges by `superseded_by` alone, as the in-process one does.
+
+**Verify.** `MemoryGraphStoreContract.A_keyed_reasonless_supersession_repeated_answers_its_predecessors_ended` failed on SQLite and
+Postgres and passes on all four.
+
+**Introduced by.** `246e68d8` (2026-12-20), which let the reason be null; never released.
+
+## 2026-12-20 — Postgres's conditional delete could deadlock with a link, a keyed write or a supersession
+
+**Symptom.** A code reading: the conditional delete locked the position, the entries `ORDER BY id`, then their outgoing edges, and
+waited on each. A link that updates an existing edge and then inserts a new one (whose key check needs the entry) takes the edge
+first; a keyed write purges a receipt before it advances the position; `SupersedeAsync` locks entries in the caller's order. Each
+forms a wait cycle with the prune, and Postgres aborts one side (`40P01`), so a writer's call could fail for a maintenance pass.
+
+**Root cause.** Writers lock in no one order, so no order the prune picks avoids every cycle; the comment claimed "a writer's order".
+
+**Fix.** Every row the delete reads or cascades to (the position, the entries, their edges both ways, subjects, receipts, metadata) is
+locked `NOWAIT`. A held lock throws `55P03`; the store rolls back and returns no ids, so the entry is kept for the next prune and
+nothing waits on anything the prune holds but its own short transaction (**D410**).
+
+**Verify.** `PostgresStorageTests.A_conditional_delete_keeps_an_entry_a_write_in_flight_holds_without_waiting_on_it` (another
+transaction holds the entry's key) hit its ten-second guard before and returns at once with nothing deleted after.
+
+**Introduced by.** `492e9ab7` (2026-12-20); never released.
+
+## 2026-12-20 — A remember that supersedes left the successor and its predecessors current together when its end failed <!-- keeps: the symptom, cause and fix; the refusal's message and the SQL replay are corrected -->
+
+> Correction: the refusal first answered one generic sentence; it names its cause again (an ended entry's content, a start before
+> the predecessor's, another successor, a removal), pinned by `MemoryValidityTests.An_entry_cannot_be_superseded_before_it_began` and
+> `A_write_superseding_with_an_ended_entrys_text_ends_nothing_and_says_so`, which also assert the refused write stored nothing. The
+> SQL replay this change exposed is the entry "The SQL stores' keyed replay of a supersession with no reason…".
 
 **Symptom.** `RememberAsync` with `Supersedes` upserted the successor and then ended each predecessor in a second store call; a
 failure or a refusal between the two (the end step throwing, a start before the predecessor began, a successor whose content is an
@@ -27,7 +67,10 @@ existing remember and supersede test passes with its expectation unchanged.
 
 **Introduced by.** `57fbfee9` (2026-10-31), which added the atomic call (D242) beside the two steps; not a regression.
 
-## 2026-12-20 — The derivable prune deleted an entry a write had just reinforced
+## 2026-12-20 — The derivable prune deleted an entry a write had just reinforced <!-- keeps: everything but how Postgres locks -->
+
+> Correction: on Postgres the delete first locked in an order that could deadlock with a writer; it now locks `NOWAIT` (the entry
+> "Postgres's conditional delete could deadlock…").
 
 **Symptom.** A touch, a link or a re-remember landing after the derivable prune re-read an entry and before it deleted it was lost
 with the entry: the delete removed by id, whatever had happened since the judgement.

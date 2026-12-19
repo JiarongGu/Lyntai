@@ -4,7 +4,8 @@ namespace Lyntai.Memory;
 /// (<c>docs/DECISIONS.md</c> D410), so a write landing between a judgement and the delete survives it.
 /// <para><b>The revision alone does not guard it.</b> A touch, a link and a re-remember that changes nothing move no revision (D409),
 /// yet each changes what a judgement of retrievability reads; so the test is <see cref="Unchanged"/>, which the revision is one term
-/// of. A write ANYWHERE in the engine moves every entry's ages and so keeps the entry: the guard fails safe, toward keeping.</para>
+/// of. A remember anywhere in the engine moves every other entry's ages and so keeps them; a write that changes nothing this entry
+/// reads (a touch, an end or a link elsewhere, an incoming link) leaves it to be deleted as judged.</para>
 /// <para>A store without it leaves <see cref="Lyntai.Memory.Engines.GraphMemoryEngine.PruneAsync"/> on its unconditional
 /// <see cref="IMemoryGraphStore.DeleteAsync"/>, where a write between the re-read and the delete is lost.</para></summary>
 public interface IConditionalDeleteMemoryGraphStore : IMemoryGraphStore

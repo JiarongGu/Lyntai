@@ -124,13 +124,6 @@ every addition.
 
 ### Changed
 
-- **A re-remember that changes nothing keeps the entry's revision on SQLite and Postgres** (**D409**), as the in-memory and file
-  stores already did: an end or a confirmation guarded by the revision read before an identical re-remember now applies there too,
-  where it answered `Changed`. A refresh that changes the headline, grade, metadata, valid time or re-check still moves it.
-- **A remember that supersedes is one change** (**D411**). On every shipped store `RememberAsync` with `Supersedes` now stores the
-  successor and ends what it names in one store transaction, so a failure or a refusal leaves neither moved, where the successor was
-  stored and the predecessors stayed current. Its answers are otherwise unchanged. `ISupersedingMemoryGraphStore.SupersedeWithAsync`
-  takes a null reason, and `GraphPredecessor.ExpectedRevision` is optional.
 - **A walk's default selector no longer teaches the engine** (**D392**). Through 3.5.3 every expansion a `WalkAsync` made reset
   and grew what it opened, though the default selector opens the engine's own first arrivals. Those expansions now read; a walk
   given a `SeedSelector`, an explicit expansion and the expand tool learn as before. **A host relying on a plain walk to keep
@@ -402,8 +395,9 @@ every addition.
 
 - **A graph store can delete an entry only while it reads as judged** (**D410**). `IConditionalDeleteMemoryGraphStore`
   (`DeleteIfUnchangedAsync`, and the `Unchanged` rule it applies) is held by all four shipped stores, and the graph engine's prune
-  under a derivable age policy deletes through it, so a touch, a link or a re-remember landing after the prune judged an entry keeps
-  it. A host's own store without it keeps the unconditional delete.
+  under a derivable age policy deletes through it, so a write landing after the prune judged an entry that changes what it judged
+  keeps it: a touch of it, a link from it that connects, a remember anywhere in the engine (which moves every other entry's ages).
+  On Postgres a write still in flight on the engine keeps it too. A host's own store without it keeps the unconditional delete.
 - **Dreaming is available as a host recipe** in `samples/Lyntai.Dreaming` (**D398**). Approve individual
   refinements and two-way associations, revise earlier summaries and select short rules for context.
   Call `DreamAsync` to group without embeddings and check claims before review, and a fold's reasons whenever it
@@ -837,7 +831,9 @@ every addition.
   the successor is current and every predecessor ended by it, or nothing changed and the result says which predecessors moved, with
   their revisions. It carries the same optional key, so a repeat answers that it applied, naming the successor. A new optional store
   capability, `ISupersedingMemoryGraphStore`, on all four stores; an engine over a store without it refuses and never stores then ends.
-  `MemoryChangeGate`'s store-first path and an un-keyed `MemoryWrite.Supersedes` are unchanged.
+  A remember with `MemoryWrite.Supersedes` goes through the same one transaction where the store holds it, with no reason and no
+  revision judged, so a refusal or a failure stores nothing and its answers are otherwise those of storing then ending (**D411**).
+  `MemoryChangeGate`'s store-first path is unchanged.
 - **A memory write can carry a caller's key, and a repeat with it answers a receipt instead of writing again: `OperationKey`,
   `IKeyedMemory`, `MemoryReceipt`** (**D242**). A remember, a relation, a confirmation and an end each take an optional opaque key
   scoped to (engine, task); the receipt — call kind, reference, revision after, `Created` or `Refreshed` — commits in the effect's own
@@ -882,7 +878,8 @@ every addition.
   the blend end an entry through the optional `IEndableMemoryGraphStore` (all four shipped stores), which keeps it whole
   under `History` as `MemoryValidity.EndedReason`, takes it out of `Current` and is never undone by a recall. An end may
   carry the `MemoryItem.Revision` it was reviewed on and applies only if that is still current, otherwise returning
-  `MemoryEndOutcome.Changed` and writing nothing. Two nullable columns in one migration on SQLite and Postgres (`ended_reason`,
+  `MemoryEndOutcome.Changed` and writing nothing. A re-remember moves the revision only when it changes the headline, grade,
+  metadata, valid time or re-check, on every store (**D409**), so a review read before an identical one still applies. Two nullable columns in one migration on SQLite and Postgres (`ended_reason`,
   `revision`), and `endedReason` on the portable line, where an import refuses one that comes without the end it explains.
 - **An example image pipeline: `samples/Lyntai.ImagePipeline`** (**D230**). It drives `ComfyUiProvider` through five
   API-format workflow templates (setup image, variation, compose from style, subject and pose references, inpaint, upscale),

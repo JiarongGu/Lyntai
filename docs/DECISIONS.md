@@ -9006,6 +9006,10 @@ recall and its write-back is already a silent skip).
 
 ## D372 — a write tool's remember keeps a held entry's metadata, as it keeps its grade (2026-11-15)
 
+> **The relational stores' revision is superseded by D409**: no store advances it on a refresh that changes nothing, so a
+> restatement that keeps the bag moves no revision anywhere. That half of the Re-opens has fired and D409 answers it; the ruling
+> stands, since a stamp that replaced the bag would change the entry and move its revision on every store.
+
 **Standing.** A ruling on a row closed as `docs/task-archive.md` Part 532 (the metadata stamp), read by the agent that built it with a Fable design agent; the owner may reverse it. Built.
 
 **Decided.** `MemoryWrite.KeepStoredMetadata` (init, default false), as `KeepStoredGrade` is: a write landing on a held entry keeps the bag stored there, or none, and a new entry takes the write's. `<prefix>_remember` sets it, so the tool's stamp lands on a new entry only. `GraphNodeWrite.KeepStoredMetadata` carries it to `MemoryGraphState.Refresh` and both SQL upserts, and the keyed fingerprints fold it in only when set. The relational stores still advance a revision on any refresh, so there a restatement moves the revision, stamp or no stamp.
@@ -9525,8 +9529,8 @@ reviewed before an identical re-remember read `Changed` on two backends and `End
 **Standing.** Decided by the steward as a contract change, and widened from the revision by the agent who built it; built.
 
 **Decided.** `IConditionalDeleteMemoryGraphStore.DeleteIfUnchangedAsync` removes an entry only while it reads as the caller
-judged it, the read and the delete in one transaction or under the lock (SQLite's `BEGIN IMMEDIATE`; on Postgres the position, the
-entry and its outgoing edges locked in a writer's order; the file store as its `DeleteAsync`, with no journal line). What "reads as
+judged it, the read and the delete in one transaction or under the lock (SQLite's `BEGIN IMMEDIATE`; on Postgres every row it reads or
+cascades to locked `NOWAIT`; the file store as its `DeleteAsync`, with no journal line). What "reads as
 judged" means is `Unchanged`, one static rule beside the member: the revision, recall count, stability, difficulty, signals, the
 four ages and the connections. All four stores hold it; the derivable prune passes the entry it judged, and a store without it
 keeps the unconditional `DeleteAsync`.
@@ -9538,9 +9542,14 @@ and each resets what the prune judges, so a revision guard deleted the very entr
 the revision on a touch or a link (it would stale every review **D241** guards). A use counter beside the revision (a migration
 on both SQL stores and a journal change, for what the reading already says).
 
-**What it does not make whole.** Any write to the engine moves every age, so a delete racing a write elsewhere keeps the entry
-for the next prune. A re-remember of the engine's newest entry with no new signals changes nothing a judgement reads and is not
-seen; deleting it is what the judgement asked.
+**Postgres never waits.** Writers lock in no one order (a link takes an edge row before its entry's key), so a prune that waited
+in any order could deadlock with one, and Postgres would abort either side. Locking `NOWAIT`, the prune is never in a wait cycle: a
+lock held means a write is in flight, and it deletes nothing that call; the writer at most waits for the prune's short transaction.
+
+**What it does not make whole.** Only a remember advances the engine's totals, and so moves every other entry's ages and keeps
+them. A touch, an end, a confirmation or a link elsewhere, an incoming link, and a link that does not connect change nothing this
+entry reads, nor does a re-remember of the engine's newest entry with no new signals; the entry is deleted as judged, which is what
+the judgement asked.
 
 **Re-opens** when a busy engine's prune is observed to keep too much, which a use counter beside the revision would answer.
 
@@ -9552,9 +9561,11 @@ what changes is that the remember it makes is one change.
 **Decided.** `GraphMemoryEngine.RememberAsync` with `Supersedes` calls `ISupersedingMemoryGraphStore.SupersedeWithAsync` where the
 store implements it (all four shipped stores), and keeps the upsert-then-end on one that does not. To carry a remember unchanged,
 the call takes a missing reason (stored as none, and an end's reason the entry already carries is kept, as `SupersedeAsync` keeps
-it) and a `GraphPredecessor` whose expected revision is optional (judged only when given; the remember passes none). A key's kind is
-the calling operation's; no keyed remember reaches it, since a keyed remember still states no `Supersedes` (**D242**). A refusal
-throws `InvalidOperationException`, as the two steps did, having written nothing.
+it) and a `GraphPredecessor` whose expected revision is optional (judged only when given; the remember passes none). The key stays
+`Supersede`-kind: the steward's term that a remember's key be the remember's own has no effect today, because a keyed remember
+still states no `Supersedes` (**D242**) and so never reaches the call; it takes effect if that refusal is lifted. A refusal
+throws `InvalidOperationException` naming its cause, read back from the store's per-predecessor standing, having written nothing.
+A keyed replay answers a predecessor its successor holds `Ended` on every store, reason or none.
 
 **Why.** Between the upsert and the end, a failure left the successor and every predecessor current together, which a reading
 answers with two claims for one fact; the atomic call already existed for `SupersedeAsync`.
