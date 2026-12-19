@@ -51,6 +51,34 @@ public class LexicalEngineContractTests : MemoryEngineContractFacts
 
     // MemoryEntry has no metadata column
     protected override bool CarriesMetadata => false;
+
+    /// <summary>A store of the host's own that returns its entry whatever limit it is given.</summary>
+    private sealed class LimitIgnoringStore : Lyntai.Storage.IMemoryStore
+    {
+        public Task RememberAsync(string taskKey, string scope, string content, TimeSpan? ttl = null,
+            CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<Lyntai.Storage.MemoryEntry>> RecallAsync(string taskKey, string? scope = null,
+            string? query = null, int? limit = null, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Lyntai.Storage.MemoryEntry>>(
+                [new Lyntai.Storage.MemoryEntry(1, taskKey, "s", "an entry", DateTimeOffset.UnixEpoch)]);
+
+        public Task ForgetAsync(string taskKey, string? scope = null, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task<int> PruneAsync(string? taskKey = null, TimeSpan? olderThan = null, CancellationToken ct = default) =>
+            Task.FromResult(0);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public async Task A_non_positive_limit_returns_nothing_from_a_store_that_ignores_it(int limit)
+    {
+        var engine = new LexicalMemoryEngine("lex", new LimitIgnoringStore());
+
+        Assert.Single((await engine.RecallAsync(new MemoryQuery("t", "s", "entry", Limit: 1))).Items);   // control
+        Assert.Empty((await engine.RecallAsync(new MemoryQuery("t", "s", "entry", Limit: limit))).Items);
+    }
 }
 
 public class SemanticEngineContractTests : MemoryEngineContractFacts
@@ -59,6 +87,30 @@ public class SemanticEngineContractTests : MemoryEngineContractFacts
 
     // a vector hit carries content and a score, nothing else
     protected override bool CarriesMetadata => false;
+
+    /// <summary>A semantic memory of the host's own that returns its hit whatever <c>k</c> it is given.</summary>
+    private sealed class LimitIgnoringSemanticMemory : ISemanticMemory
+    {
+        public Task RememberAsync(string taskKey, string scope, string content, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task<IReadOnlyList<SemanticHit>> RecallAsync(string taskKey, string? scope, string query,
+            int k = 10, double minScore = 0, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<SemanticHit>>([new SemanticHit("an entry", 0.9)]);
+
+        public Task ForgetAsync(string taskKey, string scope, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public async Task A_non_positive_limit_returns_nothing_from_a_store_that_ignores_it(int limit)
+    {
+        var engine = new SemanticMemoryEngine("sem", new LimitIgnoringSemanticMemory());
+
+        Assert.Single((await engine.RecallAsync(new MemoryQuery("t", "s", "entry", Limit: 1))).Items);   // control
+        Assert.Empty((await engine.RecallAsync(new MemoryQuery("t", "s", "entry", Limit: limit))).Items);
+    }
 }
 
 public class GraphEngineContractTests : MemoryEngineContractFacts
