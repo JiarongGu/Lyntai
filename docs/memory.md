@@ -1222,6 +1222,8 @@ The first two are lenses. The third is an explicit host operation with a separat
 measures answers, reading cost and whether the reader could reach a complete answer within budget.
 The [incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
 counts original evidence reached by a walk. Start with originals and test each reading separately.
+Both records ran the full-row recipe with the `Hard` check, and the benches behind them pin
+`DreamRecipe.Checked` and `DreamCheck.Hard` rather than the defaults below.
 
 1. In `AddLyntai`, use storage whose `ICuratedMemoryStore` implements `IRevisionedCuratedMemoryStore`
    (for example SQLite). For this selection add `.AddMemoryEngine("work", e => e.UseGraph())`.
@@ -1242,7 +1244,8 @@ counts original evidence reached by a walk. Start with originals and test each r
    audits every assertion and any editorial reason, and a merge must keep every original's fact and reason.
    `Off` makes no separate check. An association needs no explanation. A claim with no stated
    support marks the whole entry as an intuition for the reader to weigh.
-   A destructive replacement must state each source's fact and any reason the source gave for it.
+   A fold that deletes its originals must state each source's fact and any reason the source gave for it,
+   checked so at every level, and `Off` refuses it.
    **Review the result**, especially speakers, dates, exceptions and reasons. A model can miss a false claim.
 4. Approve all proposals with `await journal.ApplyAsync(plan)` or review a subset, for example
    `await journal.ApplyAsync(plan.Select([0, 2], promote: [2]))`. Indices start at zero.
@@ -1324,17 +1327,28 @@ exercise the review and restart boundaries.
 **Dream what was added.** A dream runs again and again, each time over what arrived since the last one.
 The default `DreamOptions.Recipe` is `DreamRecipe.Incremental`: windows are seeded only with sources the
 active generation has not read, each new entry brings its three nearest read neighbours, and a window reopens
-at most three earlier dreams that share its seed's words, so a dream's cost follows what was added rather
-than the size of the memory. Rows are compact and list the window rows already linked to them, and a link
-must state the use it enables. `DreamRecipe.Checked` is the full-row recipe over every source, and the
-flags combine for a host that measures its own variant.
+earlier dreams that share its seed's words, three per 200 rows and at least one, so a dream's cost follows
+what was added rather than the size of the memory. Rows are compact and list the window rows already linked to
+them, and a link must state the use it enables. Notes, events and log entries carry no graph links: supply
+`DreamSourcePolicy.Related`, the source keys (`note/12`, `event/7`) a host already relates to each, or their rows
+list only links an earlier dream made. The measured default had 7,510 such edges. `DreamRecipe.Checked` is
+the full-row recipe over every source. The flags combine for a host that measures its own variant;
+`LinkedRows` without `CompactRows` and `NearestOnly` without `Increment` are refused.
+The bound was measured at 200 rows, 240,000 bytes, 80 calls and 4,096 tokens, not at the limits below.
+At those limits a window holds two or three new entries and a dream at most about a dozen; the rest
+stay unread for the next dream. Raise the limits with a model that takes the larger prompts.
+Whether any dream beats the originals is not shown: D399 holds the evidence and what stays open.
 
 **Arrange the page.** `graph.RecallAsync(query, new DreamArrangement { Blend = new(MemoryLenses.Lookup, 1, Lead: true) })`
-opens a `wander` page with lookup's top hit; `new(MemoryLenses.Wander, 1)` gives a lookup page's last place to
-wander. An entry both rankings hold is shown once. Without an arrangement the page is the query's own ranking.
+opens a `wander` page with lookup's top hit, the arrangement every dreaming record was read with. Giving a
+lookup page's place to wander measured no gain. An entry both rankings hold is shown once. Without an
+arrangement the page is the query's own ranking. `graph.AssociationsOf(hit.Reference)` lists a hit's dreamed
+links with the text the dream gave them, its stated use included, without opening it; the reader arm that
+showed them measured inside noise.
 
-**Budget and routing.** Omit the options for exact merges only. In additive mode rebuilds
-precede ordinary windows. New originals seed ordinary windows first.
+**Budget and routing.** Omit the options for exact merges only. Rebuilds precede ordinary windows. Under
+`Increment` the unread sources, new, edited or deferred, seed windows oldest first; without it new originals
+seed first, then `Deferred` keys.
 Grouping uses shared words, event order, selected graph links including threads and the graph store's
 lexical index. It skips stored `resembles` edges and makes no embedding calls.
 With a named client, `DreamOptions` limits each window
@@ -1343,12 +1357,14 @@ and schema). Each call requests at most 1,536 output tokens (`MaxTokens`). The p
 named-client calls (`MaxCalls`), including checks and failures. All four limits are configurable. These limits bound
 the requests the recipe makes. Account separately for provider overhead, retries, fallback and billing.
 
-Review `plan.After.SkippedSources`. After publication, `Deferred` keys get priority after new originals.
+Review `plan.After.SkippedSources`, the count of `Deferred`: sources a later dream still reads, including
+those of a window whose call or check did not answer.
 Oversized passages stay whole in the originals and out of the prompt.
 Windows with fewer than two distinct texts cost no call. Exact merges still see all selected originals.
 Each call uses the memory consumer. Inspect its `Status`, `Rejected` count, issue, usage and observed
 provider/model. A readable response can contain invalid candidates. Each is checked independently.
-Calls marked `Checking` test support, speaker attribution, contradiction and fold retention.
+Calls marked `Checking` test support, contradiction, misattribution (`Soft`) or speaker attribution
+(`Hard`), and fold retention under `Hard` or when a fold deletes its originals.
 A missing, invalid or unaffordable claim check excludes the entry. With room in the same call
 and prompt budgets, an additive pass also compares prior intuitions in a window with new originals
 and independently supported proposals. A later dream can revise an intuition. Only a new original
@@ -1359,10 +1375,12 @@ endpoint validation. A failed window leaves the other proposals available for re
 The [agent bench](../bench/Lyntai.Benchmarks/DreamAgentBench.cs) selects a strong route at the host,
 using `AddCodexCliProvider` with `-c model_reasoning_effort=high` and a single candidate
 `codex-cli` with model `gpt-6.3-astra`. The deployment can change the model. The tier records the observed
-attempt. The CLI does not independently report what served it. The generator decides whether a dream pays: on one
-private memory every dream a Claude Sonnet 5.5 generator made read below the originals alone, while
-`gpt-6.3-astra`'s read above them, so read the host's own questions against `DreamReading.Originals` before relying
-on a generator (`docs/memory-measurements.md` §"Dreaming finished: X generated again, a touched review and consolidation (2026-12-19)").
+attempt. The CLI does not independently report what served it. No dream has been shown to beat the originals
+beyond their own day-to-day spread: on one private memory every dream a Claude Sonnet 5.5 generator made read
+below the originals alone that day, and `gpt-6.3-astra`'s read above the originals of an earlier day by no more
+than the originals moved between the two. The recipe stays experimental under D398's rule, so read the host's
+own questions against `DreamReading.Originals` on the same day before relying on any generator
+(`docs/memory-measurements.md` §"Dreaming finished: X generated again, a touched review and consolidation (2026-12-19)").
 
 **Lifetime.** One revision-checked catalogue write publishes an additive pass. It contains sensitive text and grows
 with each generation. Serialize source edits and withdrawals with publication in the host. Reopen after edits.
