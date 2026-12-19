@@ -7395,8 +7395,12 @@ The natural speaker error survived correct attribution in the refinement. See D3
 
 ✅ done 2026-12-20 — **Outcome:** never a `TASKS.md` item; asked for directly. The head of
 `docs/memory-measurements.md` now compares every Dreaming generator and thinking level in one result-free table,
-each row against its own run's originals and linked to its section. The nine sections whose every result was
-superseded or retracted moved verbatim to `docs/archive/memory-measurements-retired.md`, which `check-measurements`
-now reads with the record (D400); inbound citations and positional references were repointed by result id.
+each row against the originals its run paired it with (the sequence replay and Grok rows have none) and linked to its
+section. The nine sections whose every result was superseded or retracted moved verbatim to
+`docs/archive/memory-measurements-retired.md`, which `check-measurements` now reads with the record (D400); inbound
+citations, including fourteen a review found still pointing at the record, and
+positional references were repointed to the archive, by result id where one exists. A fix pass after two reviews
+corrected the table and the record's own errors the readers found: the Dreaming rows run at non-default limits now
+read `ships=no`, and superseded or overtaken claims carry caveats rather than new numbers.
 
 - One performance table for every dream generator, and an archive for what is superseded.

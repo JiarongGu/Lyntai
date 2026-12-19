@@ -9381,8 +9381,8 @@ those dreams reopened by each new entry's neighbours (below X1 in every final re
 
 **Open.** Whether to dream to read better: no. Across four models of three makers no dream read above the same
 session's originals by more than the readings' noise. Every Sonnet 5.5 and Opus 5.5 dream read below them (1.60 to
-1.85 against 1.83 to 2.03); DeepSeek-V4.1-Flash at max broke even, the only one (1.84 and 1.87 against 1.83); Grok 4.7
-was read after its base dream only, inside Claude's range. Dreaming stays opt-in. A host that dreams with DeepSeek
+1.85 against 1.83 to 2.03); DeepSeek-V4.1-Flash at max broke even (1.84 and 1.87 against 1.83); Grok 4.7
+was read after its base dream only, with no originals beside it. Dreaming stays opt-in. A host that dreams with DeepSeek
 uses `high`, which broke even with the same session's originals (1.84 and 1.95 against 1.87) at about half of max's
 output tokens; `low` cost precision (right share 88.4% and 90.5% against 93.1%). Still open: `gpt-6.3-astra` has no same-session originals reading under this harness; the panel
 cannot tell whether new links help an agent; and every reading used Mw pages. Dream only under D398's rule.
@@ -9395,10 +9395,9 @@ eight bare `§5` citations into silent lies. For RETIRED results only, it is now
 **Decided.** A section of `docs/memory-measurements.md` whose every result reads SUPERSEDED or RETRACTED in the index
 moves whole and verbatim to `docs/archive/memory-measurements-retired.md`, under a banner saying so and naming where
 each section stood and what replaced it. A section mixing a live result with a dead one stays. `check-measurements`
-reads both files: an id is unique across them, `supersedes=` resolves across them, the one index lists both (an
-archived row reads `archive N`), an archived row may never read CURRENT, and a `result-free:` section may not be
-archived. Every inbound citation of a moved result is repointed in the same change, and every "above" or "below" in a
-staying section that named a moved one is rewritten to name it by id.
+reads both files, under the rules `docs/GATES.md` §check-measurements states. Every inbound citation of a moved
+result is repointed to the archive, by id where one exists, and every "above" or "below" in a staying section that
+named a moved one is rewritten to name it by id.
 
 **Why.** The record should read as current performance: a reader looking for what holds today read past nine
 sections, about 540 lines, in which nothing does. The evidence stays tracked, gated and linked, so nothing is lost
@@ -9410,5 +9409,6 @@ gate does not read: every live `supersedes=` naming a moved row would dangle, an
 to CURRENT unseen. Moving a section that is only partly retired: it would split one argument across two files.
 
 **What the checks do not cover.** A word of place inside a moved section still means the record it was written in;
-the archive's banner says so and its table names each section's former neighbours. A positional reference in a
-staying section that names a section moved LATER is invisible to every gate, so the next move repeats this search.
+the archive's banner says so and its table names each section's former neighbours. A citation naming no id (a bare
+`§5`, "the measurement record") and a positional reference in a staying section are invisible to every gate, so each
+move searches for them by the moved sections' figures and topics, not only by id.

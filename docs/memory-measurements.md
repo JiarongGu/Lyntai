@@ -28,7 +28,7 @@ figure is still current.
 
 <!-- results:begin — GENERATED. Edit the per-result `result:` markers, never this index. -->
 
-## Results — 187 measured: 155 current · 5 superseded · 27 retracted
+## Results — 188 measured: 156 current · 5 superseded · 27 retracted
 
 _Generated from the per-result `<!-- result: … -->` markers by
 `node devtools/dev.mjs check-measurements --write`. Edit a marker, never this table._
@@ -37,203 +37,204 @@ record. `SUPERSEDED` is never written by hand — it is derived from another row
 losing half of a pair cannot be the half nobody revisits. Line numbers are for JUMPING: the section
 itself carries the caveats, and no figure here is quotable without them._
 
-**40 of 187 rows measure the arm that actually SHIPS.** Every other row is a ladder
+**33 of 188 rows measure the arm that actually SHIPS.** Every other row is a ladder
 rung, a ceiling, an oracle or a baseline — reading one as a configuration recommendation is the
 mistake this column exists to prevent.
 
-**11 of 187 rows are archived**: a section whose every result is superseded or
+**11 of 188 rows are archived**: a section whose every result is superseded or
 retracted moves whole to `docs/archive/memory-measurements-retired.md`, kept as evidence,
 and its rows read `archive N` here (D400).
 
 | line | arm | metric | n | value | ships | status |
 | ---: | --- | --- | ---: | ---: | :---: | --- |
-| 295 | shipped limit 10, model-free ranking (each … | miss-decomposition | 140 relevant entr… | 100.0% | **ships** | CURRENT |
-| 311 | `lyntai` (shipped defaults), LoCoMo QA path… | miss-decomposition | 200 stratified qu… | lost at retriev… | **ships** | CURRENT |
-| 335 | `lyntai` (shipped defaults), knowledge-upda… | miss-decomposition | 70 knowledge-upda… | lost at retriev… | **ships** | CURRENT |
-| 341 | `gemma3:4b` judge via `AddMemoryVerificatio… | miss | unstated | 0.2571 | — | CURRENT |
-| 390 | a perfect-oracle judge over a full corpus r… | miss | one full corpus r… | −0.0857 / −0.22… | — | CURRENT |
-| 400 | `gemma3:4b` on the Japanese hard case (one … | screen-verdict | 1 call per model,… | `[3,4]` — answe… | — | CURRENT |
-| 425 | `gemma3:4b` resident as a judge co-tenant o… | vram-resident | unstated | ~4.4 GB residen… | — | CURRENT |
-| 504 | `+sem+rel-only+hl512+rerank` — `bge-reranke… | evidence-hit@k | 200 | +5.0 | — | CURRENT |
-| 520 | `+sem+rel-only+rerank` at the shipped `Head… | evidence-hit@k | 200 | 78.0% | — | RETRACTED |
-| 548 | `lyntai+hl512+rerank` — same `bge-reranker-… | prefers-current | 70 knowledge-upda… | 86.8% (59/68) | — | CURRENT |
-| 580 | `+sem+rel-only+judge+top20` — the same 4B j… | evidence-hit@k | 200 | 71.0% | — | CURRENT |
-| 615 | `LAMAR-600m` Q8_0 (2026-07) as reranker, ag… | evidence-hit@k | 200 | 91.0% | — | CURRENT |
-| 645 | `jina-reranker-v1-tiny-en` Q4_K_M (gpustack… | screen-verdict | 1 query × 4 docum… | 8/8 checks | — | RETRACTED |
-| 653 | the same three GGUFs on `cross-encoder/ms-m… | screen-verdict | 1 query × 2 docum… | control 10/10; … | — | CURRENT |
-| 744 | `cross-encoder/ms-marco-MiniLM-L6-v2`'s own… | screen-verdict | 1 query × 2 docum… | fp32 reproduces… | — | CURRENT |
-| 790 | `ms-marco-MiniLM-L6-v2` int8 and fp32 ONNX … | evidence-hit@k | 200 | +3.0 (both expo… | — | CURRENT <!-- drift-ok: carried from this result's own line --> |
-| 836 | `LAMAR-600m` Q5_K_M on one `llama-server --… | screen-verdict | 6 calls of 4 docu… | 9.42e-3 max dri… | — | CURRENT |
-| 853 | four sub-500 MB GGUF rerankers plus two con… | screen-verdict | per model: 1 quer… | mMiniLMv2 Q8_0 … | — | CURRENT |
-| 900 | the adopter's scoring-verification seam ove… | evidence-hit@k | 240 zh/en questio… | mMiniLMv2 199 f… | — | CURRENT |
-| 920 | an adopting application's own segmentation … | evidence-hit@k | 60 facts written … | mMiniLMv2 with … | — | CURRENT |
-| 958 | D177 configured as close to an adopting app… | evidence-hit@k | 240 questions ove… | BGE found@8 201… | — | CURRENT |
-| 997 | the shipped `LlmMemoryVerificationPolicy` o… | endorsement-rate | 70 knowledge-upda… | 36.2% | — | CURRENT |
-| 1090 | witness COUNTING as model-free verification… | paired-preference | 70 knowledge-upda… | 32 correct / 27… | — | CURRENT |
-| 1128 | `SalienceWeight = 0` (now the shipped defau… | miss | 10 seeds; 10/10 l… | −0.0530 | **ships** | CURRENT |
-| 1168 | the FIRST VERSION of the same sweep (verdic… | miss | unstated | 5/5 shapes bett… | — | RETRACTED |
-| 1180 | `NW1.5` (shipped `NoveltyWeight = 1.5`) vs … | miss | 30 seeds × 6 shap… | +0.0018 | **ships** | CURRENT |
-| 1218 | `NW0.5` — the best rung under `nomic-embed-… | miss | 30 seeds × 6 shap… | −0.0116 | — | RETRACTED |
-| 1244 | `lyntai` (shipped defaults) | evidence-hit@k | 200 | 54.5% | **ships** | CURRENT |
-| 1313 | `lyntai` (shipped defaults) as FIRST publis… | evidence-hit@k | 200 | 11.0% | — | RETRACTED |
-| 1426 | ranking × walk interaction, `lyntai` → `lyn… | token-f1 | 1,540 | +1.0 | — | CURRENT |
-| 1428 | the same ranking × walk interaction measure… | token-f1 | 100 | +6.7 / +4.2 / +… | — | RETRACTED |
-| 1627 | shipped headline derivation — `MemoryHeadli… | marker-survival | 5,882 LoCoMo turns | 5,882 of 5,882 … | **ships** | CURRENT |
-| 1665 | fixed-slot content contrast `lyntai-2shot` … | token-f1 | 1,540 | +1.1 | — | RETRACTED |
-| 1711 | `lyntai-fused-full` — `lyntai-fused`'s own … | token-f1 | 200 | +11.7 | — | CURRENT |
-| 1761 | `lyntai-fused-full`, multi-hop category cel… | token-f1 | 200 (multi-hop ce… | 38.0 vs 37.8 | — | RETRACTED |
-| 1771 | `lyntai-fused-3shot-full` (three-shot walk … | token-f1 | 1,540 | −0.4 | — | CURRENT |
-| 1810 | `lyntai-fused-api` (fused ranking + `Memory… | token-f1 | 1,540 | −0.4 | — | CURRENT |
-| 1865 | `+sem+rel-only` (best mechanical: semantic … | evidence-hit@k | 1,540 | 82.6% | — | CURRENT |
-| 1899 | `+forget0+oracle` (PERFECT judge, no semant… | evidence-hit@k | 1,540 | 74.6% | — | RETRACTED |
-| 1932 | `+sem+rel-only` (the arm that wins LoCoMo) … | prefers-current | 70 knowledge-upda… | −37.1 | — | CURRENT |
-| 2015 | `+sem+forget2` | evidence-hit@k | 200 | 69.5% | — | CURRENT |
-| 2069 | `+sem+forget0.5` — the top rung of a six-po… | evidence-hit@k | 200 | 80.5% | — | CURRENT |
-| 2114 | `+sem+rel-only+oracle` (a PERFECT judge — a… | evidence-hit@k | 200 | 92.5% | — | CURRENT |
-| 2150 | `+sem+rel-only+judge@40` (depth 40 = 2×) | evidence-hit@k | 200 | 84.0% | — | CURRENT |
-| 2197 | `+sem+rel-only+judge+fuse` (same judge, sam… | evidence-hit@k | 200 | 83.0% | — | CURRENT |
-| 2291 | `+sem+rel-only+judge+budget5` | evidence-hit@k | 200 | 76.5% | — | CURRENT |
-| 2346 | `extract+forget0` — strong-CLI extracted fa… | prefers-current | 70 knowledge-upda… | 52.9% | — | CURRENT |
-| 2427 | `raw+profile` — a gemma-3-4b-it extracted p… | answered-vs-raw | 70 knowledge-upda… | 65.7% against r… | — | CURRENT |
-| 2459 | a gemma-3-4b-it extractor's attribute key f… | drift-rate | 68 questions citi… | 75.0% filed und… | — | CURRENT |
-| 2500 | `shot-2` on the `--haystack` variant (61,18… | all-evidence-recall | 125 of 133 multi-… | +4.8 | — | CURRENT |
-| 2526 | `shot-3` on the ORACLE variant | all-evidence-recall | 125 of 133 multi-… | +6.4 | — | RETRACTED |
-| 2540 | `extract+forget0` — `gemma3:4b`-extracted f… | prefers-current | 70 knowledge-upda… | 53.0% | — | CURRENT |
-| 2581 | `extract+reconcile` — ADD/UPDATE/DELETE at … | prefers-current | 25 | 75.0% | — | RETRACTED |
-| 2656 | `+sem` — decay ON (the one-knob partner of … | prefers-current | 70 questions (68 … | 72.5% | — | CURRENT |
-| 2699 | `RetrievabilityWeight` = 1 — shipped | recovery@k | 26 buried entries… | 100.0% | **ships** | CURRENT |
-| 2732 | the FIRST `--recover` run — `page@10` repor… | recovery@k | unstated | 'decay deletes … | — | RETRACTED |
-| 2752 | `+forget4` — `RetrievabilityWeight` walked … | prefers-current | 70 questions, of … | 100.0% | — | CURRENT |
-| 2773 | `lyntai`, haystack variant (model-free, k =… | prefers-current | 70 knowledge-upda… | 86.4% | **ships** | CURRENT |
-| 2844 | `lyntai` vs `vector` on LoCoMo, shared-stor… | evidence-hit@k | unstated | −49.5 | — | RETRACTED |
-| 2884 | `lyntai` shipped ranking observed by the `-… | rrf-score-separation | 25 questions, sam… | −29% | **ships** | CURRENT |
-| 2930 | K = 120 (RRF ladder rung), haystack | current@k | 25 questions | 0.0 points | — | RETRACTED |
-| 2956 | K = 60 (shipped) | evidence-hit@k | 200 LoCoMo questi… | 54.5% | **ships** | CURRENT |
-| 3003 | `ReciprocalRankFusionOptions.RelativeFloor … | rrf-score-separation | 995 `Rank` calls,… | 0 candidates cu… | — | CURRENT |
-| 3017 | `shot-1` (single recall, no expansion), Lon… | clean | all 70 questions | 31.4% | **ships** | CURRENT |
-| 3049 | `shot-1` on the 25-question sample of the s… | clean | 25 questions | 40.0% | — | RETRACTED |
-| 3055 | `GraphMemoryOptions.ExpansionRetrievability… | clean | 25 questions | +4.0 | — | RETRACTED |
-| 3135 | `shot-2` on LoCoMo, shared-store run (pre-i… | evidence-hit@k | 200 questions | +6.0 | — | RETRACTED |
-| 3161 | `shot-1` (one-shot recall, shipped `k = 10`… | clean | 70 | 31.4% | — | CURRENT |
-| 3226 | `fill` (`k = 80`, engine's own `CharBudget`… | clean | 70 | 57.1% | — | CURRENT |
-| 3268 | `fill` (`k = 80`) latency in the run that p… | latency | unstated | 14.7 seconds | — | RETRACTED |
-| 3272 | `pool-16` (`GraphMemoryOptions.CandidateMul… | clean | 70 | 58.6% | — | CURRENT |
-| 3312 | `CandidateMultiplier` 4 (shipped) → 16, on … | all-evidence-recall | unstated | −28.0 | — | CURRENT |
-| 3338 | shipped `CandidateMultiplier = 4` (the `lyn… | evidence-hit@k | 200 | 54.5% | **ships** | CURRENT |
-| 3392 | `+sem+rel-only+oracle+pool16` (×16 pool = 3… | evidence-hit@k | unstated | 96.0% | — | CURRENT |
-| 3418 | `+oracle+pool32` (640 candidates, larger th… | evidence-hit@k | unstated | 100.0% | — | RETRACTED |
-| 3431 | `Partition` (shipped) against `+oracle+fuse… | evidence-hit@k | 200 | +2.0 | — | CURRENT |
-| 3457 | `ExpansionRetrievabilityFloor = 0.8`, knowl… | clean | 70q (knowledge-up… | +2.8 | — | CURRENT |
-| 3567 | shipped novelty salience policy at the ship… | miss | 10 seeds × 4 shap… | 0.710 | **ships** | CURRENT |
-| 3606 | `SalienceContext.SimilarCount` on authored … | separability-auc | 5 recurrence / 5 … | AUC = 1.000 | — | CURRENT |
-| 3638 | `recurrence` population mean `SimilarCount`… | similar-count | one probe per pop… | 6.00 | — | RETRACTED |
-| 3659 | `sum` — Σ r(m) — over an unbuilt gist tier,… | regime-picks | 600 replays = 60 … | phase A 300/300… | — | CURRENT |
-| 3690 | `count@θ`, θ = 0.9 read as one of the two p… | regime-picks | 600 replays = 60 … | phase B 300/300… | — | RETRACTED |
-| 3771 | `count@0.9` across `RoutineCount` rungs 3 /… | regime-picks | 2400 replays = 60… | tie 185 → A 175… | — | CURRENT |
-| 3811 | `mean` — Σ r(m)/n — under `bulk` with `Corp… | regime-picks | 2400 replays per … | B 300/300 at se… | — | CURRENT |
-| 3865 | reinforce on **expansion only** (the shippe… | miss | unstated | 0.4429 | — | CURRENT |
-| 3882 | `DsrOptions.ReinforceGain = 0` (shipped) ag… | miss | the fixed corpus … | 0.234 → 0.103 | **ships** | CURRENT |
-| 3892 | `ReciprocalRankFusionOptions.DiagnosticityW… | miss | 20 seeds × 4 shap… | `topical` 0.059… | — | CURRENT |
-| 3904 | shipped novelty-driven salience policy, iso… | miss | unstated (the `ma… | −0.0786 | **ships** | CURRENT |
-| 3947 | a two-character `ILIKE` against a three-cha… | latency | 300k rows, one pa… | 96.6 ms against… | **ships** | CURRENT |
-| 3955 | `shot-2` on the `--haystack` variant, `sing… | all-evidence-recall | 64 of 70 single-s… | +0.0 | — | CURRENT |
-| 3998 | `+sem+rel-only+judge` with `gemma-3-1b-it` … | evidence-hit@k | 200 | 83.0% | — | CURRENT |
-| 4042 | `rerank` — the bench-local `CrossEncoderVer… | latency | 50 writes + 50 re… | 94.5 ms recall … | — | CURRENT |
-| 4141 | `+sem+rel-only+judge` — the SHIPPED `Memory… | token-f1 | 301 questions sam… | −0.0346, CI [−0… | **ships** | CURRENT |
-| 4184 | `+sem+rel-only+judge+enginefuse` — the same… | token-f1 | 301 questions sam… | +0.0295, CI [+0… | — | CURRENT |
-| 4255 | `rerank` — a 468,393,760 B cross-encoder ar… | forced-choice-accuracy | 261 trials x 5 li… | 72.0% vs 71.5% … | — | CURRENT |
-| 4305 | `score-4b` — how often a generative 0-100 s… | forced-choice-accuracy | 261 trials x 5 li… | score-4b ties o… | — | CURRENT |
-| 4358 | `loop-4b` — a 2,489,757,856 B instruct mode… | forced-choice-accuracy | 168 trials x 5 ro… | 86.3% vs 81.0% … | — | CURRENT |
-| 4371 | `loop-1b` — a 806,058,240 B instruct model … | forced-choice-accuracy | 168 trials x 5 ro… | 10.1% at N=3 fa… | — | CURRENT |
-| 4408 | `loop-4b` on 20 requests NO tool in the ros… | false-call-rate | 20 negative reque… | 90-95% shipped;… | **ships** | CURRENT |
-| 4442 | four sub-100 MB GGUF embedders — `all-MiniL… | screen-verdict | 1 known-similar/k… | 4 of 4 HEALTHY;… | — | CURRENT |
-| 4472 | `cosine-minilm` — a 25,008,064 B `all-MiniL… | forced-choice-accuracy | 168 trials x 5 ro… | 78.6% at N=3 an… | — | CURRENT |
-| 4553 | `potion-base-8M` (30,236,760 B, a CPU looku… | evidence-hit@k | 200 | 54.0% against 5… | — | CURRENT |
-| 4598 | the `model2vec`/`potion` static family — a … | forced-choice-accuracy | 168 trials x 5 ro… | potion 52.4-70.… | — | CURRENT |
-| 4630 | subtracting the corpus centroid before cosi… | forced-choice-accuracy | 168 trials x 5 ro… | +8/+6/+3 for th… | — | CURRENT |
-| 4656 | `lyntai-fused-full` against `lyntai-fused` … | token-f1 | 61 questions x 2 … | completeness +7… | **ships** | CURRENT |
-| 4706 | `nomic-embed-text-v1.5` Q8_0 (146,146,432 B… | token-f1 | 61 questions samp… | every arm withi… | — | CURRENT |
-| 4755 | `loop-tool-native` — `qwen2.5-0.5b-instruct… | forced-choice-accuracy | 168 trials x 5 ro… | -2.4 to -9.6 po… | — | CURRENT |
-| 4763 | `qwen2.5-0.5b-instruct` Q4_K_M against `gem… | screen-verdict | 2 models x 3 tool… | qwen 6/6 emit t… | — | CURRENT |
-| 4840 | `loop-tool-native` against `loop-tool`, the… | false-call-rate | 20 negative reque… | 20-30% native a… | — | CURRENT |
-| 4877 | `full` — the shipped recall at k = 10 and t… | clean | 70 questions, hay… | -11.4 at 1,200;… | — | CURRENT |
-| 4933 | `full` — the shipped recall asking for Memo… | clean | 70 questions, hay… | a monotone rise… | — | CURRENT |
-| 4979 | `full` — the shipped recall asking for Memo… | all-evidence-recall | 132 questions, ha… | negative at eve… | — | CURRENT |
-| 5022 | `cosine` — a 333,590,944 B embedder scoring… | forced-choice-accuracy | 168 trials at eac… | 96.4 percent at… | — | CURRENT |
-| 5059 | a pure-CODE reconciler over the SAME model … | drift-rate | 24 eligible facts… | no change in 5 … | — | CURRENT |
-| 5098 | the same three models and fixture through t… | drift-rate | 20-24 eligible fa… | 83.3% to 90.5% … | — | CURRENT |
-| 5125 | a pure-CODE recency rule — carry the PREVIO… | drift-rate | 20-24 eligible fa… | gap 0: 87.0% → … | — | CURRENT |
-| 5155 | a bench-local selective annotator — number … | drift-rate | 4-24 eligible fac… | 0.0% drift at 1… | — | CURRENT |
-| 5198 | an OFFLINE pass over the stored graph — cos… | separability-auc | 32 facts and 48 s… | cosine AUC 0.77… | — | CURRENT |
-| 5244 | per-turn AROUSAL as a predictor of later re… | separability-auc | 5,882 LoCoMo turn… | 0.474 within le… | — | CURRENT |
-| 5281 | the graph engine on SQLite at shipped defau… | latency | 1k / 10k / 100k e… | recall p50 10.4… | **ships** | CURRENT |
-| 5296 | `shipped` and `read-only` at 1k, 1 to 8 wor… | latency | five repeats per … | `shipped` p99 4… | **ships** | CURRENT |
-| 5317 | the same recalls with `SqliteRuntime.Disabl… | latency | 1 to 16 workers; … | 340 → 4,665 rec… | — | CURRENT |
-| 5341 | `shipped` minus `read-only` p50 at 1k / 10k… | latency | five repeats per … | 76% of p50 at 1… | **ships** | CURRENT |
-| 5360 | substring recall by SCANNING — enumerate a … | latency | 1,000 / 10,000 / … | 1,898 ms p50 at… | — | CURRENT |
-| 5383 | the shipped `WriteBackAsync` of the file gr… | latency | 300 repeats per o… | 7.15–7.39 ms p5… | **ships** | CURRENT |
-| 5438 | the keyword store (uncapped) and the graph … | evidence-hit@k | 795 questions ove… | keyword 55/39/6… | **ships** | CURRENT |
-| 5448 | graph engine, reinforcement off, default `R… | miss-decomposition | 795 questions ove… | DecisionRejecte… | — | CURRENT |
-| 5462 | graph engine, reinforcement off, default ra… | miss-decomposition | 795 questions ove… | ArchiveFeature … | — | CURRENT |
-| 5469 | semantic memory alone, and the graph engine… | evidence-hit@k | 795 questions ove… | minilm: semanti… | — | CURRENT |
-| 5484 | AmendmentChange and AmenderOfDecision quest… | prefers-current | 86 amendment-clai… | the amending pa… | — | CURRENT |
-| 5499 | ingest seconds, recall p50 and bytes per en… | latency | one run per cell,… | semantic memory… | **ships** | CURRENT |
-| 5511 | `PostgresMemoryGraphStore` over a pgvector/… | latency | three runs per ar… | linked write (5… | **ships** | CURRENT |
-| 5522 | `semantic-sqlite` (SQLite vector store, `mi… | latency | one run per cell,… | recall p50 1,25… | **ships** | CURRENT |
-| 5537 | the keyword store (`SqliteMemoryStore`) at … | latency | one run per cell,… | ingest at Count… | **ships** | CURRENT |
-| 5610 | A, curated projection (revision-checked end… | single-winner | 20 trials a cell,… | A 20/20 on both… | — | CURRENT |
-| 5623 | A and B, SQLite and files, exact reads (no … | current@k | 869 fields of 99 … | 869/869 exact r… | — | CURRENT |
-| 5643 | the RV28 prototype (`ProfileOverCurated`, D… | case-pass | 42 cases in 9 buc… | projection 42/4… | — | CURRENT |
-| 5693 | graph engine, per-write ageing, default lim… | current@k | 2 corpora (N = 10… | 5/5 at N=100 an… | **ships** | CURRENT |
-| 5706 | IMemoryCandidates.FindUpdatesAsync, lexical… | evidence-hit@k | 70 revised-agains… | k=1 8/70 (11%),… | **ships** | CURRENT |
-| 5714 | IMemoryCandidates.FindUpdatesAsync with the… | evidence-hit@k | 70 revised-agains… | combined list k… | **ships** | CURRENT |
-| 5745 | 48 held-out symptoms, SQLite, wander before… | evidence-hit@k | 48 paired questio… | 39/48 to 39/48 … | — | CURRENT |
-| 5751 | SQLite, wander on the same fixes before and… | evidence-hit@k | 48 paired questio… | 39/48 to 36/48 … | — | CURRENT |
-| 5777 | Dreaming, codex-cli/gpt-6.3-astra on SQLite… | evidence-hit@k | 48 paired symptom… | 39/48 to 30/48 … | — | CURRENT |
-| 5783 | Offline replay of the same 40 Codex proposa… | evidence-hit@k | 48 paired symptom… | 39/48 to 31/48 … | — | CURRENT |
-| 5790 | Dreaming, codex-cli/gpt-6.3-astra with shor… | evidence-hit@k | 48 paired symptom… | 39/48 to 35/48 … | — | CURRENT |
-| 5860 | LoCoMo, fresh Qwen2.5-7B reader, originals … | answered-vs-raw | 300 paired questi… | 204/900 to 271/… | — | CURRENT |
-| 5887 | SQLite lookup of original evidence, five sl… | evidence-hit@k | 270 answerable qu… | 411/810 to 353/… | — | CURRENT |
-| 5909 | Both additions on the frozen SQLite inciden… | evidence-hit@k | 48 paired symptoms | 39/48 to 32/48 … | — | CURRENT |
-| 5953 | SQLite, original lookup with separate refin… | evidence-hit@k | 270 answerable qu… | 411/810 to 411/… | — | CURRENT |
-| 5966 | LoCoMo, fresh Qwen2.5-7B reader, originals … | answered-vs-raw | 300 paired questi… | 202/900 to 191/… | — | CURRENT |
-| 5996 | SQLite, original walk and extra hits and li… | evidence-hit@k | 48 paired symptoms | 39/48 to 39/48 … | — | CURRENT |
-| 6037 | SQLite, substitution and associations with … | evidence-hit@k | 48 paired symptoms | 39/48 to 39/48 … | — | CURRENT |
-| 6073 | LoCoMo, gold answer supported by one afford… | answered-vs-raw | 270 answerable qu… | lookup 288/810 … | — | CURRENT |
-| 6090 | LoCoMo, fresh Qwen2.5-7B reader, originals … | answered-vs-raw | 300 paired questi… | 201/900 to 211/… | — | CURRENT |
-| 6176 | LoCoMo, Qwen2.5-7B reader, originals agains… | answered-vs-raw | 300 paired questi… | 213/900 to 280/… | — | CURRENT |
-| 6193 | LoCoMo, complete answer on one affordable p… | answered-vs-raw | 270 answerable qu… | lookup 279/810 … | — | CURRENT |
-| 6245 | LoCoMo, blinded follow-up on each generatio… | case-pass | 74 dated intuitio… | 18 confirmed, 0… | — | CURRENT |
-| 6262 | conv-49:161, the two adjacent original turn… | case-pass | one controlled ca… | 1/1 restored th… | — | CURRENT |
-| 6296 | LoCoMo, seeded Qwen2.5-7B reader, originals… | answered-vs-raw | 300 paired questi… | 190/900 to 263/… | — | CURRENT |
-| 6321 | LoCoMo, complete answer on one affordable p… | answered-vs-raw | 270 answerable qu… | lookup 282/810 … | — | CURRENT |
-| 6414 | Private memory, Codex reading originals und… | answered-vs-raw | 60 questions per … | 94.83% and 98.1… | — | CURRENT |
-| 6514 | Reader arms R1-R3 on the 7a-codex-gen journ… | answered-vs-raw | 60 questions per … | no arm beats th… | — | CURRENT |
-| 6627 | v7 baseline and recipe B each generated thr… | answered-vs-raw | 60 questions per … | generation spre… | — | CURRENT |
-| 6679 | Read arms M (DreamArrangement.Blend: a look… | answered-vs-raw | 60 questions per … | M on wander lea… | — | CURRENT |
-| 6859 | Dreaming replayed as it runs: the base over… | answered-vs-raw | 60 questions per … | final pooled ri… | **ships** | CURRENT |
-| 7036 | Dreaming replayed as it runs with a Claude … | answered-vs-raw | 60 questions per … | final pooled ri… | **ships** | CURRENT |
-| 7037 | X with TouchedReview (XT), with Consolidate… | answered-vs-raw | 60 questions per … | final pooled ri… | — | CURRENT |
-| 7038 | The originals alone (OR), read from X1's fi… | answered-vs-raw | 60 questions per … | pooled right pe… | — | CURRENT |
-| 7138 | Dreaming replayed as it runs with a Claude … | answered-vs-raw | 60 questions per … | final pooled ri… | **ships** | CURRENT |
-| 7139 | The originals alone (OR2), read again from … | answered-vs-raw | 60 questions per … | pooled right pe… | — | CURRENT |
-| 7206 | Dreaming replayed as it runs with a DeepSee… | answered-vs-raw | 60 questions per … | final pooled ri… | **ships** | CURRENT |
-| 7207 | The same X generated twice by Grok 4.7 at e… | answered-vs-raw | 60 questions per … | pooled right pe… | **ships** | CURRENT |
-| 7208 | The originals alone (OR3), read from XD1's … | answered-vs-raw | 60 questions per … | pooled right pe… | — | CURRENT |
-| 7296 | The DeepSeek run above with only the effort… | answered-vs-raw | 60 questions per … | final pooled ri… | **ships** | CURRENT |
-| 7297 | The same X generated twice by DeepSeek-V4.1… | answered-vs-raw | 60 questions per … | final pooled ri… | **ships** | CURRENT |
-| 7298 | The originals alone (OR4, OR5), read from X… | answered-vs-raw | 60 questions per … | pooled right pe… | — | CURRENT |
+| 307 | shipped limit 10, model-free ranking (each … | miss-decomposition | 140 relevant entr… | 100.0% | **ships** | CURRENT |
+| 323 | `lyntai` (shipped defaults), LoCoMo QA path… | miss-decomposition | 200 stratified qu… | lost at retriev… | **ships** | CURRENT |
+| 347 | `lyntai` (shipped defaults), knowledge-upda… | miss-decomposition | 70 knowledge-upda… | lost at retriev… | **ships** | CURRENT |
+| 353 | `gemma3:4b` judge via `AddMemoryVerificatio… | miss | unstated | 0.2571 | — | CURRENT |
+| 402 | a perfect-oracle judge over a full corpus r… | miss | one full corpus r… | −0.0857 / −0.22… | — | CURRENT |
+| 412 | `gemma3:4b` on the Japanese hard case (one … | screen-verdict | 1 call per model,… | `[3,4]` — answe… | — | CURRENT |
+| 437 | `gemma3:4b` resident as a judge co-tenant o… | vram-resident | unstated | ~4.4 GB residen… | — | CURRENT |
+| 516 | `+sem+rel-only+hl512+rerank` — `bge-reranke… | evidence-hit@k | 200 | +5.0 | — | CURRENT |
+| 532 | `+sem+rel-only+rerank` at the shipped `Head… | evidence-hit@k | 200 | 78.0% | — | RETRACTED |
+| 560 | `lyntai+hl512+rerank` — same `bge-reranker-… | prefers-current | 70 knowledge-upda… | 86.8% (59/68) | — | CURRENT |
+| 592 | `+sem+rel-only+judge+top20` — the same 4B j… | evidence-hit@k | 200 | 71.0% | — | CURRENT |
+| 627 | `LAMAR-600m` Q8_0 (2026-07) as reranker, ag… | evidence-hit@k | 200 | 91.0% | — | CURRENT |
+| 657 | `jina-reranker-v1-tiny-en` Q4_K_M (gpustack… | screen-verdict | 1 query × 4 docum… | 8/8 checks | — | RETRACTED |
+| 665 | the same three GGUFs on `cross-encoder/ms-m… | screen-verdict | 1 query × 2 docum… | control 10/10; … | — | CURRENT |
+| 756 | `cross-encoder/ms-marco-MiniLM-L6-v2`'s own… | screen-verdict | 1 query × 2 docum… | fp32 reproduces… | — | CURRENT |
+| 802 | `ms-marco-MiniLM-L6-v2` int8 and fp32 ONNX … | evidence-hit@k | 200 | +3.0 (both expo… | — | CURRENT <!-- drift-ok: carried from this result's own line --> |
+| 848 | `LAMAR-600m` Q5_K_M on one `llama-server --… | screen-verdict | 6 calls of 4 docu… | 9.42e-3 max dri… | — | CURRENT |
+| 865 | four sub-500 MB GGUF rerankers plus two con… | screen-verdict | per model: 1 quer… | mMiniLMv2 Q8_0 … | — | CURRENT |
+| 912 | the adopter's scoring-verification seam ove… | evidence-hit@k | 240 zh/en questio… | mMiniLMv2 199 f… | — | CURRENT |
+| 932 | an adopting application's own segmentation … | evidence-hit@k | 60 facts written … | mMiniLMv2 with … | — | CURRENT |
+| 970 | D177 configured as close to an adopting app… | evidence-hit@k | 240 questions ove… | BGE found@8 201… | — | CURRENT |
+| 1009 | the shipped `LlmMemoryVerificationPolicy` o… | endorsement-rate | 70 knowledge-upda… | 36.2% | — | CURRENT |
+| 1102 | witness COUNTING as model-free verification… | paired-preference | 70 knowledge-upda… | 32 correct / 27… | — | CURRENT |
+| 1140 | `SalienceWeight = 0` (now the shipped defau… | miss | 10 seeds; 10/10 l… | −0.0530 | **ships** | CURRENT |
+| 1180 | the FIRST VERSION of the same sweep (verdic… | miss | unstated | 5/5 shapes bett… | — | RETRACTED |
+| 1192 | `NW1.5` (shipped `NoveltyWeight = 1.5`) vs … | miss | 30 seeds × 6 shap… | +0.0018 | **ships** | CURRENT |
+| 1230 | `NW0.5` — the best rung under `nomic-embed-… | miss | 30 seeds × 6 shap… | −0.0116 | — | RETRACTED |
+| 1256 | `lyntai` (shipped defaults) | evidence-hit@k | 200 | 54.5% | **ships** | CURRENT |
+| 1329 | `lyntai` (shipped defaults) as FIRST publis… | evidence-hit@k | 200 | 11.0% | — | RETRACTED |
+| 1442 | ranking × walk interaction, `lyntai` → `lyn… | token-f1 | 1,540 | +1.0 | — | CURRENT |
+| 1444 | the same ranking × walk interaction measure… | token-f1 | 100 | +6.7 / +4.2 / +… | — | RETRACTED |
+| 1643 | shipped headline derivation — `MemoryHeadli… | marker-survival | 5,882 LoCoMo turns | 5,882 of 5,882 … | **ships** | CURRENT |
+| 1681 | fixed-slot content contrast `lyntai-2shot` … | token-f1 | 1,540 | +1.1 | — | RETRACTED |
+| 1727 | `lyntai-fused-full` — `lyntai-fused`'s own … | token-f1 | 200 | +11.7 | — | CURRENT |
+| 1777 | `lyntai-fused-full`, multi-hop category cel… | token-f1 | 200 (multi-hop ce… | 38.0 vs 37.8 | — | RETRACTED |
+| 1787 | `lyntai-fused-3shot-full` (three-shot walk … | token-f1 | 1,540 | −0.4 | — | CURRENT |
+| 1826 | `lyntai-fused-api` (fused ranking + `Memory… | token-f1 | 1,540 | −0.4 | — | CURRENT |
+| 1881 | `+sem+rel-only` (best mechanical: semantic … | evidence-hit@k | 1,540 | 82.6% | — | CURRENT |
+| 1915 | `+forget0+oracle` (PERFECT judge, no semant… | evidence-hit@k | 1,540 | 74.6% | — | RETRACTED |
+| 1948 | `+sem+rel-only` (the arm that wins LoCoMo) … | prefers-current | 70 knowledge-upda… | −37.1 | — | CURRENT |
+| 2031 | `+sem+forget2` | evidence-hit@k | 200 | 69.5% | — | CURRENT |
+| 2085 | `+sem+forget0.5` — the top rung of a six-po… | evidence-hit@k | 200 | 80.5% | — | CURRENT |
+| 2130 | `+sem+rel-only+oracle` (a PERFECT judge — a… | evidence-hit@k | 200 | 92.5% | — | CURRENT |
+| 2166 | `+sem+rel-only+judge@40` (depth 40 = 2×) | evidence-hit@k | 200 | 84.0% | — | CURRENT |
+| 2213 | `+sem+rel-only+judge+fuse` (same judge, sam… | evidence-hit@k | 200 | 83.0% | — | CURRENT |
+| 2307 | `+sem+rel-only+judge+budget5` | evidence-hit@k | 200 | 76.5% | — | CURRENT |
+| 2362 | `extract+forget0` — strong-CLI extracted fa… | prefers-current | 70 knowledge-upda… | 52.9% | — | CURRENT |
+| 2443 | `raw+profile` — a gemma-3-4b-it extracted p… | answered-vs-raw | 70 knowledge-upda… | 65.7% against r… | — | CURRENT |
+| 2475 | a gemma-3-4b-it extractor's attribute key f… | drift-rate | 68 questions citi… | 75.0% filed und… | — | CURRENT |
+| 2516 | `shot-2` on the `--haystack` variant (61,18… | all-evidence-recall | 125 of 133 multi-… | +4.8 | — | CURRENT |
+| 2542 | `shot-3` on the ORACLE variant | all-evidence-recall | 125 of 133 multi-… | +6.4 | — | RETRACTED |
+| 2556 | `extract+forget0` — `gemma3:4b`-extracted f… | prefers-current | 70 knowledge-upda… | 53.0% | — | CURRENT |
+| 2597 | `extract+reconcile` — ADD/UPDATE/DELETE at … | prefers-current | 25 | 75.0% | — | RETRACTED |
+| 2672 | `+sem` — decay ON (the one-knob partner of … | prefers-current | 70 questions (68 … | 72.5% | — | CURRENT |
+| 2715 | `RetrievabilityWeight` = 1 — shipped | recovery@k | 26 buried entries… | 100.0% | **ships** | CURRENT |
+| 2748 | the FIRST `--recover` run — `page@10` repor… | recovery@k | unstated | 'decay deletes … | — | RETRACTED |
+| 2768 | `+forget4` — `RetrievabilityWeight` walked … | prefers-current | 70 questions, of … | 100.0% | — | CURRENT |
+| 2789 | `lyntai`, haystack variant (model-free, k =… | prefers-current | 70 knowledge-upda… | 86.4% | **ships** | CURRENT |
+| 2860 | `lyntai` vs `vector` on LoCoMo, shared-stor… | evidence-hit@k | unstated | −49.5 | — | RETRACTED |
+| 2900 | `lyntai` shipped ranking observed by the `-… | rrf-score-separation | 25 questions, sam… | −29% | **ships** | CURRENT |
+| 2946 | K = 120 (RRF ladder rung), haystack | current@k | 25 questions | 0.0 points | — | RETRACTED |
+| 2972 | K = 60 (shipped) | evidence-hit@k | 200 LoCoMo questi… | 54.5% | **ships** | CURRENT |
+| 3019 | `ReciprocalRankFusionOptions.RelativeFloor … | rrf-score-separation | 995 `Rank` calls,… | 0 candidates cu… | — | CURRENT |
+| 3033 | `shot-1` (single recall, no expansion), Lon… | clean | all 70 questions | 31.4% | **ships** | CURRENT |
+| 3065 | `shot-1` on the 25-question sample of the s… | clean | 25 questions | 40.0% | — | RETRACTED |
+| 3071 | `GraphMemoryOptions.ExpansionRetrievability… | clean | 25 questions | +4.0 | — | RETRACTED |
+| 3151 | `shot-2` on LoCoMo, shared-store run (pre-i… | evidence-hit@k | 200 questions | +6.0 | — | RETRACTED |
+| 3177 | `shot-1` (one-shot recall, shipped `k = 10`… | clean | 70 | 31.4% | — | CURRENT |
+| 3242 | `fill` (`k = 80`, engine's own `CharBudget`… | clean | 70 | 57.1% | — | CURRENT |
+| 3284 | `fill` (`k = 80`) latency in the run that p… | latency | unstated | 14.7 seconds | — | RETRACTED |
+| 3288 | `pool-16` (`GraphMemoryOptions.CandidateMul… | clean | 70 | 58.6% | — | CURRENT |
+| 3328 | `CandidateMultiplier` 4 (shipped) → 16, on … | all-evidence-recall | unstated | −28.0 | — | CURRENT |
+| 3354 | shipped `CandidateMultiplier = 4` (the `lyn… | evidence-hit@k | 200 | 54.5% | **ships** | CURRENT |
+| 3408 | `+sem+rel-only+oracle+pool16` (×16 pool = 3… | evidence-hit@k | unstated | 96.0% | — | CURRENT |
+| 3434 | `+oracle+pool32` (640 candidates, larger th… | evidence-hit@k | unstated | 100.0% | — | RETRACTED |
+| 3447 | `Partition` (shipped) against `+oracle+fuse… | evidence-hit@k | 200 | +2.0 | — | CURRENT |
+| 3473 | `ExpansionRetrievabilityFloor = 0.8`, knowl… | clean | 70q (knowledge-up… | +2.8 | — | CURRENT |
+| 3583 | shipped novelty salience policy at the ship… | miss | 10 seeds × 4 shap… | 0.710 | **ships** | CURRENT |
+| 3622 | `SalienceContext.SimilarCount` on authored … | separability-auc | 5 recurrence / 5 … | AUC = 1.000 | — | CURRENT |
+| 3654 | `recurrence` population mean `SimilarCount`… | similar-count | one probe per pop… | 6.00 | — | RETRACTED |
+| 3675 | `sum` — Σ r(m) — over an unbuilt gist tier,… | regime-picks | 600 replays = 60 … | phase A 300/300… | — | CURRENT |
+| 3706 | `count@θ`, θ = 0.9 read as one of the two p… | regime-picks | 600 replays = 60 … | phase B 300/300… | — | RETRACTED |
+| 3787 | `count@0.9` across `RoutineCount` rungs 3 /… | regime-picks | 2400 replays = 60… | tie 185 → A 175… | — | CURRENT |
+| 3827 | `mean` — Σ r(m)/n — under `bulk` with `Corp… | regime-picks | 2400 replays per … | B 300/300 at se… | — | CURRENT |
+| 3881 | reinforce on **expansion only** (the shippe… | miss | unstated | 0.4429 | — | CURRENT |
+| 3898 | `DsrOptions.ReinforceGain = 0` (shipped) ag… | miss | the fixed corpus … | 0.234 → 0.103 | **ships** | CURRENT |
+| 3908 | `ReciprocalRankFusionOptions.DiagnosticityW… | miss | 20 seeds × 4 shap… | `topical` 0.059… | — | CURRENT |
+| 3920 | shipped novelty-driven salience policy, iso… | miss | unstated (the `ma… | −0.0786 | **ships** | CURRENT |
+| 3963 | a two-character `ILIKE` against a three-cha… | latency | 300k rows, one pa… | 96.6 ms against… | **ships** | CURRENT |
+| 3971 | `shot-2` on the `--haystack` variant, `sing… | all-evidence-recall | 64 of 70 single-s… | +0.0 | — | CURRENT |
+| 4014 | `+sem+rel-only+judge` with `gemma-3-1b-it` … | evidence-hit@k | 200 | 83.0% | — | CURRENT |
+| 4058 | `rerank` — the bench-local `CrossEncoderVer… | latency | 50 writes + 50 re… | 94.5 ms recall … | — | CURRENT |
+| 4157 | `+sem+rel-only+judge` — the SHIPPED `Memory… | token-f1 | 301 questions sam… | −0.0346, CI [−0… | **ships** | CURRENT |
+| 4200 | `+sem+rel-only+judge+enginefuse` — the same… | token-f1 | 301 questions sam… | +0.0295, CI [+0… | — | CURRENT |
+| 4271 | `rerank` — a 468,393,760 B cross-encoder ar… | forced-choice-accuracy | 261 trials x 5 li… | 72.0% vs 71.5% … | — | CURRENT |
+| 4321 | `score-4b` — how often a generative 0-100 s… | forced-choice-accuracy | 261 trials x 5 li… | score-4b ties o… | — | CURRENT |
+| 4374 | `loop-4b` — a 2,489,757,856 B instruct mode… | forced-choice-accuracy | 168 trials x 5 ro… | 86.3% vs 81.0% … | — | CURRENT |
+| 4387 | `loop-1b` — a 806,058,240 B instruct model … | forced-choice-accuracy | 168 trials x 5 ro… | 10.1% at N=3 fa… | — | CURRENT |
+| 4424 | `loop-4b` on 20 requests NO tool in the ros… | false-call-rate | 20 negative reque… | 90-95% shipped;… | **ships** | CURRENT |
+| 4458 | four sub-100 MB GGUF embedders — `all-MiniL… | screen-verdict | 1 known-similar/k… | 4 of 4 HEALTHY;… | — | CURRENT |
+| 4488 | `cosine-minilm` — a 25,008,064 B `all-MiniL… | forced-choice-accuracy | 168 trials x 5 ro… | 78.6% at N=3 an… | — | CURRENT |
+| 4569 | `potion-base-8M` (30,236,760 B, a CPU looku… | evidence-hit@k | 200 | 54.0% against 5… | — | CURRENT |
+| 4614 | the `model2vec`/`potion` static family — a … | forced-choice-accuracy | 168 trials x 5 ro… | potion 52.4-70.… | — | CURRENT |
+| 4646 | subtracting the corpus centroid before cosi… | forced-choice-accuracy | 168 trials x 5 ro… | +8/+6/+3 for th… | — | CURRENT |
+| 4672 | `lyntai-fused-full` against `lyntai-fused` … | token-f1 | 61 questions x 2 … | completeness +7… | **ships** | CURRENT |
+| 4722 | `nomic-embed-text-v1.5` Q8_0 (146,146,432 B… | token-f1 | 61 questions samp… | every arm withi… | — | CURRENT |
+| 4771 | `loop-tool-native` — `qwen2.5-0.5b-instruct… | forced-choice-accuracy | 168 trials x 5 ro… | -2.4 to -9.6 po… | — | CURRENT |
+| 4779 | `qwen2.5-0.5b-instruct` Q4_K_M against `gem… | screen-verdict | 2 models x 3 tool… | qwen 6/6 emit t… | — | CURRENT |
+| 4856 | `loop-tool-native` against `loop-tool`, the… | false-call-rate | 20 negative reque… | 20-30% native a… | — | CURRENT |
+| 4893 | `full` — the shipped recall at k = 10 and t… | clean | 70 questions, hay… | -11.4 at 1,200;… | — | CURRENT |
+| 4949 | `full` — the shipped recall asking for Memo… | clean | 70 questions, hay… | a monotone rise… | — | CURRENT |
+| 4995 | `full` — the shipped recall asking for Memo… | all-evidence-recall | 132 questions, ha… | negative at eve… | — | CURRENT |
+| 5038 | `cosine` — a 333,590,944 B embedder scoring… | forced-choice-accuracy | 168 trials at eac… | 96.4 percent at… | — | CURRENT |
+| 5075 | a pure-CODE reconciler over the SAME model … | drift-rate | 24 eligible facts… | no change in 5 … | — | CURRENT |
+| 5119 | the same three models and fixture through t… | drift-rate | 20-24 eligible fa… | 83.3% to 90.5% … | — | CURRENT |
+| 5146 | a pure-CODE recency rule — carry the PREVIO… | drift-rate | 20-24 eligible fa… | gap 0: 87.0% → … | — | CURRENT |
+| 5176 | a bench-local selective annotator — number … | drift-rate | 4-24 eligible fac… | 0.0% drift at 1… | — | CURRENT |
+| 5219 | an OFFLINE pass over the stored graph — cos… | separability-auc | 32 facts and 48 s… | cosine AUC 0.77… | — | CURRENT |
+| 5265 | per-turn AROUSAL as a predictor of later re… | separability-auc | 5,882 LoCoMo turn… | 0.474 within le… | — | CURRENT |
+| 5302 | the graph engine on SQLite at shipped defau… | latency | 1k / 10k / 100k e… | recall p50 10.4… | **ships** | CURRENT |
+| 5317 | `shipped` and `read-only` at 1k, 1 to 8 wor… | latency | five repeats per … | `shipped` p99 4… | **ships** | CURRENT |
+| 5338 | the same recalls with `SqliteRuntime.Disabl… | latency | 1 to 16 workers; … | 340 → 4,665 rec… | — | CURRENT |
+| 5362 | `shipped` minus `read-only` p50 at 1k / 10k… | latency | five repeats per … | 76% of p50 at 1… | **ships** | CURRENT |
+| 5381 | substring recall by SCANNING — enumerate a … | latency | 1,000 / 10,000 / … | 1,898 ms p50 at… | — | CURRENT |
+| 5404 | the shipped `WriteBackAsync` of the file gr… | latency | 300 repeats per o… | 7.15–7.39 ms p5… | **ships** | CURRENT |
+| 5459 | the keyword store (uncapped) and the graph … | evidence-hit@k | 795 questions ove… | keyword 55/39/6… | **ships** | CURRENT |
+| 5469 | graph engine, reinforcement off, default `R… | miss-decomposition | 795 questions ove… | DecisionRejecte… | — | CURRENT |
+| 5483 | graph engine, reinforcement off, default ra… | miss-decomposition | 795 questions ove… | ArchiveFeature … | — | CURRENT |
+| 5490 | semantic memory alone, and the graph engine… | evidence-hit@k | 795 questions ove… | minilm: semanti… | — | CURRENT |
+| 5505 | AmendmentChange and AmenderOfDecision quest… | prefers-current | 86 amendment-clai… | the amending pa… | — | CURRENT |
+| 5520 | ingest seconds, recall p50 and bytes per en… | latency | one run per cell,… | semantic memory… | **ships** | CURRENT |
+| 5532 | `PostgresMemoryGraphStore` over a pgvector/… | latency | three runs per ar… | linked write (5… | **ships** | CURRENT |
+| 5543 | `semantic-sqlite` (SQLite vector store, `mi… | latency | one run per cell,… | recall p50 1,25… | **ships** | CURRENT |
+| 5558 | the keyword store (`SqliteMemoryStore`) at … | latency | one run per cell,… | ingest at Count… | **ships** | CURRENT |
+| 5631 | A, curated projection (revision-checked end… | single-winner | 20 trials a cell,… | A 20/20 on both… | — | CURRENT |
+| 5644 | A and B, SQLite and files, exact reads (no … | current@k | 869 fields of 99 … | 869/869 exact r… | — | CURRENT |
+| 5664 | the RV28 prototype (`ProfileOverCurated`, D… | case-pass | 42 cases in 9 buc… | projection 42/4… | — | CURRENT |
+| 5714 | graph engine, per-write ageing, default lim… | current@k | 2 corpora (N = 10… | 5/5 at N=100 an… | **ships** | CURRENT |
+| 5727 | IMemoryCandidates.FindUpdatesAsync, lexical… | evidence-hit@k | 70 revised-agains… | k=1 8/70 (11%),… | **ships** | CURRENT |
+| 5735 | IMemoryCandidates.FindUpdatesAsync with the… | evidence-hit@k | 70 revised-agains… | combined list k… | **ships** | CURRENT |
+| 5766 | 48 held-out symptoms, SQLite, wander before… | evidence-hit@k | 48 paired questio… | 39/48 to 39/48 … | — | CURRENT |
+| 5772 | SQLite, wander on the same fixes before and… | evidence-hit@k | 48 paired questio… | 39/48 to 36/48 … | — | CURRENT |
+| 5798 | Dreaming, codex-cli/gpt-6.3-astra on SQLite… | evidence-hit@k | 48 paired symptom… | 39/48 to 30/48 … | — | CURRENT |
+| 5804 | Offline replay of the same 40 Codex proposa… | evidence-hit@k | 48 paired symptom… | 39/48 to 31/48 … | — | CURRENT |
+| 5811 | Dreaming, codex-cli/gpt-6.3-astra with shor… | evidence-hit@k | 48 paired symptom… | 39/48 to 35/48 … | — | CURRENT |
+| 5881 | LoCoMo, fresh Qwen2.5-7B reader, originals … | answered-vs-raw | 300 paired questi… | 204/900 to 271/… | — | CURRENT |
+| 5908 | SQLite lookup of original evidence, five sl… | evidence-hit@k | 270 answerable qu… | 411/810 to 353/… | — | CURRENT |
+| 5934 | Both additions on the frozen SQLite inciden… | evidence-hit@k | 48 paired symptoms | 39/48 to 32/48 … | — | CURRENT |
+| 5978 | SQLite, original lookup with separate refin… | evidence-hit@k | 270 answerable qu… | 411/810 to 411/… | — | CURRENT |
+| 5991 | LoCoMo, fresh Qwen2.5-7B reader, originals … | answered-vs-raw | 300 paired questi… | 202/900 to 191/… | — | CURRENT |
+| 6021 | SQLite, original walk and extra hits and li… | evidence-hit@k | 48 paired symptoms | 39/48 to 39/48 … | — | CURRENT |
+| 6062 | SQLite, substitution and associations with … | evidence-hit@k | 48 paired symptoms | 39/48 to 39/48 … | — | CURRENT |
+| 6098 | LoCoMo, gold answer supported by one afford… | answered-vs-raw | 270 answerable qu… | lookup 288/810 … | — | CURRENT |
+| 6115 | LoCoMo, fresh Qwen2.5-7B reader, originals … | answered-vs-raw | 300 paired questi… | 201/900 to 211/… | — | CURRENT |
+| 6206 | LoCoMo, Qwen2.5-7B reader, originals agains… | answered-vs-raw | 300 paired questi… | 213/900 to 280/… | — | CURRENT |
+| 6223 | LoCoMo, complete answer on one affordable p… | answered-vs-raw | 270 answerable qu… | lookup 279/810 … | — | CURRENT |
+| 6278 | LoCoMo, blinded follow-up on each generatio… | case-pass | 74 dated intuitio… | 18 confirmed, 0… | — | CURRENT |
+| 6295 | conv-49:161, the two adjacent original turn… | case-pass | one controlled ca… | 1/1 restored th… | — | CURRENT |
+| 6329 | LoCoMo, seeded Qwen2.5-7B reader, originals… | answered-vs-raw | 300 paired questi… | 190/900 to 263/… | — | CURRENT |
+| 6354 | LoCoMo, complete answer on one affordable p… | answered-vs-raw | 270 answerable qu… | lookup 282/810 … | — | CURRENT |
+| 6451 | Private memory, Codex reading originals und… | answered-vs-raw | 60 questions per … | 94.83% and 98.1… | — | CURRENT |
+| 6458 | Private memory, the Claude Sonnet 5.5 reade… | answered-vs-raw | 60 questions per … | right per 1k lo… | — | CURRENT |
+| 6551 | Reader arms R1-R3 on the 7a-codex-gen journ… | answered-vs-raw | 60 questions per … | no arm beats th… | — | CURRENT |
+| 6668 | v7 baseline and recipe B each generated thr… | answered-vs-raw | 60 questions per … | generation spre… | — | CURRENT |
+| 6720 | Read arms M (DreamArrangement.Blend: a look… | answered-vs-raw | 60 questions per … | M on wander lea… | — | CURRENT |
+| 6900 | Dreaming replayed as it runs: the base over… | answered-vs-raw | 60 questions per … | final pooled ri… | — | CURRENT |
+| 7078 | Dreaming replayed as it runs with a Claude … | answered-vs-raw | 60 questions per … | final pooled ri… | — | CURRENT |
+| 7079 | X with TouchedReview (XT), with Consolidate… | answered-vs-raw | 60 questions per … | final pooled ri… | — | CURRENT |
+| 7080 | The originals alone (OR), read from X1's fi… | answered-vs-raw | 60 questions per … | pooled right pe… | — | CURRENT |
+| 7181 | Dreaming replayed as it runs with a Claude … | answered-vs-raw | 60 questions per … | final pooled ri… | — | CURRENT |
+| 7182 | The originals alone (OR2), read again from … | answered-vs-raw | 60 questions per … | pooled right pe… | — | CURRENT |
+| 7251 | Dreaming replayed as it runs with a DeepSee… | answered-vs-raw | 60 questions per … | final pooled ri… | — | CURRENT |
+| 7252 | The same X generated twice by Grok 4.7 at e… | answered-vs-raw | 60 questions per … | pooled right pe… | — | CURRENT |
+| 7253 | The originals alone (OR3), read from XD1's … | answered-vs-raw | 60 questions per … | pooled right pe… | — | CURRENT |
+| 7342 | The DeepSeek run above with only the effort… | answered-vs-raw | 60 questions per … | final pooled ri… | — | CURRENT |
+| 7343 | The same X generated twice by DeepSeek-V4.1… | answered-vs-raw | 60 questions per … | final pooled ri… | — | CURRENT |
+| 7344 | The originals alone (OR4, OR5), read from X… | answered-vs-raw | 60 questions per … | pooled right pe… | — | CURRENT |
 | archive 29 | shipped salience vs a `SalienceOff` control… | miss | 30 seeds × 6 shap… | +0.0384 | — | RETRACTED |
 | archive 134 | `+sem+rel-only` (semantic seeds on, `Retrie… | evidence-hit@k | 200 | 63.5% | — | SUPERSEDED by archive L225 |
 | archive 215 | `+forget0+oracle` (PERFECT judge) multi-hop… | evidence-hit@k | 200 | 16 points | — | RETRACTED |
-| archive 225 | `+sem+rel-only` under per-source seed fusio… | evidence-hit@k | 200 | 83.0% | — | SUPERSEDED by L1865 |
+| archive 225 | `+sem+rel-only` under per-source seed fusio… | evidence-hit@k | 200 | 83.0% | — | SUPERSEDED by L1881 |
 | archive 299 | `lyntai-fused-3shot-full` (+ the walk, 39.7… | token-f1 | 200 | +0.9 | — | RETRACTED |
-| archive 342 | `+sem+rel-only+judge` (gemma3:4b, shipped `… | evidence-hit@k | 200 | 72.5% | — | SUPERSEDED by L2150 |
+| archive 342 | `+sem+rel-only+judge` (gemma3:4b, shipped `… | evidence-hit@k | 200 | 72.5% | — | SUPERSEDED by L2166 |
 | archive 417 | the first `memory-decision` grid — gold tak… | forced-choice-accuracy | 200 trials x 5 li… | rerank 53.5% at… | — | RETRACTED |
 | archive 425 | the same grid's generative tie counts, take… | forced-choice-accuracy | 200 trials x 5 li… | score-4b 100/20… | — | RETRACTED |
 | archive 438 | the SHIPPED `LlmMemoryAnnotationPolicy` aga… | drift-rate | 24 eligible facts… | 41.7% to 87.5%;… | — | RETRACTED |
-| archive 480 | the projection over curated memory (D224, `… | case-pass | 42 cases in 9 buc… | projection 40/4… | — | SUPERSEDED by L5643 |
-| archive 562 | graph engine on the in-process store, per-w… | current@k | 4 corpora (N = 0,… | 5/5 at N=0 and … | **ships** | SUPERSEDED by L5693 |
+| archive 480 | the projection over curated memory (D224, `… | case-pass | 42 cases in 9 buc… | projection 40/4… | — | SUPERSEDED by L5664 |
+| archive 562 | graph engine on the in-process store, per-w… | current@k | 4 corpora (N = 0,… | 5/5 at N=0 and … | **ships** | SUPERSEDED by L5714 |
 
 <!-- results:end -->
 
@@ -243,44 +244,55 @@ and its rows read `archive N` here (D400).
 
 One row is one generator at one thinking level, in one run of one Dreaming section, read against the originals
 that run paired it with; every figure is copied from the section the row links, which carries its caveats. Rows
-compare only within a panel: the incident rows share one 39/48 control, the LoCoMo rows each pair with their own
-originals, the private-memory rows of 2026-12-18 share the same originals readings, the sequence replay of 2026-12-18 read
-no originals beside it, and from 2026-12-19 each row has its own session's originals (OR to OR5), which moved between
-sessions. The sections' own conclusion: across four models of three makers no dream read above the same session's
-originals by more than the readings' noise, and `gpt-6.3-astra` has no same-session originals reading under the
-replay harness.
+compare only within a panel: the incident rows share one 39/48 control; the LoCoMo rows each pair with their own
+originals; the private-memory rows of 2026-12-18 share one originals arm, read once for the Claude-made rows (1.95 /
+1.34) and three times for the rest (mean 1.96 / 1.36); the sequence replay of 2026-12-18 read no originals beside it;
+and from 2026-12-19 each Claude and DeepSeek row has its own session's originals (OR to OR5), which moved between
+sessions, while Grok's base dreams have none. Token columns are each section's own: Codex's uncached input is its
+input less cached reads, Claude's is fresh input plus cache writes, and only the DeepSeek and Grok sections break out
+thinking.
+
+What the sections conclude: three LoCoMo rows (the answering agent's Both, v6 and v7) read above their own originals
+with intervals clear of zero, on two conversations, one reader and a judge from the generator's family, and the
+sections caveat each; on the private memory from 2026-12-19, across three models of two makers, no dream read above
+the same session's originals by more than the readings' noise; Grok was never read against originals, and
+`gpt-6.3-astra` has no same-session originals reading under the replay harness.
 
 | Generator, level | Section | Run, as the section names it | Panel and metric | Dream | Same-session originals | Verdict, in the section's reading of noise | Tokens: input · uncached · output | Time |
 |---|---|---|---|---|---|---|---|---|
+| Qwen2.5-7B-Instruct Q4_K_M, temperature zero | [incidents](#dreaming-over-past-incidents-2026-12-17) | control and first attempt, copying quotations | 48 incident symptoms; original evidence through step three | 39/48, no discordant pairs | 39/48 | level, p = 1; one rule accepted and 18 proposals rejected | 23,796 · not recorded · 3,786 | 269.6 s, eight calls |
 | Qwen2.5-7B-Instruct Q4_K_M, temperature zero | [incidents](#dreaming-over-past-incidents-2026-12-17) | numbered passages | 48 incident symptoms; original evidence through step three | 36/48, 4 lost and 1 gained | 39/48 | below, exact p = 0.375 ("Below the bar") | 23,935 · not recorded · 3,844 | 216.5 s, eight calls |
-| `gpt-6.3-astra`, level not stated | [incidents](#dreaming-over-past-incidents-2026-12-17) | Codex with the original prompt and projection | 48 incident symptoms; through step three | 30/48, 9 lost and 0 gained | 39/48 | below, exact p = 0.0039 | 120,574 · not recorded · 4,596 | 156.5 s, eight calls |
+| `gpt-6.3-astra`, level not stated | [incidents](#dreaming-over-past-incidents-2026-12-17) | Codex with the original prompt and projection | 48 incident symptoms; through step three | 30/48, 9 lost and 0 gained | 39/48 | none drawn on this run; exact p = 0.0039 | 120,574 · not recorded · 4,596 | 156.5 s, eight calls |
 | `gpt-6.3-astra`, level not stated | [incidents](#dreaming-over-past-incidents-2026-12-17) | Codex with both fixes | 48 incident symptoms; through step three | 35/48, 6 lost and 2 gained | 39/48 | below D398's bar, exact p = 0.289 | 120,714 · not recorded · 2,726 | 101.9 s, eight calls |
-| `gpt-6.3-astra`, high | [answering agent](#dreaming-with-an-answering-agent-2026-12-17) | incident cross-check, both additions | 48 incident symptoms; through step three | 32/48, 9 lost and 2 gained | 39/48 | below, exact p = 0.065 | 120520 · not recorded · 7884 | 199.6 s, eight calls |
+| `gpt-6.3-astra`, high | [answering agent](#dreaming-with-an-answering-agent-2026-12-17) | incident cross-check, both additions | 48 incident symptoms; through step three | 32/48, 9 lost and 2 gained | 39/48 | none drawn; exact p = 0.065, on a diagnostic that gives a summary no credit | 120520 · not recorded · 7884 | 199.6 s, eight calls |
 | `gpt-6.3-astra`, high | [separate budgets](#dreaming-with-separate-budgets-2026-12-17) | incident check, separate budgets | 48 incident symptoms; through step three | 39/48, no discordant pairs | 39/48 | level, exact p = 1 | 236060 · not recorded · 7266 | 211.4 s, eight proposal and eight checking calls |
 | `gpt-6.3-astra`, high | [substitution](#dreaming-with-substitution-2026-12-17) | incident check, substitution and associations | 48 incident symptoms; through step three | 39/48, three lost and three gained | 39/48 | level, exact p = 1 | 237242 · not recorded · 8107 | 239.5 s, eight proposal and eight checking calls |
-| `gpt-6.3-astra`, high | [answering agent](#dreaming-with-an-answering-agent-2026-12-17) | v2, both | LoCoMo, 300 questions × three generations, Qwen2.5-7B reader; supported claims per thousand memory tokens, and correct / 900 | 1.288; 271 | 0.882; 204 | above: +0.406 [0.195, 0.617], clears D398's density bar | 614101 · not recorded · 57901 | 1303.6 s summed across jobs, 27 calls |
-| `gpt-6.3-astra`, high | [separate budgets](#dreaming-with-separate-budgets-2026-12-17) | v3, both, separate budgets | the same LoCoMo panel and metric | 0.7174; 191 | 0.9585; 202 | below: −0.2411 [−0.3719, −0.1103], misses D398 | 1036164 · not recorded · 69303 | 1600.9 s summed, 54 calls |
-| `gpt-6.3-astra`, high | [substitution](#dreaming-with-substitution-2026-12-17) | v4, both, substitution | the same LoCoMo panel and metric | 0.9974; 211 | 0.9870; 201 | level: +0.0104 [−0.0870, 0.1078], misses D398 | 1034128 · not recorded · 67557 | 1591.5 s summed, 54 calls |
-| `gpt-6.3-astra`, high | [ranked refinements](#dreaming-with-ranked-refinements-and-intuitions-2026-12-17) | v6, combined | the same LoCoMo panel and metric | 1.24067; 280 | 0.85328; 213 | above: +0.38739 [0.18241, 0.59236], clears D398's 15% bar | 1091007 · not recorded · 80394 | 1837.5 s summed, 27 proposal windows and 27 checks |
-| `gpt-6.3-astra`, high | [intuition review](#dreaming-with-intuition-review-2026-12-18) | v7, combined | the same LoCoMo panel and metric, seeded reader | 0.59123; 263 | 0.39167; 190 | above: +0.19956 [0.06459, 0.33454], clears D398 | 1101749 · not recorded · 93326 | 2164.5 s summed, 27 proposal windows and 27 checks |
-| Claude Sonnet 5.5, level not stated | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | 2a, 4a, 6a and 7a, Claude-made, one reading each | private memory, 60 questions, Claude Sonnet 5.5 reader; right per 1k page tokens, lookup / wander | 2a 1.90 / 1.48; 4a 1.83 / 1.53; 6a 1.96 / 1.45; 7a 1.95 / 1.51 | 1.95 / 1.34 | none drawn: one reading each, before the reader's noise was measured | not recorded | not recorded; 11 to 22 generation calls |
-| `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | v2, `2a-codex-gen` | the same private-memory panel, three readings; right per 1k lookup / wander (right share) | 2.13 / 1.68 (96.4% / 88.1%) | 1.96 / 1.36 (93.7% / 88.2%) | at or above the originals on lookup; one generation, its noise unknown | not recorded | not recorded; 11 generation calls |
-| `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | v2 plus check, `2chk` | the same | 1.99 / 1.54 (92.6% / 84.8%) | 1.96 / 1.36 (93.7% / 88.2%) | below v2 on every metric; against the originals none drawn | 238213, 125440 of it cached · not stated · 13820 (the check pass) | not recorded; 11 calls |
+| `gpt-6.3-astra`, high | [answering agent](#dreaming-with-an-answering-agent-2026-12-17) | Both | LoCoMo, 300 questions × three generations, Qwen2.5-7B reader; supported claims per thousand memory tokens, and correct / 900 | 1.288; 271 | 0.882; 204 | above: +0.406 [0.195, 0.617], clears D398's density bar; the section's two later caveats | 614101 · not recorded · 57901 | 1303.6 s summed across jobs, 27 calls |
+| `gpt-6.3-astra`, high | [separate budgets](#dreaming-with-separate-budgets-2026-12-17) | Both, separate budgets | the same LoCoMo panel and metric | 0.7174; 191 | 0.9585; 202 | below: −0.2411 [−0.3719, −0.1103], misses D398 | 1036164 · not recorded · 69303 | 1600.9 s summed, 54 calls |
+| `gpt-6.3-astra`, high | [substitution](#dreaming-with-substitution-2026-12-17) | v4, Both | the same LoCoMo panel and metric | 0.9974; 211 | 0.9870; 201 | level: +0.0104 [−0.0870, 0.1078], misses D398 | 1034128 · not recorded · 67557 | 1591.5 s summed, 54 calls |
+| `gpt-6.3-astra`, high | [ranked refinements](#dreaming-with-ranked-refinements-and-intuitions-2026-12-17) | v6, combined | the same LoCoMo panel and metric | 1.24067; 280 | 0.85328; 213 | above: +0.38739 [0.18241, 0.59236], clears D398's 15% bar; since overtaken, as the section says | 1091007 · not recorded · 80394 | 1837.5 s summed, 27 proposal windows and 27 checks |
+| `gpt-6.3-astra`, high | [intuition review](#dreaming-with-intuition-review-2026-12-18) | v7, combined | the same LoCoMo panel and metric, seeded reader | 0.59123; 263 | 0.39167; 190 | above: +0.19956 [0.06459, 0.33454], clears D398; since overtaken, as the section says | 1101749 · not recorded · 93326 | 2164.5 s summed, 27 proposal windows and 27 checks |
+| Claude Sonnet 5.5, level not stated | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | 2a, 4a, 6a and 7a, Claude-made, deletion off, one reading each | private memory, 60 questions, Claude Sonnet 5.5 reader; right per 1k page tokens, lookup / wander | 2a 1.90 / 1.48; 4a 1.83 / 1.53; 6a 1.96 / 1.45; 7a 1.95 / 1.51 | 1.95 / 1.34, one reading | none drawn: one reading each, before the reader's noise was measured | not recorded | not recorded; 11 to 22 generation calls |
+| Claude Sonnet 5.5, level not stated | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | 2d, 4d, 6d and 7d, Claude-made, deletion on, one reading each | the same | 2d 1.61 / 1.19; 4d 1.81 / 1.34; 6d 1.72 / 1.42; 7d 1.82 / 1.68 | 1.95 / 1.34, one reading | none drawn: one reading each, before the reader's noise was measured | not recorded | not recorded; 11 to 22 generation calls |
+| Codex, model and level not stated | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | v2, `2a-codex-gen` | the same private-memory panel, three readings; right per 1k lookup / wander (right share) | 2.13 / 1.68 (96.4% / 88.1%) | 1.96 / 1.36 (93.7% / 88.2%) | at or above the originals on lookup; one generation, its noise unknown | not recorded | not recorded; 11 generation calls |
+| `gpt-6.3-astra`, high, checking `2a-codex-gen` | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | v2 plus check, `2chk` | the same | 1.99 / 1.54 (92.6% / 84.8%) | 1.96 / 1.36 (93.7% / 88.2%) | below v2 on every metric; against the originals none drawn | 238213, 125440 of it cached · not stated · 13820 (the check pass) | not recorded; 11 calls |
 | `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | v4, `4acx` | the same | 1.94 / 1.76 (93.8% / 91.5%) | 1.96 / 1.36 (93.7% / 88.2%) | inside the v7 and B ranges on right share, best wander right per 1k; one generation | 595463, 239360 of it cached · not stated · 26475 | not recorded; 22 calls |
 | `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | v6, `6acx` | the same | 1.95 / 1.63 (92.7% / 87.4%) | 1.96 / 1.36 (93.7% / 88.2%) | sits with v7; one generation | 636622, 248576 of it cached · not stated · 29954 | not recorded; 22 calls |
-| `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | v7, `7a-codex-gen`, `7a2` and `7a3` | the same | 2.01, 1.97, 1.96 / 1.59, 1.48, 1.63 | 1.96 / 1.36 (93.7% / 88.2%) | generation noise as large as the recipe differences; the first generation a favourable draw in wander | 635865, 627563 and 639186, of it 216320, 237056 and 246272 cached · not stated · 29835, 29663 and 28183 | not recorded; 22 calls each |
-| `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | recipe B, `B`, `B2` and `B3` | the same | 1.93, 1.89, 1.98 / 1.56, 1.47, 1.45 | 1.96 / 1.36 (93.7% / 88.2%) | not different from v7 beyond generation plus reader noise | 393186, 430013 and 415902, of it 152832, 198144 and 186112 cached · not stated · 22942, 23106 and 20957 | not recorded; 15, 18 and 17 calls |
-| `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | recipes A, C and C2, one generation each | the same | 2.06 / 1.96 / 2.03 lookup; 1.66 / 1.65 / 1.56 wander | 1.96 / 1.36 (93.7% / 88.2%) | against the v7 baseline, not the originals: A loses wander precision beyond noise, C and C2 within it | A 405710, 165376 cached · not stated · 21333; C 343028 and 301891, 135680 and 111616 cached · not stated · 19524 and 14395; C2 increment 230061, 87040 cached · not stated · 8803 | not recorded; A 17 calls, C 13 and 11, C2 8 |
-| `gpt-6.3-astra`, high | [sequence replay](#dreaming-as-it-runs-a-sequence-replay-2026-12-18) | H, check Hard | the same panel, Mw pages, read as the memory grows; final pooled right per 1k over three readings (right share) | 2.02 (1.92-2.14) (94.3%) | none in this run; the same day's Mw originals read 1.82 | in the band of the one-pass generations; the next section finds no dream shown above the originals beyond their day-to-day spread | not totalled · 2766019 · 117748 | not recorded; 119 calls over six dreams |
-| `gpt-6.3-astra`, high | [sequence replay](#dreaming-as-it-runs-a-sequence-replay-2026-12-18) | S, check Soft | the same | 1.98 (1.90-2.03) (96.0%) | none in this run; 1.82 that day | as H | not totalled · 2592447 · 107263 | not recorded; 117 calls |
-| `gpt-6.3-astra`, high | [sequence replay](#dreaming-as-it-runs-a-sequence-replay-2026-12-18) | O, check Off | the same | 2.06 (2.02-2.10) (94.2%) | none in this run; 1.82 that day | as H | not totalled · 1866694 · 82187 | not recorded; 49 calls |
-| `gpt-6.3-astra`, high | [sequence replay](#dreaming-as-it-runs-a-sequence-replay-2026-12-18) | X, Soft with the bounded recipe | the same | 1.94 (1.92-1.97) (95.4%) | none in this run; 1.82 that day | as H | not totalled · 981105 · 70484 | not recorded; 65 calls |
+| `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | v7, `7a-codex-gen`, `7a2` and `7a3` | the same | 2.01, 1.97, 1.96 / 1.59, 1.48, 1.63 (93.9%, 91.4%, 94.9% / 91.7%, 92.7%, 88.0%) | 1.96 / 1.36 (93.7% / 88.2%) | generation noise as large as the recipe differences; the first generation a favourable draw in wander | 635865, 627563 and 639186, of it 216320, 237056 and 246272 cached · not stated · 29835, 29663 and 28183 | not recorded; 22 calls each |
+| `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | recipe B, `B`, `B2` and `B3` | the same | 1.93, 1.89, 1.98 / 1.56, 1.47, 1.45 (92.9%, 89.9%, 92.6% / 90.2%, 88.4%, 85.1%) | 1.96 / 1.36 (93.7% / 88.2%) | not different from v7 beyond generation plus reader noise | 393186, 430013 and 415902, of it 152832, 198144 and 186112 cached · not stated · 22942, 23106 and 20957 | not recorded; 15, 18 and 17 calls |
+| `gpt-6.3-astra`, high | [independent readers](#dreaming-with-independent-agent-readers-2026-12-18) | recipes A, C and C2, one generation each | the same | 2.06 / 1.96 / 2.03 lookup; 1.66 / 1.65 / 1.56 wander (94.5% / 94.5% / 94.3%; 86.5% / 92.2% / 90.4%) | 1.96 / 1.36 (93.7% / 88.2%) | against the v7 baseline, not the originals: A loses wander precision beyond noise, C and C2 within it | A 405710, 165376 cached · not stated · 21333; C 343028 and 301891, 135680 and 111616 cached · not stated · 19524 and 14395; C2 increment 230061, 87040 cached · not stated · 8803 | not recorded; A 17 calls, C 13 and 11, C2 8 |
+| `gpt-6.3-astra`, high | [sequence replay](#dreaming-as-it-runs-a-sequence-replay-2026-12-18) | H, check Hard | the same panel, Mw pages, read as the memory grows; final pooled right per 1k over three readings (right share) | 2.02 (1.92-2.14) (94.3%) | none in this run; the read-side arrangement run read the Mw originals at 1.82 that day, unpaired | in the band of the one-pass generations; the next section finds no dream shown above the originals beyond their day-to-day spread | not totalled · 2766019 · 117748 | not recorded; 119 calls over six dreams |
+| `gpt-6.3-astra`, high | [sequence replay](#dreaming-as-it-runs-a-sequence-replay-2026-12-18) | S, check Soft | the same | 1.98 (1.90-2.03) (96.0%) | none in this run; 1.82 that day, unpaired | as H | not totalled · 2592447 · 107263 | not recorded; 117 calls |
+| `gpt-6.3-astra`, high | [sequence replay](#dreaming-as-it-runs-a-sequence-replay-2026-12-18) | O, check Off | the same | 2.06 (2.02-2.10) (94.2%) | none in this run; 1.82 that day, unpaired | as H | not totalled · 1866694 · 82187 | not recorded; 49 calls |
+| `gpt-6.3-astra`, high | [sequence replay](#dreaming-as-it-runs-a-sequence-replay-2026-12-18) | X, Soft with the bounded recipe | the same | 1.94 (1.92-1.97) (95.4%) | none in this run; 1.82 that day, unpaired | as H | not totalled · 981105 · 70484 | not recorded; 65 calls |
 | Claude Sonnet 5.5, high | [finished](#dreaming-finished-x-generated-again-a-touched-review-and-consolidation-2026-12-19) | X1, X2 | the same replay; final pooled right per 1k | 1.67, 1.85 | OR 1.95 (1.91-2.03) | below: the originals above every Claude-generated dream in every reading | 1591027 and 1583757 · 1320442 and 1464241 · 368619 and 386153 | not recorded; 65 and 68 calls |
-| Claude Opus 5.5, high | [Opus](#dreaming-with-a-claude-opus-55-generator-2026-12-19) | XO1, XO2 | the same | 1.79, 1.60 | OR2 1.88 (1.83-1.94) | below in every paired reading | 1494722 and 1476323 · 1211603 and 1124491 · 286833 and 292924, slightly low | not recorded; 66 and 63 calls |
-| DeepSeek-V4.1-Flash, max | [DeepSeek and Grok](#dreaming-with-deepseek-and-grok-generators-2026-12-19) | XD1, XD2 | the same | 1.84, 1.87 | OR3 1.83 (1.81-1.84) | level, a break-even: paired −0.01 to +0.06, inside the originals' own 0.03 spread | 1460354 and 1576397 · 969602 and 983245 · 1791574 and 2042226 | about 3 h 20 min per arm, calls in sequence |
-| DeepSeek-V4.1-Flash, high | [lower thinking level](#dreaming-with-deepseek-at-a-lower-thinking-level-2026-12-20) | XE1, XE2 | the same | 1.84, 1.95 | OR4 1.87 (1.82-1.92) | level: paired −0.10 to +0.12, inside the originals' own 0.10 spread | 977201 and 975815 · 964017 and 946247 · 959839 and 911294 | 1.08 h and 1.03 h summed call time; 81 min wall, both arms |
+| Claude Sonnet 5.5, high | [finished](#dreaming-finished-x-generated-again-a-touched-review-and-consolidation-2026-12-19) | SN, the bounded recipe on full rows | the same | 1.64 | OR 1.95 (1.91-2.03) | below: the originals above every Claude-generated dream in every reading | 2463401 · 2358761 · 407710 | not recorded; 64 calls |
+| Claude Sonnet 5.5, high | [finished](#dreaming-finished-x-generated-again-a-touched-review-and-consolidation-2026-12-19) | XT, XC and XCR, each from X1's base | the same | 1.75, 1.70, 1.58 | OR 1.95 (1.91-2.03) | below: the originals above every Claude-generated dream in every reading | 1643055, 1600172 and 2024199 · 1353809, 1418239 and 1600609 · 377231, 361329 and 449825; XCR's failed first attempt outside them | not recorded; 66, 65 and 88 calls |
+| Claude Opus 5.5, high | [Opus](#dreaming-with-a-claude-opus-55-generator-2026-12-19) | XO1, XO2 | the same | 1.79, 1.60 | OR2 1.88 (1.83-1.94) | below in every paired reading; XO1 within about 0.1 of OR2, the size of the reading noise | 1494722 and 1476323 · 1211603 and 1124491 · 286833 and 292924, slightly low | not recorded; 66 and 63 calls |
+| DeepSeek-V4.1-Flash, max | [DeepSeek and Grok](#dreaming-with-deepseek-and-grok-generators-2026-12-19) | XD1, XD2 | the same | 1.84, 1.87 | OR3 1.83 (1.81-1.84) | level, a break-even: paired −0.01 to +0.06, against the originals' own 0.03 spread (XD1 inside it, XD2 up to 0.03 past it) | 1460354 and 1576397 · 969602 and 983245 · 1791574 and 2042226, XD1 slightly low | 1.94 h and 2.21 h summed call time; about 3 h 20 min wall per arm, calls in sequence |
+| DeepSeek-V4.1-Flash, high | [lower thinking level](#dreaming-with-deepseek-at-a-lower-thinking-level-2026-12-20) | XE1, XE2 | the same | 1.84, 1.95 | OR4 1.87 (1.82-1.92) | level: paired −0.10 to +0.12, against the originals' own 0.10 spread, one reading 0.02 past it | 977201 and 975815 · 964017 and 946247 · 959839 and 911294 | 1.08 h and 1.03 h summed call time; 81 min wall, both arms |
 | DeepSeek-V4.1-Flash, low | [lower thinking level](#dreaming-with-deepseek-at-a-lower-thinking-level-2026-12-20) | XL1, XL2 | the same, with right share | 1.77, 1.87; 88.4% and 90.5% | OR5 1.86 (1.82-1.88); 93.1% | below on precision: XL1 loses every paired reading, XL2 breaks even on right per 1k, both under the originals' right share | 939268 and 952429 · 939268 and 916077 · 714313 and 678447 | 0.82 h and 0.76 h summed call time; 61 min wall, both arms |
-| Grok 4.7, high | [DeepSeek and Grok](#dreaming-with-deepseek-and-grok-generators-2026-12-19) | XG1, XG2, base dream only | the same replay, after the base dream (27 answerable); pooled right per 1k | 0.83, 0.73 | none: no originals reading at the base | not compared; inside the Claude arms' 0.68-0.80 there and below DeepSeek's 0.89 and 0.92 | 256364 and 266988 · 230124 and 239084 · 357203 and 393331 | 2 h 06 min and 2 h 14 min for the base dream; USD 2.62 and 2.85 |
+| Grok 4.7, high | [DeepSeek and Grok](#dreaming-with-deepseek-and-grok-generators-2026-12-19) | XG1, XG2, base dream only | the same replay, after the base dream (27 answerable); pooled right per 1k | 0.83, 0.73 | none: no originals reading at the base | not compared; XG2 inside the Claude arms' 0.68-0.80 there and XG1 just above it, both below DeepSeek's 0.89 and 0.92 | 256364 and 266988 · 230124 and 239084 · 357203 and 393331, XG2 slightly low | 2 h 06 min and 2 h 14 min for the base dream; USD 2.62 and 2.85 |
 
 ## 5. What was measured, and what it says
 
@@ -1133,9 +1145,9 @@ are held identical in every arm, so this prices the ranking contribution **alone
 
 | `SalienceWeight` | `many-candidates` miss | other shapes miss | pollution (regression / other) |
 |---|---|---|---|
-| **0** | **−0.0962** | **−0.0570** | +0.0487 / +0.0277 |
+| **0** (shipped since, D89) | **−0.0962** | **−0.0570** | +0.0487 / +0.0277 |
 | 0.5 | −0.0326 | −0.0264 | +0.0630 / +0.0079 |
-| **1.0 (shipped)** | — | — | — |
+| **1.0 (shipped when measured)** | — | — | — |
 | 2.0 | +0.0616 | +0.0322 | +0.0062 / +0.0034 |
 
 **Lower is better, monotonically, on every shape in English.** Under §5.7.0 that trade is accepted: miss is
@@ -1248,6 +1260,10 @@ per arm, 200 questions stratified over the four scored categories (5 is the adve
 protocol excludes). **The metric is MODEL-FREE**: LoCoMo names the evidence turn for each question by
 dialogue id, so this scores whether the recalled set CONTAINS it. No reader, no judge, so neither can be
 blamed or credited.
+
+> **The table below is the FIRST published reading, not this section's current figure.** It was taken with every
+> question sharing one store and D97's `Relevance = 1` literal still present (`locomo-lyntai-first-11pct-n200`, under
+> the second table); the shipped defaults isolated per question read 54.5%, the figure on the heading.
 
 | arm | multi-hop | temporal | open-domain | single-hop | overall | items/q |
 |---|---|---|---|---|---|---|
@@ -4516,7 +4532,7 @@ vocabulary rather than a smaller quant**, which is exactly what finding 4's 47,8
 
 **6. Every sub-100 MB candidate is a 512-position model, and the size column cannot see it.** All four
 reject a 6,263-character input. That disqualifies them from `IEmbedder` — called per WRITE *and* per RECALL
-over entries `GraphMemoryOptions` truncates at ~6,000 characters — while leaving a short-input role open: a
+over entries the benches cut at 6,000 characters (their `OpenAiCompatibleVectorProvider.MaxInputChars`; the library sends an entry whole unless a host sets `HttpModelOptions.MaxInputChars`) — while leaving a short-input role open: a
 tool roster, a query, a headline. It is the reranker survey's `ms-marco` disqualification in a second
 costume, and it points the same way, with the SMALLER file the one ruled out.
 
@@ -5057,6 +5073,11 @@ The gold occupies only slots 13-24 at N = 35, so the position table covers part 
 all of it. One embedder, one synthetic English fixture, no model in the loop.
 
 ### REFUTED: code cannot reconcile annotator drift — string matching recovers it in 1 of 6 cells and over-links in another (`memory-annotation-drift`, 2026-09-15) <!-- result: id=annotation-drift-code-reconciler arm="a pure-CODE reconciler over the SAME model answers — Exact (shipped) vs +Containment (the script-aware rule `MemorySubject.Matches` already applies on the recall side) vs +Fragment (shared word, or shared 2-gram in a spaceless script) — three models x two languages" metric=drift-rate n="24 eligible facts per cell, one model pass scored by all three rungs" value="no change in 5 of 6 cells; 70.8% → 58.3% in the sixth; collapse 2 → 3 in another" ships=no status=CURRENT -->
+
+> **The model answers here are the RETRACTED run's** (`annotation-drift-three-models`,
+> `docs/archive/memory-measurements-retired.md`), taken through an annotation context no deployment has: the
+> "Exact (shipped)" column is that run's drift, and *The corrected run* below reads drift worse in five of six cells.
+> The reconciler was not re-run on the corrected context, so its percentages are not current.
 
 **This is a REFUTATION, and it was run to answer a direct question: can CODE fix what the model does badly,
 instead of buying a better model?** For this seam the answer is no. It is filed so nobody spends a second
@@ -5906,6 +5927,10 @@ alone miss the bar. The unsupported share of claims fell from 48.1% to 41.6%, bu
 reading with review. Keep the recipe opt-in and use the original library for exact evidence.
 This result covers two conversations, one reader and a model judge. Test on the host's own workload.
 
+> **Two caveats found later.** This run's originals control shared SQLite term statistics with the summary text,
+> so it was not originals alone (*Dreaming with separate budgets*, which indexed them apart). And fresh
+> generations with separate budgets read below their originals (next section).
+
 **Incident cross-check.** <!-- result: id=dream-refinements-fixes-n48 arm="Both additions on the frozen SQLite incident corpus with codex-cli/gpt-6.3-astra high" metric=evidence-hit@k n="48 paired symptoms" value="39/48 to 32/48 through step three, 9 lost and 2 gained, exact p=0.065" ships=no status=CURRENT -->
 Repeat the preceding incident protocol with the same frozen file and high effort. Eight calls over
 96 passages took 199.6 s, 120520 input and 7884 output tokens. The copy accepted 25 rules, 16 topics
@@ -6173,6 +6198,11 @@ variation in generation, reading and judging. Each reading has 900 answers. Dens
 the mean supported claim count per thousand memory tokens per answer. Share divides
 supported claims by all claims. Pair the three-repeat mean within each question.
 
+> That comparison generated v2 and v4 afresh, three generations each against their own originals, and its section
+> was never merged into this record. So these v2 and v4 rows are other runs than the v2 of *Dreaming with an
+> answering agent* and the v4 of *Dreaming with substitution*, which is why their figures differ; neither
+> supersedes the other.
+
 **Reader outcomes.** <!-- result: id=dream-ranked-agent-locomo-n300 arm="LoCoMo, Qwen2.5-7B reader, originals against ranked refinements with dated intuitions and direct links" metric=answered-vs-raw n="300 paired questions across three generations" value="213/900 to 280/900 correct, supported claims per thousand memory tokens 0.85328 to 1.24067, paired difference +0.38739 [0.18241, 0.59236]" ships=no status=CURRENT -->
 
 | Reading | Correct / 900 | Supported | Unsupported | Share | Density | Change | Memory tokens |
@@ -6210,6 +6240,9 @@ and the reader made 75 more unsupported claims even as the supported share rose.
 Review individual errors before relying on the result. Two conversations and a judge
 from the generation model's family limit generalization. This comparison cannot
 isolate the effect of marking intuitions or establish an advantage over v2.
+
+> **Since overtaken.** D398 now reads no arm as having met its rule (D399): the private-memory panel and sequence
+> replay that followed found no dream above the same session's originals beyond the readings' noise.
 
 ### Dreaming with intuition review (2026-12-18)
 
@@ -6338,6 +6371,10 @@ originals. Against v6 combined, v7 combined got 17 fewer right and spent more to
 Keep comparing both readings. Two conversations and one model family for generation
 and judgment give limited evidence about another memory.
 
+> **Since overtaken.** No larger LoCoMo sample is recorded here, and D398 now reads no arm as having met its rule
+> (D399): the private-memory panel and sequence replay that followed found no dream above the same session's
+> originals beyond the readings' noise.
+
 ### Dreaming with independent agent readers (2026-12-18)
 
 **Protocol before generation.** Compare originals with v2 (`1b14aed7`), v4 (`f60836ea`),
@@ -6418,7 +6455,7 @@ eligible pairs passed. The same pair can occur under several readings.
 | Originals | — | Lookup | 30257 | 1.818 | 94.83% | 55 | 3 | 0 | 2 | 7/7 |
 | Originals | — | Wander | 36237 | 1.435 | 98.11% | 52 | 1 | 0 | 7 | 6/6 |
 
-**Claude Sonnet 5.5 generator and reader.** One generator for every arm: each
+**Claude Sonnet 5.5 generator and reader.** <!-- result: id=dream-claude-generator-n60 arm="Private memory, the Claude Sonnet 5.5 reader and blind judge over the originals and the v2, v4, v6 and v7 recipes with deletion off (2a, 4a, 6a, 7a) and on (2d, 4d, 6d, 7d), each generated once by Claude Sonnet 5.5, beside the Codex-made 2a and 7a generations" metric=answered-vs-raw n="60 questions per lens, one reading per arm, one generation per arm" value="right per 1k lookup / wander: originals 1.95 / 1.34; 2a 1.90 / 1.48, 4a 1.83 / 1.53, 6a 1.96 / 1.45, 7a 1.95 / 1.51; 2d 1.61 / 1.19, 4d 1.81 / 1.34, 6d 1.72 / 1.42, 7d 1.82 / 1.68; 2a-codex-gen 2.25 / 1.70, 7a-codex-gen 1.96 / 1.70" ships=no status=CURRENT --> One generator for every arm: each
 generation call is a fresh `claude -p --model claude-sonnet-5-5` session with the
 same prompt, inputs and budget as the Codex call, run from the unedited historical
 recipe on its own disposable copy. Readers and the blind graders are the same
@@ -6523,6 +6560,10 @@ Code, each behind its own switch (`DreamOptions.Recipe`, default `Checked`). A r
 same 171 changes, 37 links and 6 rejections. The reader with its page switches off served the same items and
 pages as the earlier reader on 120 searches and 120 opens. Seven new Dreaming test cases; all 120 Dreaming
 tests pass.
+
+> The switch names are those of the build these arms ran on. `Cost`, `Understanding` and `SelfMarked` have since
+> been removed and `Checked` is no longer the default: `DreamRecipe` now holds `Checked`, `CompactRows`,
+> `LinkedRows`, `LinkUse`, `Increment`, `NearestOnly` and `Incremental`, the default (D399).
 
 | Arm | Commit | What the switch does |
 |---|---|---|
@@ -6856,7 +6897,7 @@ No usage limit was reached.
 
 ### Dreaming as it runs: a sequence replay (2026-12-18)
 
-**Measured.** <!-- result: id=dream-sequence-replay-n60 arm="Dreaming replayed as it runs: the base over the first half of the memory, then five increments of a tenth, each a new dream over the last; arms H (Check Hard, Increment), S (Check Soft, Increment), O (Check Off, Increment) and X (Soft with CompactRows, LinkedRows, LinkUse, Increment and NearestOnly), generated by gpt-6.3-astra at effort high, read by the Claude Sonnet 5.5 reader with wander pages blended (Mw), at window 200 rows, 240000 prompt bytes and 80 calls; X and S are the shipped recipe and check, whose default limits are smaller (D399)" metric=answered-vs-raw n="60 questions per lens; one reading after the base (27 answerable) and after the third increment (39), three after the last (60); one generation chain per arm" value="final pooled right per 1k O 2.06, H 2.02, S 1.98, X 1.94, no arm ahead in every reading; final pooled right share S 96.0 against H 94.3 and O 94.2 with fewer wrong plus stale in every final reading; uncached Codex input over six dreams H 2.77M, S 2.59M, O 1.87M, X 0.98M, and only X keeps an increment from costing more than the base" ships=yes status=CURRENT -->
+**Measured.** <!-- result: id=dream-sequence-replay-n60 arm="Dreaming replayed as it runs: the base over the first half of the memory, then five increments of a tenth, each a new dream over the last; arms H (Check Hard, Increment), S (Check Soft, Increment), O (Check Off, Increment) and X (Soft with CompactRows, LinkedRows, LinkUse, Increment and NearestOnly), generated by gpt-6.3-astra at effort high, read by the Claude Sonnet 5.5 reader with wander pages blended (Mw), at window 200 rows, 240000 prompt bytes and 80 calls; X and S are the shipped recipe and check, whose default limits are smaller (D399)" metric=answered-vs-raw n="60 questions per lens; one reading after the base (27 answerable) and after the third increment (39), three after the last (60); one generation chain per arm" value="final pooled right per 1k O 2.06, H 2.02, S 1.98, X 1.94, no arm ahead in every reading; final pooled right share S 96.0 against H 94.3 and O 94.2 with fewer wrong plus stale in every final reading; uncached Codex input over six dreams H 2.77M, S 2.59M, O 1.87M, X 0.98M, and only X keeps an increment from costing more than the base" ships=no status=CURRENT -->
 **Method.** A dream does not organise a memory once: it runs again and again over the entries added since the last
 dream and a bounded revisit of older ones. This replay runs it that way. The memory copy's 2182 passages (2179 originals
 and the three Q01 fixtures, which are dated last) are taken in creation order. The first half (1091) is dreamed as the
@@ -7020,7 +7061,8 @@ Reading:
   and O (10, 8 and 9 in all), 1 in all of X's. Active dream entries grow from 93-95 after the base to 728 (H), 736
   (S), 759 (O) and 479 (X) after the last increment, against 171 after v7's one pass and 247 after C. Reading quality
   at the end is nonetheless in the band of the one-pass generations under the same reading (pooled Mw right per 1k
-  1.82 originals, 2.05 `2a-codex-gen`, 1.97 `7a-codex-gen` against 1.94 to 2.06 here). X holds the fewest topics (111
+  1.82 originals, 2.05 `2a-codex-gen`, 1.97 `7a-codex-gen` against 1.94 to 2.06 here; those three were read in the
+  read-side arrangement run, not beside this replay, so the comparison is unpaired). X holds the fewest topics (111
   active against 319-337) and the gold on the fewest first pages (83 of 118 against 92-95).
 - What the check values changed over time: they rejected little in any dream. Hard rejected 32 proposals over six
   dreams: 4 contradictions, no misattribution, 16 merges that did not keep every original (2 to 5 a dream once merges
@@ -7033,7 +7075,7 @@ Reading:
 
 ### Dreaming finished: X generated again, a touched review and consolidation (2026-12-19)
 
-**Measured.** <!-- result: id=dream-finish-x-again-n60 arm="Dreaming replayed as it runs with a Claude Sonnet 5.5 generator at effort high: X (Soft, CompactRows, LinkedRows, LinkUse, Increment, NearestOnly; now DreamRecipe.Incremental, the default) generated twice (X1, X2) against SN (Soft, Increment, NearestOnly, full rows, no link contract), read by the Claude Sonnet 5.5 reader with wander pages blended (Mw), at window 200 rows, 240000 prompt bytes and 80 calls, where the shipped default limits are smaller (D399)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base (27 answerable) and the third (39); one generation chain per arm, X twice" value="final pooled right per 1k X1 1.67 and X2 1.85 against SN 1.64; X2 ahead of SN in every reading, X1 in two of three on right per 1k and one of three on right share; input over six dreams 1.58M (X1, X2) against 2.46M (SN), five dream windows in every increment but X2's last (six)" ships=yes status=CURRENT -->
+**Measured.** <!-- result: id=dream-finish-x-again-n60 arm="Dreaming replayed as it runs with a Claude Sonnet 5.5 generator at effort high: X (Soft, CompactRows, LinkedRows, LinkUse, Increment, NearestOnly; now DreamRecipe.Incremental, the default) generated twice (X1, X2) against SN (Soft, Increment, NearestOnly, full rows, no link contract), read by the Claude Sonnet 5.5 reader with wander pages blended (Mw), at window 200 rows, 240000 prompt bytes and 80 calls, where the shipped default limits are smaller (D399)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base (27 answerable) and the third (39); one generation chain per arm, X twice" value="final pooled right per 1k X1 1.67 and X2 1.85 against SN 1.64; X2 ahead of SN in every reading, X1 in two of three on right per 1k and one of three on right share; input over six dreams 1.58M (X1, X2) against 2.46M (SN), five dream windows in every increment but X2's last (six)" ships=no status=CURRENT -->
 <!-- result: id=dream-finish-arms-n60 arm="X with TouchedReview (XT), with Consolidate (XC) and with Consolidate and ReopenTouched (XCR), each from X1's base, generated by Claude Sonnet 5.5 at effort high, read as above" metric=answered-vs-raw n="60 questions per lens, three readings after the last increment; one generation chain per arm" value="final pooled right per 1k XT 1.75, XC 1.70, XCR 1.58 against X1 1.67 and X2 1.85; XT saves no review input (40459 against 32764 for X1); XC folds 6 entries, XCR 43, keeping 333 active entries against 421 for X1 for 27% more input and reading below X1 in every final reading" ships=no status=CURRENT -->
 <!-- result: id=dream-finish-originals-n60 arm="The originals alone (OR), read from X1's final store with DreamReading.Originals and Mw pages, by the same reader and judge on the same day" metric=answered-vs-raw n="60 questions per lens, three readings" value="pooled right per 1k 1.95 (1.91-2.03), right share 95.3%, wrong plus stale 5.0: above every Claude-generated dream in every reading" ships=no status=CURRENT -->
 **Method.** The sequence replay above (same memory copy, cut points, options, checkpoints, panel, reader prompt,
@@ -7128,14 +7170,15 @@ Reading:
 - Dreaming at all: the originals alone (OR) read 1.91, 2.03 and 1.92 pooled right per 1k with 4 to 7 wrong plus stale,
   above every Claude-generated dream in every reading; X2 comes closest (1.81 to 1.88, 5 to 7 wrong plus stale). With
   this generator a dream lowers information per token on this memory. The `gpt-6.3-astra` arms above read 1.94 to
-  2.06 on 2026-12-18 against 1.82 for the originals read that day by the same reader, but the originals themselves
+  2.06 on 2026-12-18 against 1.82 for the originals read that day by the same reader in another run (the read-side
+  arrangement, not beside the replay, so unpaired), but the originals themselves
   moved from 1.82 to 1.95 between the two days, as far as that gap, and no astra arm was read on 2026-12-19. So no
   dream has been shown to beat the originals beyond their own day-to-day spread, and whether the generator decides it
   is not shown either way; the recipe comparisons hold within one generator.
 
 ### Dreaming with a Claude Opus 5.5 generator (2026-12-19)
 
-**Measured.** <!-- result: id=dream-opus-x-n60 arm="Dreaming replayed as it runs with a Claude Opus 5.5 generator at effort high: X (Soft, CompactRows, LinkedRows, LinkUse, Increment, NearestOnly; DreamRecipe.Incremental, the default) generated twice (XO1, XO2), read by the Claude Sonnet 5.5 reader with Mw pages at window 200 rows, 240000 prompt bytes and 80 calls, where the shipped default limits are smaller (D399)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base (27 answerable) and the third (39); one generation chain per arm, X twice" value="final pooled right per 1k XO1 1.79 and XO2 1.60 against the same evening's originals 1.88; both below them in every paired reading; over both 1.70 against Sonnet's X 1.76; input over six dreams 1.49M and 1.48M against Sonnet's 1.59M and 1.58M" ships=yes status=CURRENT -->
+**Measured.** <!-- result: id=dream-opus-x-n60 arm="Dreaming replayed as it runs with a Claude Opus 5.5 generator at effort high: X (Soft, CompactRows, LinkedRows, LinkUse, Increment, NearestOnly; DreamRecipe.Incremental, the default) generated twice (XO1, XO2), read by the Claude Sonnet 5.5 reader with Mw pages at window 200 rows, 240000 prompt bytes and 80 calls, where the shipped default limits are smaller (D399)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base (27 answerable) and the third (39); one generation chain per arm, X twice" value="final pooled right per 1k XO1 1.79 and XO2 1.60 against the same evening's originals 1.88; both below them in every paired reading; over both 1.70 against Sonnet's X 1.76; input over six dreams 1.49M and 1.48M against Sonnet's 1.59M and 1.58M" ships=no status=CURRENT -->
 <!-- result: id=dream-opus-originals-n60 arm="The originals alone (OR2), read again from X1's final store with DreamReading.Originals and Mw pages, by the same reader and judge, about 95 minutes after OR" metric=answered-vs-raw n="60 questions per lens, three readings" value="pooled right per 1k 1.88 (1.83-1.94), right share 92.5%, wrong plus stale 8.0, against OR's 1.95, 95.3% and 5.0 on the same store" ships=no status=CURRENT -->
 **Method.** The run above with one change: every generation call names `claude-opus-5-5` at effort high (each
 call's reported model was checked). The same memory copy, cut points, options, checkpoints, frozen panel, Sonnet 5.5
@@ -7196,15 +7239,17 @@ Reading:
   144), more links (203 and 197 against 155 and 141) and merges (47 and 51 against 37 and 27), slightly more active
   entries at the end, and gold on as many first pages or more (82.3 and 79 of 118 against 78, 75 and the originals'
   80). It used about 7% less input and 22-25% less output than Sonnet for the same five windows an increment.
-- Not settled here: `gpt-6.3-astra` is the one generator whose dreams read above the originals (2026-12-18, above),
-  and it has still not been read against a same-day originals reading under this harness. And the panel scores
+- Not settled here: `gpt-6.3-astra` is the one generator whose dreams read above an originals reading, the 1.82 the
+  read-side arrangement run took on 2026-12-18 rather than one read beside them, and the run above finds no dream above
+  the originals beyond their day-to-day spread; it has still not been read against a same-day originals reading under
+  this harness. And the panel scores
   answers per page token only, so whether the links and merges a dream adds help an agent that follows them is not
   something this record can tell.
 
 ### Dreaming with DeepSeek and Grok generators (2026-12-19)
 
-**Measured.** <!-- result: id=dream-deepseek-x-n60 arm="Dreaming replayed as it runs with a DeepSeek-V4.1-Flash generator at effort max through the Claude Code CLI against DeepSeek's Anthropic-compatible endpoint: X (Soft, CompactRows, LinkedRows, LinkUse, Increment, NearestOnly; DreamRecipe.Incremental, the default) generated twice (XD1, XD2), read by the Claude Sonnet 5.5 reader with Mw pages at window 200 rows, 240000 prompt bytes and 80 calls, where the shipped default limits are smaller (D399)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base (27 answerable) and the third (39); one generation chain per arm, X twice" value="final pooled right per 1k XD1 1.84 and XD2 1.87 against the same session's originals 1.83; paired by reading −0.01 to +0.06, inside the originals' own 0.03 spread; output over six dreams 1.79M and 2.04M, 97% thinking, against Opus's 0.29M" ships=yes status=CURRENT -->
-<!-- result: id=dream-grok-x-base-n60 arm="The same X generated twice by Grok 4.7 at effort high through the Grok CLI with --verbatim (XG1, XG2), base dream only, read once after it" metric=answered-vs-raw n="60 questions per lens, 27 answerable at the base; one reading per arm" value="pooled right per 1k at s0 XG1 0.83 and XG2 0.73, inside the Claude arms' 0.68-0.80 and below DeepSeek's 0.89 and 0.92; no originals reading at s0" ships=yes status=CURRENT -->
+**Measured.** <!-- result: id=dream-deepseek-x-n60 arm="Dreaming replayed as it runs with a DeepSeek-V4.1-Flash generator at effort max through the Claude Code CLI against DeepSeek's Anthropic-compatible endpoint: X (Soft, CompactRows, LinkedRows, LinkUse, Increment, NearestOnly; DreamRecipe.Incremental, the default) generated twice (XD1, XD2), read by the Claude Sonnet 5.5 reader with Mw pages at window 200 rows, 240000 prompt bytes and 80 calls, where the shipped default limits are smaller (D399)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base (27 answerable) and the third (39); one generation chain per arm, X twice" value="final pooled right per 1k XD1 1.84 and XD2 1.87 against the same session's originals 1.83; paired by reading −0.01 to +0.06, against the originals' own 0.03 spread (XD1 inside it, XD2 up to 0.03 past it); output over six dreams 1.79M and 2.04M, 97% thinking, against Opus's 0.29M" ships=no status=CURRENT -->
+<!-- result: id=dream-grok-x-base-n60 arm="The same X generated twice by Grok 4.7 at effort high through the Grok CLI with --verbatim (XG1, XG2), base dream only, read once after it" metric=answered-vs-raw n="60 questions per lens, 27 answerable at the base; one reading per arm" value="pooled right per 1k at s0 XG1 0.83 and XG2 0.73, XG2 inside the Claude arms' 0.68-0.80 and XG1 just above it, both below DeepSeek's 0.89 and 0.92; no originals reading at s0" ships=no status=CURRENT -->
 <!-- result: id=dream-makers-originals-n60 arm="The originals alone (OR3), read from XD1's final store with DreamReading.Originals and Mw pages, by the same reader and judge, interleaved with XD1's final readings" metric=answered-vs-raw n="60 questions per lens, three readings" value="pooled right per 1k 1.83 (1.81-1.84), right share 93.7%, wrong plus stale 6.7, against OR2's 1.88 and OR's 1.95 earlier the same day" ships=no status=CURRENT -->
 **Method.** The Opus run above with only the generator changed: the same harness, memory copy, cut points, options,
 checkpoints, frozen panel, Sonnet 5.5 reader, Mw pages and blind judge with its shared cache. A scan of the copy for
@@ -7269,21 +7314,22 @@ Pooled at the end, reading by reading (right per 1k / right share / wrong plus s
 Reading:
 
 - DeepSeek's dream is the first that does not cost reading quality, and it does not beat the originals either: XD1
-  reads +0.01 and XD2 +0.04 against OR3, paired by reading −0.01, +0.03, 0.00 and +0.05, +0.06, +0.02, inside the
-  0.03 spread of OR3's own readings; right share is slightly lower (92.3% and 93.1% against 93.7%) and wrong plus
+  reads +0.01 and XD2 +0.04 against OR3, paired by reading −0.01, +0.03, 0.00 and +0.05, +0.06, +0.02, against the
+  0.03 spread of OR3's own readings: XD1's inside it, two of XD2's 0.02 and 0.03 past it; right share is slightly lower (92.3% and 93.1% against 93.7%) and wrong plus
   stale slightly higher (8.0 and 7.3 against 6.7). A break-even. Its two generations differ by 0.03, against 0.18 and
   0.19 for Sonnet's and Opus's pairs, and it read highest of every arm at s0 and s3, with no OR beside it there.
 - So across four models of three makers no dream read above the same session's originals by more than the readings'
   noise. Every Claude generation lost 0.09 to 0.28 to its own session's originals; both DeepSeek generations broke
-  even; Grok's base dreams read inside Claude's range at s0. Dreaming stays opt-in, and a host that dreams for another
-  reason (links, intuitions, consolidation) uses DeepSeek-V4.1-Flash at max, for about five times Claude's output
-  tokens and about 3 h 20 min of sequential calls on this corpus. At `high` it broke even for about half the output
-  (next section).
+  even; Grok's base dreams read at s0 with no originals beside them, XG2 inside Claude's 0.68–0.80 and XG1 just above
+  it. Dreaming stays opt-in. A host that dreams for another reason (links, intuitions, consolidation) uses
+  DeepSeek-V4.1-Flash: at max for about five times Claude's output tokens and about 3 h 20 min of sequential calls on
+  this corpus, and the next section finds `high` breaks even for about half the output, so it uses `high`.
 - How DeepSeek dreams differently, over six dreams: far more proposals rejected (125 and 102 against Claude's 40–52),
   fewer links (127 and 125 against 141–203) and intuitions (12 and 16 against 20–57), about as many rules, topics and
   merges, and fewer active entries at the end (369 and 379 against 396–446).
 - How sure. That DeepSeek's dream reads better than Claude's relative to the originals: moderately, since all four
-  Claude generations fall below both DeepSeek ones by about 0.2, but four against two in different sessions. That it
+  Claude generations fall below both DeepSeek ones against their own session's originals, by 0.10 to 0.32, but four
+  against two in different sessions. That it
   does not lose to the originals: moderately, from two generations and six paired readings all within ±0.06. That it
   gains: not shown. The reader drifts during a day (the same originals read 1.95, 1.88 and 1.83 at three hours), so
   every comparison is within a session and the s0/s3 lead is only suggestive.
@@ -7293,8 +7339,8 @@ Reading:
 
 ### Dreaming with DeepSeek at a lower thinking level (2026-12-20)
 
-**Measured.** <!-- result: id=dream-deepseek-high-x-n60 arm="The DeepSeek run above with only the effort changed: X generated twice by DeepSeek-V4.1-Flash at effort high (XE1, XE2) through the Claude Code CLI against DeepSeek's Anthropic-compatible endpoint, read by the Claude Sonnet 5.5 reader with Mw pages at window 200 rows, 240000 prompt bytes and 80 calls (D399)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base and the third; one generation chain per arm, X twice" value="final pooled right per 1k XE1 1.84 and XE2 1.95 against the same session's originals 1.87; paired by reading −0.10 to +0.12, inside the originals' own 0.10 spread; output over six dreams 0.96M and 0.91M against max's 1.79M and 2.04M" ships=yes status=CURRENT -->
-<!-- result: id=dream-deepseek-low-x-n60 arm="The same X generated twice by DeepSeek-V4.1-Flash at effort low (XL1, XL2)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base and the third; one generation chain per arm" value="final pooled right per 1k XL1 1.77 and XL2 1.87 against the same session's originals 1.86; right share 88.4% and 90.5% against 93.1%, wrong plus stale 12.7 and 10.3 against 7.3; output 0.71M and 0.68M" ships=yes status=CURRENT -->
+**Measured.** <!-- result: id=dream-deepseek-high-x-n60 arm="The DeepSeek run above with only the effort changed: X generated twice by DeepSeek-V4.1-Flash at effort high (XE1, XE2) through the Claude Code CLI against DeepSeek's Anthropic-compatible endpoint, read by the Claude Sonnet 5.5 reader with Mw pages at window 200 rows, 240000 prompt bytes and 80 calls (D399)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base and the third; one generation chain per arm, X twice" value="final pooled right per 1k XE1 1.84 and XE2 1.95 against the same session's originals 1.87; paired by reading −0.10 to +0.12, against the originals' own 0.10 spread (one reading 0.02 past it); output over six dreams 0.96M and 0.91M against max's 1.79M and 2.04M" ships=no status=CURRENT -->
+<!-- result: id=dream-deepseek-low-x-n60 arm="The same X generated twice by DeepSeek-V4.1-Flash at effort low (XL1, XL2)" metric=answered-vs-raw n="60 questions per lens; three readings after the last increment, one after the base and the third; one generation chain per arm" value="final pooled right per 1k XL1 1.77 and XL2 1.87 against the same session's originals 1.86; right share 88.4% and 90.5% against 93.1%, wrong plus stale 12.7 and 10.3 against 7.3; output 0.71M and 0.68M" ships=no status=CURRENT -->
 <!-- result: id=dream-effort-originals-n60 arm="The originals alone (OR4, OR5), read from XD1's final store with DreamReading.Originals and Mw pages, each interleaved with one level's final readings" metric=answered-vs-raw n="60 questions per lens, three readings each" value="pooled right per 1k OR4 1.87 (1.82-1.92), right share 94.5%; OR5 1.86 (1.82-1.88), right share 93.1% (89.8-96.0); against OR3's 1.83 the session before" ships=no status=CURRENT -->
 **Which levels exist.** DeepSeek's Anthropic endpoint takes the level as `output_config.effort`, and its
 documentation (api-docs.deepseek.com, `guides/thinking_mode` and the `updates` entry of 2026-08-13) names three
@@ -7324,7 +7370,7 @@ same session as that level's final readings.
 | XD2 | max | 64 (31 / 31 / 2) | 1576397 | 983245 | 2042226 | 1981925 | 2.21 h | |
 
 Uncached input is the same at every level; `max`'s extra input is cache reads, which fits its capped first requests.
-Thinking is about 94% of output at every level. Median call time at `high` is 75–78 s per dream call and 30–32 s per
+Thinking is 92–97% of output: 92–93% at `low`, 94% at `high` and 97% at `max`. Median call time at `high` is 75–78 s per dream call and 30–32 s per
 check, against 129–168 s and 63–72 s at `max`.
 
 | Arm | Changes (rule / topic / merge / link) | Rejected | Revises | Intuitions made | Pulled back | Open at the end |
@@ -7362,7 +7408,7 @@ Pooled at the end, reading by reading (right per 1k / right share / wrong plus s
 Reading:
 
 - `high` breaks even with the same session's originals: XE1 −0.03 and XE2 +0.08 against OR4, paired by reading
-  +0.05, −0.10, −0.04 and +0.12, +0.04, +0.07, inside OR4's own 0.10 spread; right share about 1.8 points lower
+  +0.05, −0.10, −0.04 and +0.12, +0.04, +0.07, against OR4's own 0.10 spread, one reading 0.02 past it; right share about 1.8 points lower
   (92.7% and 92.6% against 94.5%), inside OR4's own 93.1–95.2. It costs about half of `max`'s output tokens (0.94M
   against 1.92M, the mean of each pair), about half its summed call time (1.06 h against 2.08 h) and 40% of its wall
   time for six dreams. How sure that it does not lose to the originals: moderately, from two generations and six
