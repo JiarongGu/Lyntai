@@ -606,7 +606,7 @@ public sealed class SqliteMemoryGraphStore(
         IDbTransaction? tx = null) =>
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.Touch, touches.Select(t => new
             {
-                t.Id, t.Stability, t.Difficulty, t.ProvenanceRetrievability, engine,
+                t.Id, t.Stability, Difficulty = GraphFinite.Difficulty(t.Difficulty), t.ProvenanceRetrievability, engine,
                 position = totals.Position, ordinal = totals.Ordinal, chars = totals.Chars,
                 encodedAt = totals.EncodedAt,
             }),
@@ -698,7 +698,7 @@ public sealed class SqliteMemoryGraphStore(
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.StrengthenEdge,
             new
             {
-                from, to, kind = e.Kind ?? "", weight = e.Weight, accumulate = e.Accumulate ? 1 : 0,
+                from, to, kind = e.Kind ?? "", weight = GraphFinite.Weight(e.Weight), accumulate = e.Accumulate ? 1 : 0,
                 connects = e.Connects is { } c ? (c ? 1 : 0) : (int?)null, position = totals.Position, ordinal = totals.Ordinal,
                 chars = totals.Chars, at = totals.EncodedAt,
             }, transaction: tx, cancellationToken: ct));
@@ -708,7 +708,7 @@ public sealed class SqliteMemoryGraphStore(
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.StrengthenEdgeWithinEngine,
             new
             {
-                engine, from, to, kind, weight, accumulate = 1, connects = 1, position = totals.Position,
+                engine, from, to, kind, weight = GraphFinite.Weight(weight), accumulate = 1, connects = 1, position = totals.Position,
                 ordinal = totals.Ordinal, chars = totals.Chars, at = totals.EncodedAt,
             }, transaction: tx, cancellationToken: ct));
 
@@ -920,7 +920,7 @@ public sealed class SqliteMemoryGraphStore(
         grade = (int)node.Grade, metadata = CuratedMetadataJson.Serialize(node.Metadata),
         signals = MemorySignalsJson.Serialize(node.Signals), salience = MemorySignals.Salience(node.Signals),
         createdAt = node.CreatedAt.ToUniversalTime(), recallCount = node.RecallCount, stability = node.Stability,
-        difficulty = node.Difficulty,
+        difficulty = GraphFinite.Difficulty(node.Difficulty),
         position = MemoryGraphAnchor.Behind(head.Position, node.Age),
         ordinal = MemoryGraphAnchor.Behind(head.Ordinal, node.OrdinalAge),
         chars = MemoryGraphAnchor.Behind(head.Chars, node.VolumeAge),
@@ -944,7 +944,7 @@ public sealed class SqliteMemoryGraphStore(
         var written = await conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.ImportLink,
             links.Where(l => l.From != l.To).Select(l => new
             {
-                engine, from = l.From, to = l.To, kind = l.Kind ?? "", weight = l.Weight, connects = l.Connects ? 1 : 0,
+                engine, from = l.From, to = l.To, kind = l.Kind ?? "", weight = GraphFinite.Weight(l.Weight), connects = l.Connects ? 1 : 0,
                 position = MemoryGraphAnchor.Behind(head.Position, l.Age),
                 ordinal = MemoryGraphAnchor.Behind(head.Ordinal, l.OrdinalAge),
                 chars = MemoryGraphAnchor.Behind(head.Chars, l.VolumeAge),

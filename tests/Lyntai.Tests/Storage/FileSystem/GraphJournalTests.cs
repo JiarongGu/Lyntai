@@ -43,6 +43,18 @@ public class GraphJournalTests : IDisposable
         else Assert.Equal(0, back.State.Signals.Count);
     }
 
+    // a journal written before every store read a non-finite weight or difficulty as none may still spell one; a load reads it as a
+    // write does (D408)
+    [Fact]
+    public void A_non_finite_edge_weight_or_difficulty_in_a_journal_loads_as_none()
+    {
+        var edge = Assert.IsType<EdgeLine>(RoundTrip(GraphLines.Edge(new GraphEdgeKey(3, 9, ""), new GraphEdgeState(double.NaN, 11, 4, 99, When))));
+        var node = Assert.IsType<NodeLine>(RoundTrip(GraphLines.Node(42,
+            new GraphNodeState(3, 7, 12.5, MemorySignals.Empty, 7, 900, When, 1, 2, double.PositiveInfinity))));
+
+        Assert.Equal((1d, 5d), (edge.Edge.Weight, node.State.Difficulty));
+    }
+
     [Fact]
     public void Every_other_line_kind_round_trips()
     {

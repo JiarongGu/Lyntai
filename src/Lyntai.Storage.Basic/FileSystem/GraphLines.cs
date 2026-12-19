@@ -41,8 +41,8 @@ internal sealed record BatchLine(IReadOnlyList<(GraphLine Line, string Raw)> Lin
 /// One JSON object per line for the graph store's journals. Each record line ASSIGNS the full state of one
 /// record, so a journal is replayed by keeping the last line per record. Doubles round-trip exactly; a
 /// non-finite one is written as the string <c>"NaN"</c>, <c>"Infinity"</c> or <c>"-Infinity"</c>, so what is
-/// persisted is exactly what the in-memory graph held — except a non-finite signal, which a load drops as every store
-/// drops one on a write (<c>docs/DECISIONS.md</c> D403).
+/// persisted is exactly what the in-memory graph held — except a non-finite signal, which a load drops, and a non-finite edge weight
+/// or difficulty, which a load reads as none, as every store does on a write (<c>docs/DECISIONS.md</c> D403, D408).
 /// </summary>
 internal static class GraphLines
 {
@@ -205,7 +205,7 @@ internal static class GraphLines
                 return new EdgeRemovedLine(new GraphEdgeKey(unedge[0].GetInt64(), unedge[1].GetInt64(), unedge[2].GetString()!));
             if (e.TryGetProperty("edge", out var edge))
                 return new EdgeLine(new GraphEdgeKey(edge[0].GetInt64(), edge[1].GetInt64(), edge[2].GetString()!),
-                    new GraphEdgeState(Number(e, "weight"), Number(e, "position"), Long(e, "ordinal"), Long(e, "chars"),
+                    new GraphEdgeState(MemoryGraphState.FiniteWeight(Number(e, "weight")), Number(e, "position"), Long(e, "ordinal"), Long(e, "chars"),
                         Time(e, "at"), !e.TryGetProperty("connects", out var connects) || connects.GetBoolean()));
             if (e.TryGetProperty("subjects", out var subjectsOf))
                 return new SubjectsLine(e.GetProperty("engine").GetString()!, subjectsOf.GetInt64(),
@@ -224,7 +224,7 @@ internal static class GraphLines
                 var provenance = e.GetProperty("provenance");
                 return new NodeLine(node.GetInt64(), new GraphNodeState((int)Long(e, "recalls"), Number(e, "stability"),
                     Number(e, "position"), Signals(e.GetProperty("signals")), Long(e, "ordinal"), Long(e, "chars"),
-                    Time(e, "at"), Long(provenance, "retrievability"), Long(provenance, "salience"), Number(e, "difficulty")));
+                    Time(e, "at"), Long(provenance, "retrievability"), Long(provenance, "salience"), MemoryGraphState.FiniteDifficulty(Number(e, "difficulty"))));
             }
             throw new FormatException("the line holds no graph record");
         }
