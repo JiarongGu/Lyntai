@@ -38,7 +38,7 @@ public class GraphMemoryBoundaryTests
             engine.LinkAsync(new MemoryRef("other/graph", a.Reference.Id), b.Reference));
     }
 
-    // an edge from an entry to itself would count toward its own degree and strength, as every other edge path refuses
+    // every shipped store drops a self-edge, so the call used to write nothing and say nothing; it refuses, as a declared link does
     [Fact]
     public async Task Linking_an_entry_to_itself_is_refused_and_writes_no_edge()
     {

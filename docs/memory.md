@@ -1093,7 +1093,9 @@ on any end. Ended entries are filtered after the candidates are gathered, so a s
 `MemoryLimits.MaxOperationKeyChars`, and scoped to (engine, task); it is **not** an entry's identity, which stays its content. A keyed call
 that takes effect leaves a `MemoryReceipt` — the call kind, the reference, the revision after, and an outcome that tells `Created` from
 `Refreshed` — **in the effect's own transaction**, so it exists exactly when the effect does. **A repeat with the key answers the
-receipt and applies nothing**: no revision moves, no weight is added, nothing is stamped, and the result carries `Receipt.Replayed`. A
+receipt and applies nothing**: no revision moves, no weight is added, nothing is stamped, and the result carries `Receipt.Replayed`. The
+one thing a repeat may still write is a declared link (`MemoryWrite.Links`) its entry does not hold, which commits after the receipt: a
+retry heals a link that failed, and a repeat of a write that landed whole writes nothing. A
 repeated keyed end reports `AlreadyEnded` even on the revision it was first reviewed on, which an un-keyed repeat refuses as `Changed`. **A call
 that changed nothing leaves no receipt** (a stale revision, an entry already ended), so its key is still free for the call that will. The
 same key with other content, or for another kind of call, throws `MemoryKeyConflictException` and applies nothing. `IKeyedMemory.ReceiptAsync(taskKey, key)`
@@ -1555,7 +1557,7 @@ which every shipped store implements; over a store of your own without it, both 
 | `subjects` | what it is about, as the annotator recorded it, or absent |
 | `age`, `ordinalAge`, `volumeAge`, `elapsedAge` | how far behind its engine's position it sits on each scale |
 | `validFrom`, `validTo`, `supersededAt`, `supersededBy` | its valid time, each present only where set: when it started and stopped holding as its writer stated, when a successor took over, and that successor's `id` in the SOURCE. A line carrying any is `v: 2`; an untimed one is exactly the line it always was |
-| `endedReason`, `recheck`, `confirmedAt` | why the entry was ended, the host's opaque re-check text and when a check last held, each present only where set. A line carrying a `recheck` or a `confirmedAt` is `v: 2` too |
+| `endedReason`, `recheck`, `confirmedAt` | why the entry was ended, the host's opaque re-check text and when a check last held, each present only where set. A line carrying a `recheck` or a `confirmedAt` is `v: 2` too; an `endedReason` comes with the end it explains, `supersededAt` or `validTo`, or the file is refused |
 | `from`, `to`, `kind`, `weight` | a `link` line: two `id`s, the relation and the raw weight, with the same four ages |
 
 **Ages are relative, so the state survives a different clock.** An imported entry or link is stamped as far behind
@@ -1568,7 +1570,9 @@ dropped and counted in `MemoryImportResult.LinksDropped`. **Valid time travels, 
 kept**: an imported entry carries its interval and its end, which land with the insert, and the successor is then
 named by its NEW id — or not at all, when the file does not hold it, which leaves the entry ended all the same, so
 an import cut short never leaves an ended fact open. An entry the
-target already holds keeps its own valid time, as it keeps everything else. A file carrying valid time imported into
+target already holds keeps its own valid time, as it keeps everything else, with one exception: a held entry ended at the file's
+`supersededAt` (to the microsecond) with no successor named is what a cut attempt left, so a retry names the successor, and the entry's
+revision moves. A file carrying valid time imported into
 an engine whose store does not implement `ITemporalMemoryGraphStore` throws `NotSupportedException` before anything is
 written, and so does a file carrying a re-check or a confirmation into a store that does not implement
 `IConfirmableMemoryGraphStore`. The review log does not travel. With a vector index, the
