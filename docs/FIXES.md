@@ -7,6 +7,22 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — a BYO SQLite connection factory was not told what each connection must carry
+
+**Symptom.** A reading found that `UseSqliteStorage(factory)`'s doc asked only for SQLite connections, while the stores rely on two
+things `SqliteConnectionFactory` sets per connection: `PRAGMA foreign_keys=ON` (a memory's delete takes its edges and subjects by
+cascade) and the `lyntai_fold` scalar function (the substring search calls it). A factory without them leaves rows behind on a
+delete or fails a search.
+
+**Root cause.** `lyntai_fold` arrived with D324 and the cascade with the graph store, both inside `SqliteConnectionFactory`; the
+BYO overload's doc predates both and was never revisited.
+
+**Fix.** The overload's XML doc states both requirements and the one-line registration. No behaviour change.
+
+**Verify.** `check-warnings`, `check-comments` clean. Doc only.
+
+**Introduced by.** D324 (`lyntai_fold`), which added the requirement without the doc.
+
 ## 2026-12-20 — Postgres refused a graph write whose metadata held a NUL character
 
 **Symptom.** A reading of `M202611281851_MemoryNodeMeta` found its trigger skips only `invalid_text_representation` and
