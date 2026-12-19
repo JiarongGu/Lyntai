@@ -131,4 +131,58 @@ public class MemoryAuthoritativeSurvivalTests
         Assert.NotEmpty(relevant);
         Assert.DoesNotContain(lastProbe, id => relevant.Contains(id, StringComparer.Ordinal));
     }
+
+    /// <summary><b>An entry promoted, or ended, after the derivable prune read the scope is not removed.</b> That path picks
+    /// what to delete from a scan the engine evaluates, so a write landing between the scan and the delete must be seen.</summary>
+    [Fact]
+    public async Task An_entry_promoted_or_ended_after_the_derivable_prune_read_the_scope_survives_it()
+    {
+        var store = new ChangingAfterScanStore();
+        var engine = new GraphMemoryEngine("e", store, seams: new GraphMemorySeams
+        {
+            AgePolicies = [new PerWriteAgePolicy()], Clock = () => DateTimeOffset.UtcNow.AddDays(1),
+        });
+        await engine.RememberAsync(new MemoryWrite("t", "s", "the vault code is 4711"));
+        await engine.RememberAsync(new MemoryWrite("t", "s", "the office is on floor 3"));
+        await engine.RememberAsync(new MemoryWrite("t", "s", "lunch was soup"));
+        store.AfterScan = async inner =>
+        {
+            var vault = store.Written.Single(w => w.Content.StartsWith("the vault", StringComparison.Ordinal));
+            await inner.UpsertAsync(vault with { Grade = MemoryGrade.Authoritative, GradeStated = true });
+            var office = (await inner.SeedAsync("e", "t", "s", null, 5)).Single(n => n.Content.StartsWith("the office", StringComparison.Ordinal));
+            await ((ITemporalMemoryGraphStore)inner).SupersedeAsync("e", [new GraphSupersession(office.Id, null, DateTimeOffset.UtcNow)]);
+        };
+
+        var removed = await engine.PruneAsync("t", "s", minRetrievability: 0, olderThan: TimeSpan.Zero);
+
+        Assert.Equal(1, removed);
+        Assert.Equal(["the office is on floor 3", "the vault code is 4711"],
+            (await store.SeedAsync("e", "t", "s", null, 10)).Select(n => n.Content).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>An in-process store that records each write and runs <see cref="AfterScan"/> once, after the first full-scope read.</summary>
+    private sealed class ChangingAfterScanStore : DelegatingGraphStore
+    {
+        public List<GraphNodeWrite> Written { get; } = [];
+
+        public Func<IMemoryGraphStore, Task>? AfterScan { get; set; }
+
+        public override Task<long> UpsertAsync(GraphNodeWrite write, CancellationToken ct = default)
+        {
+            Written.Add(write);
+            return base.UpsertAsync(write, ct);
+        }
+
+        public override async Task<IReadOnlyList<GraphNode>> SeedAsync(string engine, string taskKey, string? scope, string? query,
+            int limit, CancellationToken ct = default)
+        {
+            var read = await base.SeedAsync(engine, taskKey, scope, query, limit, ct);
+            if (query is null && limit == int.MaxValue && AfterScan is { } change)
+            {
+                AfterScan = null;
+                await change(Inner);
+            }
+            return read;
+        }
+    }
 }

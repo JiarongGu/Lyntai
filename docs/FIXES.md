@@ -7,6 +7,22 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — The derivable prune deleted an entry promoted or ended after it read the scope
+
+**Symptom.** A code reading found that `GraphMemoryEngine.PruneAsync`, on its derivable path, picked the entries to delete from a
+scan and then deleted them unconditionally, so an entry raised to Authoritative, ended or reinforced in between was removed.
+
+**Root cause.** The scan is a snapshot, nothing serializes a write with it, and `IMemoryGraphStore.DeleteAsync` has no condition.
+The in-store path is one statement and is not affected.
+
+**Fix.** Each entry the scan condemns is read again just before the delete and judged by the same criterion as it stands then.
+The window narrows to that read and the delete; closing it would need a conditional delete on the store.
+
+**Verify.** `MemoryAuthoritativeSurvivalTests.An_entry_promoted_or_ended_after_the_derivable_prune_read_the_scope_survives_it`
+deleted all three entries before the change and deletes one after.
+
+**Introduced by.** `4199069c` (2026-08-14), the 3.0 commit that added the engine-side prune.
+
 ## 2026-12-20 — A keyed write whose declared link failed was answered by its receipt and never linked
 
 **Symptom.** A code reading found that a keyed `RememberAsync` with `MemoryWrite.Links` committed the entry and its receipt, then

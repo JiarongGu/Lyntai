@@ -2109,16 +2109,21 @@ public sealed class GraphMemoryEngine(
         var candidates = await store.SeedAsync(Name, taskKey, scope, query: null, limit: int.MaxValue, ct)
             .ConfigureAwait(false);
 
-        var doomed = candidates
-            .Where(n => n.Grade != MemoryGrade.Authoritative) // never eligible — retrievability fixed at 1
-            .Where(n => !StatesEnd(n)) // history: only a forget removes it, as on the store's own path
-            .Where(n =>
-                // both age axes are resolved through the installed policies (ResolvedState), so a
-                // connected entry's boost is computed in the same unit as its age and the retrievability
-                // criterion is exact for it — no connected-entry carve-out remains
-                (floorValue > 0 && Retrievability(n) < floorValue) ||
-                (createdBefore is DateTimeOffset before && n.CreatedAt < before))
-            .ToList();
+        bool Fails(GraphNode n) =>
+            n.Grade != MemoryGrade.Authoritative // never eligible — retrievability fixed at 1
+            && !StatesEnd(n) // history: only a forget removes it, as on the store's own path
+            // both age axes are resolved through the installed policies (ResolvedState), so a connected entry's boost is
+            // computed in the same unit as its age and the retrievability criterion is exact for it
+            && ((floorValue > 0 && Retrievability(n) < floorValue)
+                || (createdBefore is DateTimeOffset before && n.CreatedAt < before));
+
+        // the scan is a snapshot, and nothing serializes a write with it: each entry is judged again as it stands now, so one
+        // promoted, ended or reinforced since is kept. The store's delete is unconditional, so the window narrows to this read.
+        var doomed = new List<GraphNode>();
+        foreach (var candidate in candidates.Where(Fails))
+            if (await store.GetAsync(Name, candidate.Id, ct).ConfigureAwait(false) is { } now
+                && string.Equals(now.TaskKey, taskKey, StringComparison.Ordinal) && Fails(now))
+                doomed.Add(now);
 
         if (doomed.Count == 0) return 0;
 

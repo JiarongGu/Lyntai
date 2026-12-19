@@ -1076,6 +1076,9 @@ every addition.
 
 ### Fixed
 
+- **A graph prune under a derivable age policy keeps an entry promoted or ended while it ran.** Through 3.5.3 it deleted what its
+  scan had judged, so an entry made Authoritative or ended after the scan was removed; each entry is now judged again just before
+  the delete.
 - **A keyed graph write whose declared link failed writes the link on the retry.** Through 3.5.3 the retry was answered from the
   receipt and the `MemoryWrite.Links` were never written; they are now written, restamped rather than weighted.
 - **Disposing the container releases the SQLite file `UseSqliteStorage` opened.** Through 3.5.3 the driver's connection pool kept the
