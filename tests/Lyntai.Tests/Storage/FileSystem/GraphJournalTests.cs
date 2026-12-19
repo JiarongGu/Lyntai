@@ -117,7 +117,7 @@ public class GraphJournalTests : IDisposable
         var journal = new GraphJournal(_temp.Root, JournalPath, compactionFloor: 4096);
         journal.Append([GraphLines.Totals("e", new GraphTotals(1, 1, 5, When))], "e", highWater: 7);
 
-        Assert.StartsWith("""{"lyntai":1,"engine":"e","ids":7}""" + "\n", File.ReadAllText(JournalPath));
+        Assert.StartsWith($"{{\"lyntai\":{GraphLines.Schema},\"engine\":\"e\",\"ids\":7}}\n", File.ReadAllText(JournalPath));
         var read = new List<GraphLine>();
         var reloaded = new GraphJournal(_temp.Root, JournalPath, 4096);
         reloaded.Load((line, _) => read.Add(line));
@@ -208,7 +208,7 @@ public class GraphJournalTests : IDisposable
     public void A_journal_from_a_newer_schema_is_refused()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(JournalPath)!);
-        File.WriteAllText(JournalPath, """{"lyntai":2,"engine":"e","ids":0}""" + "\n");
+        File.WriteAllText(JournalPath, $"{{\"lyntai\":{GraphLines.Schema + 1},\"engine\":\"e\",\"ids\":0}}\n");
 
         Assert.Throws<InvalidDataException>(() => new GraphJournal(_temp.Root, JournalPath, 4096).Load((_, _) => { }));
     }

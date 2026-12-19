@@ -55,10 +55,13 @@ internal sealed class FileSystemRoot : IDisposable
 
     public static string IdFile(long id) => id.ToString("D6", CultureInfo.InvariantCulture) + ".md";
 
-    public void Write(string file, string text)
+    // encoded before the file exists: text that cannot be encoded must leave nothing behind
+    public void Write(string file, string text) => Write(file, Utf8.GetBytes(text));
+
+    /// <summary>The same write, of bytes as given — for a file that may hold a line that is not valid UTF-8.</summary>
+    public void Write(string file, byte[] bytes)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
-        var bytes = Utf8.GetBytes(text); // before the file exists: text that cannot be encoded must leave nothing behind
         var temp = file + Temporary;
         using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
         {
@@ -134,10 +137,10 @@ internal sealed class FileSystemRoot : IDisposable
         if (File.Exists(file)) File.Delete(file);
     }
 
-    /// <summary>Deletes what an interrupted <see cref="Write"/> of <paramref name="file"/> left behind.</summary>
+    /// <summary>Deletes what an interrupted <see cref="Write(string, byte[])"/> of <paramref name="file"/> left behind.</summary>
     public static void DeleteTemporary(string file) => Delete(file + Temporary);
 
-    /// <summary>Deletes every temporary file an interrupted <see cref="Write"/> left directly in
+    /// <summary>Deletes every temporary file an interrupted <see cref="Write(string, byte[])"/> left directly in
     /// <paramref name="directory"/> — a record's <c>.md.tmp</c> and nothing else, since a person's own
     /// <c>.tmp</c> file is not ours to delete; a directory that does not exist has none.</summary>
     public static void DeleteStrays(string directory)

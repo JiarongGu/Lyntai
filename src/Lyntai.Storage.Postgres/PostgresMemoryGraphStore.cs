@@ -654,7 +654,8 @@ public sealed class PostgresMemoryGraphStore(
             reviews.Select(r => new
             {
                 engine, now, r.NodeId, batchId = r.BatchId.ToString(), r.PreAge, r.PreStability,
-                r.PreDifficulty, r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability, r.PostDifficulty,
+                PreDifficulty = GraphFinite.Difficulty(r.PreDifficulty), r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability,
+                PostDifficulty = GraphFinite.Difficulty(r.PostDifficulty),
                 r.ProvenanceRetrievability, r.Verified,
             }),
             cancellationToken: ct)).ConfigureAwait(false);

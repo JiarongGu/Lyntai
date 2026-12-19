@@ -284,8 +284,8 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
         var id = _nextReview;
         foreach (var r in reviews)
             change.Reviews.Add(new MemoryReview(id++, engine, r.NodeId, r.BatchId, now, r.PreAge, r.PreStability,
-                r.PreDifficulty, r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability, r.PostDifficulty,
-                r.ProvenanceRetrievability, r.Verified));
+                FiniteDifficulty(r.PreDifficulty), r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability,
+                FiniteDifficulty(r.PostDifficulty), r.ProvenanceRetrievability, r.Verified));
 
         // MemoryReviewLogPacing decides from the in-process counter alone, never a per-write DELETE
         var effectiveCap = Math.Max(0, cap);
@@ -650,7 +650,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     }
 
     // an entry that carries a successor, a ValidTo or an end with a reason, whether or not its instant has come
-    private static bool StatesEnd(GraphRow n) =>
+    public static bool StatesEnd(GraphRow n) =>
         n.Record.SupersededAt is not null || n.Record.ValidTo is not null || n.Record.EndedReason is not null;
 
     // scoped to the named engine: an id read from a DIFFERENT engine must not be removable through this one

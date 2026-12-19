@@ -46,8 +46,9 @@ internal sealed record BatchLine(IReadOnlyList<(GraphLine Line, string Raw)> Lin
 /// </summary>
 internal static class GraphLines
 {
-    /// <summary>The journal schema this code writes and reads up to.</summary>
-    public const int Schema = RecordFile.Schema;
+    /// <summary>The journal schema this code writes and reads up to. 2 added a keyed end's and confirmation's lines and an end's
+    /// <c>ValidTo</c>, which schema 1 misreads; a journal of schema 1 loads, and is raised before such a line joins it (D407).</summary>
+    public const int Schema = 2;
 
     public static string Header(string engine, long ids) => Encode(w =>
     {
@@ -218,9 +219,9 @@ internal static class GraphLines
             if (e.TryGetProperty("review", out var review))
                 return new ReviewLine(new MemoryReview(review.GetInt64(), e.GetProperty("engine").GetString()!,
                     Long(e, "node"), Guid.Parse(e.GetProperty("batch").GetString()!), Time(e, "at"), Number(e, "preAge"),
-                    Number(e, "preStability"), Number(e, "preDifficulty"), Number(e, "preStrength"),
+                    Number(e, "preStability"), MemoryGraphState.FiniteDifficulty(Number(e, "preDifficulty")), Number(e, "preStrength"),
                     Number(e, "preStrengthAge"), e.GetProperty("grade").ValueKind == JsonValueKind.Null ? null : Number(e, "grade"),
-                    Number(e, "postStability"), Number(e, "postDifficulty"), Long(e, "retrievability"),
+                    Number(e, "postStability"), MemoryGraphState.FiniteDifficulty(Number(e, "postDifficulty")), Long(e, "retrievability"),
                     e.GetProperty("verified").ValueKind == JsonValueKind.Null ? null : e.GetProperty("verified").GetBoolean()));
             if (e.TryGetProperty("node", out var node))
             {

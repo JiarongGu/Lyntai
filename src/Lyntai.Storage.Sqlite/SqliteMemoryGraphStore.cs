@@ -777,7 +777,8 @@ public sealed class SqliteMemoryGraphStore(
             reviews.Select(r => new
             {
                 engine, now, r.NodeId, batchId = r.BatchId.ToString(), r.PreAge, r.PreStability,
-                r.PreDifficulty, r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability, r.PostDifficulty,
+                PreDifficulty = GraphFinite.Difficulty(r.PreDifficulty), r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability,
+                PostDifficulty = GraphFinite.Difficulty(r.PostDifficulty),
                 r.ProvenanceRetrievability,
                 // a nullable bool must reach SQLite as 1/0/NULL — the three states are load-bearing, so
                 // this is written out rather than left to the mapper's default handling
