@@ -7390,3 +7390,16 @@ The natural speaker error survived correct attribution in the refinement. See D3
 `docs/memory-measurements.md` §5, `dream-review-agent-locomo-n300` and `dream-speaker-pullback-locomo`.
 
 - Correct wrong intuitions, test a speaker mix-up and stabilize the comparison before using a larger memory.
+
+## Part 557 — memory stores: what could lose or corrupt memory, or give wrong recall (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** Of twelve findings two readers made on the storage backends, ten were reproduced
+by a failing test or fixed as stated: the SQLite full-text seed's merge, the file store's write order (D408), metadata
+held by reference, non-finite advances and signals (D409), Postgres's metadata trigger on a NUL character (a new
+migration), the BYO SQLite factory's doc, and a dead member. The keyed end's receipt-first order stays under D364,
+and the totals read outside a write's transaction could not be shown deterministically; non-finite edge weights, touch
+values and initial stability are left open (D409). Each fix is in `docs/FIXES.md`
+dated 2026-12-20.
+
+- Fix, tests first, the store findings: the SQLite seed, the file store's commit, metadata copies, non-finite values,
+  the Postgres trigger, the totals race, the BYO factory, dead code.
