@@ -38,6 +38,20 @@ public class GraphMemoryBoundaryTests
             engine.LinkAsync(new MemoryRef("other/graph", a.Reference.Id), b.Reference));
     }
 
+    // an edge from an entry to itself would count toward its own degree and strength, as every other edge path refuses
+    [Fact]
+    public async Task Linking_an_entry_to_itself_is_refused_and_writes_no_edge()
+    {
+        var store = new InMemoryMemoryGraphStore();
+        var engine = new GraphMemoryEngine("g", store);
+        var a = await engine.RememberAsync(new MemoryWrite("t", "s", "the ferry leaves at nine"));
+        var id = long.Parse(a.Reference.Id, System.Globalization.CultureInfo.InvariantCulture);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => engine.LinkAsync(a.Reference, a.Reference, "reminds-of"));
+
+        Assert.Equal(0, (await store.GetAsync("g", id))!.Degree);
+    }
+
     // ---- one subject is one edge, however an annotator spells it ----------------------------------------
 
     private sealed class SpellingAnnotator : IMemoryAnnotationPolicy

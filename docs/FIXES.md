@@ -7,6 +7,22 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — An explicit link from an entry to itself was written
+
+**Symptom.** A code reading found that `GraphMemoryEngine.LinkAsync(a, a)` wrote an edge from the entry to itself, which counted
+toward its own `Degree` and strength, while a declared link, a relation and a supersession each refuse their entry as its own
+target.
+
+**Root cause.** `LinkAsync` checked the engine, the ids and the task, never that the two ids differed, and the in-process store
+accepts such an edge.
+
+**Fix.** It throws `ArgumentException` before it reads the store; `ILinkableMemory.LinkAsync` says so.
+
+**Verify.** `GraphMemoryBoundaryTests.Linking_an_entry_to_itself_is_refused_and_writes_no_edge` failed first (nothing thrown) and
+passes after.
+
+**Introduced by.** `3a92276e` (2026-08-08), the 3.0 commit whose `LinkAsync` this is.
+
 ## 2026-12-20 — A retried import never named the successor its interrupted attempt left unnamed
 
 **Symptom.** A code reading found that a graph import cut short after its inserts left each superseded entry ended with no

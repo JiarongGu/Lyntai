@@ -118,6 +118,10 @@ every addition.
   was answered from the receipt; it now throws `MemoryKeyConflictException`, as a repeat with other content does. A write without
   links keeps its fingerprint. **A host that reuses a key must restate the same links.**
 
+- **A graph engine's `LinkAsync` refuses an entry linked to itself.** Through 3.5.3 it wrote the edge, which counted toward the
+  entry's own degree and strength, while a declared link, a relation and a supersession already refused one; it now throws
+  `ArgumentException`. **A host that links an entry to itself must drop the call.**
+
 ### Changed
 
 - **A walk's default selector no longer teaches the engine** (**D392**). Through 3.5.3 every expansion a `WalkAsync` made reset

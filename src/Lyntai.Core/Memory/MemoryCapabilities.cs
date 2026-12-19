@@ -62,7 +62,8 @@ public interface ITemporalMemory
 public interface ILinkableMemory
 {
     /// <summary>Connect two entries. Directed unless <paramref name="symmetric"/>. Both must belong to the
-    /// engine linking them: a reference naming another engine throws <see cref="ArgumentException"/>.</summary>
+    /// engine linking them: a reference naming another engine, or an entry linked to itself, throws
+    /// <see cref="ArgumentException"/>.</summary>
     /// <param name="from">The source entry.</param>
     /// <param name="to">The target entry.</param>
     /// <param name="kind">Optional relation name; null is an untyped association.</param>

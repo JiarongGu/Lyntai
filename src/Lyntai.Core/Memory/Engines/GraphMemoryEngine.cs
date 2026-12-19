@@ -2040,6 +2040,9 @@ public sealed class GraphMemoryEngine(
             !long.TryParse(to.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var b))
             throw new ArgumentException(
                 $"Memory engine '{Name}' addresses nodes by numeric id; got '{from.Id}' and '{to.Id}'.");
+        // an entry linked to itself counts toward its own degree and strength, as every other edge path refuses
+        if (a == b)
+            throw new ArgumentException($"Entry '{from.Id}' cannot be linked to itself.", nameof(to));
 
         // REFUSED ACROSS TASKS, and refused HERE rather than ignored later. Traversal is task-scoped, so a
         // cross-task edge could be written and would then never be walked — a thing a caller can create that
