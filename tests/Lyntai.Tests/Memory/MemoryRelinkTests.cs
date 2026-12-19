@@ -141,6 +141,29 @@ public class MemoryRelinkTests
         await Assert.ThrowsAsync<ArgumentException>(() => engine.RelinkAsync("t", null, ["reminds-of"]));
     }
 
+    // Re-linking reads stored vectors and embeds nothing, so an engine with the index and no embedder rebuilds the edges, and refuses
+    // the kind where the index cannot hand a vector back — rather than removing every edge and rebuilding none.
+    [Fact]
+    public async Task Relinking_without_an_embedder_rebuilds_the_similarity_edges_from_the_stored_vectors()
+    {
+        var store = new InMemoryMemoryGraphStore();
+        var vectors = new InMemoryVectorStore();
+        var refs = await WriteAsync(Engine(store, vectors, [Similar(0.1)]),
+            "cancel your subscription anytime", "cancel your subscription from settings", "cancel the subscription today");
+        var before = await EdgesAsync(store, refs);
+        Assert.Contains(before, e => e.Kind == MemoryEdgeKinds.Resembles);
+        GraphMemoryEngine Unembedded(IVectorStore index) => new(Name, store, null, new GraphMemorySeams
+        {
+            AgePolicies = [new PerWriteAgePolicy()], Vectors = index, Linking = [Similar(0.1)],
+        });
+
+        Assert.True(await Unembedded(vectors).RelinkAsync("t", null, [MemoryEdgeKinds.Resembles]) > 0);
+        Assert.Equal(before, await EdgesAsync(store, refs));
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            Unembedded(new WriteOnlyVectors()).RelinkAsync("t", null, [MemoryEdgeKinds.Resembles]));
+        Assert.Equal(before, await EdgesAsync(store, refs));
+    }
+
     /// <summary>A vector store that indexes and searches but cannot hand a stored vector back.</summary>
     private sealed class WriteOnlyVectors : IVectorStore
     {

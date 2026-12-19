@@ -7,6 +7,22 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — Re-linking without an embedder removed every similarity edge and rebuilt none
+
+**Symptom.** A code reading found that `GraphMemoryEngine.RelinkAsync`, on an engine with a readable vector store and no available
+embedder, removed every `resembles` edge and wrote none back, and with an unreadable store skipped the `NotSupportedException`
+`IRelinkableMemory` documents.
+
+**Root cause.** The stored-vector probe was gated on `Enriches` (an index AND an embedder that can run), though it reads stored
+vectors and never embeds.
+
+**Fix.** The probe is gated on the index being wired; the refusal for an index that cannot hand a vector back follows from it.
+
+**Verify.** `MemoryRelinkTests.Relinking_without_an_embedder_rebuilds_the_similarity_edges_from_the_stored_vectors` failed first
+(nothing rebuilt) and passes after, with the refusal asserted beside it.
+
+**Introduced by.** `e3549dfd` (2026-11-28), which added re-linking (D395).
+
 ## 2026-12-20 — A fused, filtering judge returned a short page, and `Answered` spoke of items it did not return
 
 **Symptom.** A code reading found two faults in the graph recall's cut. With `VerificationFilters` and

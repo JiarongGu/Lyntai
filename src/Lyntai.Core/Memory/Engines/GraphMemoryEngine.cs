@@ -1370,8 +1370,9 @@ public sealed class GraphMemoryEngine(
             throw new ArgumentException(
                 $"Memory engine '{Name}' re-links the write-order kinds ({string.Join(", ", MemoryEdgeKinds.Adjacency)}) for the whole " +
                 "task only, since their pairs can cross scopes. Pass a null scope, or name only kinds that stay within one.", nameof(scope));
-        // the probe a write would have run, read from the stored vector instead of embedding again
-        var probe = _vectors.Enriches && _options.SimilarityK > 0;
+        // the probe a write would have run, read from the stored vector instead of embedding again — so it needs the index, never
+        // an embedder: an engine whose backend is down still holds every vector its writes indexed
+        var probe = _vectors.Wired && _options.SimilarityK > 0;
         if (probe && relinked.Contains(MemoryEdgeKinds.Resembles) && !_vectors.Readable)
             throw new NotSupportedException(
                 $"Memory engine '{Name}' cannot re-link '{MemoryEdgeKinds.Resembles}': its vector store does not implement " +

@@ -1076,6 +1076,9 @@ every addition.
 
 ### Fixed
 
+- **`RelinkAsync` rebuilds similarity edges from stored vectors when no embedder is available.** Through 3.5.3 it removed every
+  `resembles` edge and rebuilt none there, and over a vector store that cannot hand a vector back it did so instead of throwing the
+  documented `NotSupportedException`, which it now throws before removing anything.
 - **A fused, filtering judge fills the graph recall's page, and `MemoryRecall.Answered` speaks of the returned items.** Through 3.5.3,
   with `VerificationFilters` and `MemoryVerdictCombination.Fuse`, unendorsed items were removed after the limit was applied, so the
   page came back short; and `Answered` was `true` whenever the judge endorsed anything, including a candidate the page left out.
