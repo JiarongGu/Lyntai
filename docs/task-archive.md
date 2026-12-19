@@ -7442,3 +7442,14 @@ is in `docs/FIXES.md` dated 2026-12-20.
 
 - Fix, tests first, the store findings: the SQLite seed, the file store's commit, metadata copies, non-finite values,
   the Postgres trigger, the totals race, the BYO factory, dead code.
+
+## Part 554 — what a memory recall answers: a non-positive `Limit`, `Scope`, authoritative entries (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** never a `TASKS.md` item; three steward rulings carried out. A `Limit` of zero or less now
+returns no items on every engine and a blend, held by one engine-contract fact every engine inherits (**D404**; the cause and
+tests in `docs/FIXES.md`, 2026-12-20; the changelog line under Changed). Two rulings are documents only: a recall's `Scope`
+narrows its seeds while hops follow edges anywhere in the task (**D405**), and an authoritative entry takes recalled-together
+edges like any other (**D406**), each said once in `docs/memory.md` and the first in the `MemoryQuery.Scope` doc, and both pinned
+by `MemoryRecallReachTests`.
+
+- Make every engine agree on a non-positive `Limit`, and say what `Scope` and an authoritative entry's edges mean.
