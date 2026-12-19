@@ -1076,6 +1076,8 @@ every addition.
 
 ### Fixed
 
+- **A bounded `GraphMemoryOptions.AuthoritativeReserve` takes the exact facts the ranking put first.** Through 3.5.3 it took them in
+  the order they were gathered, whatever the ranking policy said.
 - **A graph prune under a derivable age policy keeps an entry promoted or ended while it ran.** Through 3.5.3 it deleted what its
   scan had judged, so an entry made Authoritative or ended after the scan was removed; each entry is now judged again just before
   the delete.

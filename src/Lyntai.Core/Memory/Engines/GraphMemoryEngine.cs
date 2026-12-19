@@ -1804,12 +1804,15 @@ public sealed class GraphMemoryEngine(
         // NOT COSMETIC: this order feeds ReinforceAsync's own `nodes.Take(CoRecallCap)`, so which pairs
         // get a symmetric co-activation edge PERMANENTLY written to the store depends on it too, not just on
         // what a reader sees in the returned list.
-        var rankedById = ranked.ToDictionary(r => r.Candidate.Node.Id);
+        var position = new Dictionary<long, int>(ranked.Count);
+        foreach (var r in ranked) position.TryAdd(r.Candidate.Node.Id, position.Count);
         var authoritative = candidates
             .Where(c => c.Node.Grade == MemoryGrade.Authoritative)
             // keep the policy's own scoring where it produced one, so an exact fact that ranked on merit is
             // not silently re-scored to zero by being reserved
-            .Select(c => rankedById.TryGetValue(c.Node.Id, out var r) ? r : new RankedMemory(c, 0))
+            .Select(c => position.TryGetValue(c.Node.Id, out var at) ? ranked[at] : new RankedMemory(c, 0))
+            // a bounded reserve takes what the policy ranked highest; one it dropped follows, in gather order
+            .OrderBy(r => position.TryGetValue(r.Candidate.Node.Id, out var at) ? at : int.MaxValue)
             .ToList();
 
         // THE LIMIT BOUNDS THE RESERVE, and that outer Math.Min is not belt-and-braces — the two numbers live

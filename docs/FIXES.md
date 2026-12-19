@@ -7,6 +7,21 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A bounded authoritative reserve took the exact facts gathered first, not the ones ranked highest
+
+**Symptom.** A code reading found that with `GraphMemoryOptions.AuthoritativeReserve` below the number of authoritative candidates,
+the reserve took them in gather order, so the exact fact the policy ranked first could be left to compete as ordinary material.
+
+**Root cause.** `ReserveAuthoritative` built its list from the candidate set and kept the policy's score but not its order.
+
+**Fix.** The authoritative candidates are ordered by the policy's rank before `Take(reserve)`; one the policy dropped follows, in
+gather order, so a policy that ranks no exact fact reserves as before.
+
+**Verify.** `GraphMemoryRankingGoldenTests.A_bounded_reserve_takes_the_exact_facts_the_policy_ranked_highest` failed first
+(the newest, lower-ranked fact was reserved) and passes after; the reserve's other golden facts pass unchanged.
+
+**Introduced by.** `4199069c` (2026-08-14), the 3.0 commit that added the reserve.
+
 ## 2026-12-20 — The derivable prune deleted an entry promoted or ended after it read the scope
 
 **Symptom.** A code reading found that `GraphMemoryEngine.PruneAsync`, on its derivable path, picked the entries to delete from a

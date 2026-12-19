@@ -353,6 +353,42 @@ public sealed class GraphMemoryRankingGoldenTests
             recalled.Items.Select(i => i.Headline).ToArray());
     }
 
+    /// <summary><b>A reserve smaller than the exact facts takes the ones the policy RANKED highest</b>, not the ones gathered first:
+    /// the ranking says which exact fact this query is about, and gather order says nothing.</summary>
+    [Fact]
+    public async Task A_bounded_reserve_takes_the_exact_facts_the_policy_ranked_highest()
+    {
+        var engine = new GraphMemoryEngine("project/graph", new InMemoryMemoryGraphStore(), options: new GraphMemoryOptions { AuthoritativeReserve = 1 }, seams: new GraphMemorySeams
+            {
+                AgePolicies = [new PerWriteAgePolicy()],
+                Ranking = new RanksOldestFirstPolicy(),
+            });
+
+        await engine.RememberAsync(new MemoryWrite("t", "s", "oldest exact fact",
+            Grade: MemoryGrade.Authoritative));
+        await engine.RememberAsync(new MemoryWrite("t", "s", "newest exact fact",
+            Grade: MemoryGrade.Authoritative));
+        await Remember(engine, "gadget kept older");
+        await Remember(engine, "gadget kept newer");
+
+        var recalled = await engine.RecallAsync(new MemoryQuery("t", "s", "gadget", Limit: 3));
+
+        Assert.Equal(
+            ["gadget kept newer", "gadget kept older", "oldest exact fact"],
+            recalled.Items.Select(i => i.Headline).ToArray());
+    }
+
+    /// <summary>Ranks every candidate: ordinary material newest first, then the exact facts OLDEST first — the reverse of the
+    /// order the store gathers them in.</summary>
+    private sealed class RanksOldestFirstPolicy : IMemoryRankingPolicy
+    {
+        public IReadOnlyList<RankedMemory> Rank(IReadOnlyList<MemoryCandidate> candidates,
+            in MemoryRankingContext context) =>
+            [.. candidates.Where(c => c.Node.Grade != MemoryGrade.Authoritative).OrderByDescending(c => c.Node.Id)
+                .Concat(candidates.Where(c => c.Node.Grade == MemoryGrade.Authoritative).OrderBy(c => c.Node.Id))
+                .Select((c, i) => new RankedMemory(c, 1.0 / (i + 1)))];
+    }
+
     /// <summary><b>The reserve is bounded by the CALLER's limit, not only by its own value</b> — the two live
     /// on different scopes and nothing else reconciles them.
     /// <see cref="GraphMemoryOptions.AuthoritativeReserve"/> is configured per ENGINE while
