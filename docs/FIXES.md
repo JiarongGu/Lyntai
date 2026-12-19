@@ -7,6 +7,46 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A non-finite edge weight or difficulty was stored on three graph stores and refused by SQLite
+
+**Symptom.** D403 listed what its rule did not cover: a `NaN` or infinite edge weight or difficulty — on a link, a write-back, a touch
+or an import — was stored as written on the in-memory, file and Postgres stores, where one `NaN` weight made every strength summed over
+the edge `NaN` for good, and SQLite refused the write ("Cannot store 'NaN' values").
+
+**Root cause.** No store checked either number before writing it; only the advance and the signals were read through D403's rule.
+
+**Fix.** Every backend reads a non-finite weight as `GraphEdgeWrite`'s default (1) and a non-finite difficulty as `GraphTouch`'s
+(the neutral 5), each taken from the record's own default, in `MemoryGraphState` and in the relational `GraphFinite`; the file store
+reads one an older journal spelled the same way. The three stability fields are left: none has an absent case (**D408**).
+
+**Verify.** `MemoryGraphStoreContract.A_non_finite_edge_weight_weighs_what_an_unstated_one_does` and
+`A_non_finite_difficulty_is_the_neutral_one` failed first on all four backends, Postgres included, and pass after;
+`GraphJournalTests.A_non_finite_edge_weight_or_difficulty_in_a_journal_loads_as_none` pins the load.
+
+**Introduced by.** Not a regression: the stores wrote both as given since the graph store shipped (`4199069c`, 2026-08-14) and the
+import since `5dba2c01` (2026-10-24).
+
+## 2026-12-20 — A keyed end or confirmation on the file store journaled its receipt before its effect
+
+**Symptom.** `FileSystemMemoryGraphStore`'s keyed end and confirmation appended the receipt line, then wrote the memory file, so a crash
+between the two left a receipt for an effect that had not happened. A load dropped it by revision and compacted it away; if that
+compaction failed too and a later write reached the revision before a restart, the receipt answered for the missing effect.
+
+**Root cause.** D364's receipt-first order, which D402 kept as its one exception; a confirmation's stamp had no journal line, so the
+receipt was the only line the call could write.
+
+**Fix.** Both now follow D402's order (**D407**): the memory file, then ONE journal line holding the effect — the `ended` line, which now
+carries an end's `ValidTo` and a null `at` for an end with no successor, or a new `confirmed` line — and the receipt. A load catches a
+lagging file up from either line. A journal in the receipt-first shape loads as it did.
+
+**Verify.** `FileSystemGraphRestartTests.KeyedEnd_CommittedLineWithAFileBehindIt_RestartRebuildsTheEndFromTheJournal` and
+`KeyedConfirm_CommittedLineWithAFileBehindIt_RestartRebuildsTheStampFromTheJournal` failed first and pass after; the crash orders
+(`…_whose_line_cannot_be_journaled_…`, `…_whose_file_cannot_be_written_…`, `…_CrashAfterFileBeforeLine_…`) and the old shape
+(`OldJournal_AReceiptWhoseFileLandedLoadsAndAnswers`, `OldJournal_AReceiptAheadOfItsFileIsDroppedAndTheRepeatApplies`,
+`OrphanReceipt_DoesNotAnswerAfterALaterWriteReachesItsRevision`) pass on both orders.
+
+**Introduced by.** `3071c0f3` (2026-11-15), which made the keyed end and confirmation journal their receipt first (D364).
+
 ## 2026-12-20 — A blend found update candidates in one member only, even one no superseding write could reach
 
 **Symptom.** A code reading found that `CompositeMemoryEngine.FindUpdatesAsync` asked the first member that offers candidates and

@@ -1120,6 +1120,14 @@ every addition.
 - **A graph write whose advance is `NaN` or infinite no longer breaks every age** (**D403**). Through 3.5.3 one such write left
   every age non-finite for good on the in-memory, file and Postgres stores and failed on SQLite; it now moves the position by
   nothing. The in-memory and file stores also drop a non-finite signal from the bag they store, as the SQL stores already did.
+- **A graph link or difficulty that is `NaN` or infinite reads as none** (**D408**). Through 3.5.3 such an edge weight or difficulty,
+  on a link, a recall's write-back, a touch or an import, was stored on the in-memory, file and Postgres stores, where one `NaN`
+  weight made every strength over the edge `NaN`, and failed the write on SQLite. A weight is now read as 1 and a difficulty as the
+  neutral 5, what a write stating neither gets. A non-finite stability is still stored as given.
+- **A keyed end or confirmation on the file graph store no longer leaves a receipt for an effect that did not land** (**D407**).
+  Through 3.5.3 its receipt was journaled before its memory file, so a crash between them, a failed clean-up and a later write could
+  leave a receipt answering a repeat for an end or confirmation the entry did not have. The memory file is now written first, then
+  one journal line holding the effect and the receipt, which a restart also catches a lagging file up from.
 - **Disposing the container releases the SQLite file `UseSqliteStorage` opened.** Through 3.5.3 the driver's connection pool kept the
   database (and its `-wal` and `-shm` files) open after the service provider was disposed, and a migration left its connections pooled
   too, so the file could not be deleted or moved until the process cleared every pool. The pool for that one file is now cleared when
