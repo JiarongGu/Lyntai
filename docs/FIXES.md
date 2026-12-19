@@ -7,6 +7,23 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A walk's selector could expand an entry of another task
+
+**Symptom.** A code reading found that `MemoryWalk.WalkAsync` expanded each seed without `MemoryExpansion.TaskKey`, so a caller's
+`SeedSelector` handing back an entry of another task (ids are engine-wide) opened it and folded it, with its neighbours, into the
+walk's items, across the task boundary **D92** makes absolute.
+
+**Root cause.** The walk forwarded the query's detail, reading and lens to every expansion but not its task, and an expansion with
+no task admits any.
+
+**Fix.** Each expansion carries the query's task, so an entry of another task expands to nothing.
+
+**Verify.** `MemoryWalkExpansionTests.A_selector_cannot_expand_an_entry_of_another_task` failed first (the foreign entry among the
+items) and passes after; the walk, dreaming and lens suites pass unchanged.
+
+**Introduced by.** `ec557706` (2026-08-30), which added the walk; `59dc4089` (2026-11-28) gave the expansion its task and the walk did
+not pass it.
+
 ## 2026-12-20 — A stale subject id used the subject seed source's cap
 
 **Symptom.** A code reading found that `SubjectSeedSource` cut its id list to `MemorySeedRequest.Limit` before resolving the ids,
