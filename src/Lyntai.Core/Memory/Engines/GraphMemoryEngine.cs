@@ -1648,39 +1648,44 @@ public sealed class GraphMemoryEngine(
         // Ordinary material leads, in the policy's order, then the reserved exact facts — the same
         // "matches lead, exact facts take the low end" shape the store's own merge uses, so the two agree.
         var page = Math.Max(0, limit - reserved.Count);
-        var scored = ordinary
+        var placed = ordinary
             .Take(page)
             .Concat(reserved)
             .ToList();
-        var placed = scored;
+        var scored = placed;
         var recall = MemoryRecall.Empty;
+        bool Endorsed(RankedMemory x) => verdict.RelevantIds.Contains(x.Candidate.Node.Id.ToString(CultureInfo.InvariantCulture));
 
-        if (scored.Count > 0)
+        // A judgement never removes an answer unless a consumer asked for that separately: a mistaken
+        // verdict should cost a little learning, not a lost result. Authoritative material is exempt
+        // whatever the verdict — objective (1) does not defer to a judge (D56). Filtered BEFORE the cut, so a fused
+        // ordering that left an endorsement below the page fills it rather than returning it short; the page as it would
+        // have been stays `placed`, so a rejection on it is still logged and explained.
+        if (verdict.Judged && _options.VerificationFilters)
         {
-            var judged = scored;
+            scored = [.. ordinary.Where(x => x.Candidate.Node.Grade == MemoryGrade.Authoritative || Endorsed(x)).Take(page), .. reserved];
+            var onPage = placed.Select(x => x.Candidate.Node.Id).ToHashSet();
+            placed = [.. placed, .. scored.Where(x => !onPage.Contains(x.Candidate.Node.Id))];
+        }
 
-            // A judgement never removes an answer unless a consumer asked for that separately: a mistaken
-            // verdict should cost a little learning, not a lost result. Authoritative material is exempt
-            // whatever the verdict — objective (1) does not defer to a judge (D56).
-            if (verdict.Judged && _options.VerificationFilters)
-                scored = [.. scored.Where(x =>
-                    x.Candidate.Node.Grade == MemoryGrade.Authoritative
-                    || verdict.RelevantIds.Contains(x.Candidate.Node.Id.ToString(CultureInfo.InvariantCulture)))];
+        if (placed.Count > 0)
+        {
+            var judged = placed;
 
             // The ABSTENTION signal. `Judged` is the only absolute quality statement available here — ranking
             // is relative by construction, so a page of uniformly-irrelevant material ranks perfectly well
             // among itself. Null when nothing judged, so the shipped default (no verifier) never reports
             // `false` and a consumer abstaining on `false` does not abstain on everything.
-            // a filter that emptied the page still says a judge looked: `false`, never the null of "no judge"
+            // a filter that emptied the page still says a judge looked: `false`, never the null of "no judge". It speaks of the
+            // RETURNED items, so an endorsement the page left out makes nothing answered.
             var items = scored.Count > 0
                 ? ToItems(scored, query, MemoryQueryMatcher.Create(query.Query, [.. candidates.Select(c => (c.Node.Headline, c.Node.Content))]),
                     found.Where(f => f.Reach is not null).ToDictionary(f => f.Node.Id, f => f.Reach!))
                 : [];
+            bool? answered = verdict.Judged ? items.Any(i => verdict.RelevantIds.Contains(i.Reference.Id)) : null;
             recall = scored.Count > 0
-                ? new MemoryRecall(
-                    await WithRelationsAsync(query.TaskKey, items, ct).ConfigureAwait(false),
-                    RecallSources, verdict.Judged ? verdict.RelevantIds.Count > 0 : null)
-                : new MemoryRecall([], RecallSources, verdict.Judged ? false : null);
+                ? new MemoryRecall(await WithRelationsAsync(query.TaskKey, items, ct).ConfigureAwait(false), RecallSources, answered)
+                : new MemoryRecall([], RecallSources, answered);
 
             // Learning follows what the recall RETURNED, so an entry the character budget cut is neither reinforced nor
             // logged. A judge's rejection stays logged: that row is the observation a fit needs, whatever the filter did.

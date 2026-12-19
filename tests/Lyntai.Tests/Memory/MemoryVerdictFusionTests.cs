@@ -24,7 +24,7 @@ public class MemoryVerdictFusionTests
 
     private static Task<IReadOnlyList<string>> BaselineAsync() => VerdictOrderingFixture.BaselineAsync();
 
-    private static VerdictOrderingFixture.Endorses Endorses(string headline) => new(headline);
+    private static VerdictOrderingFixture.Endorses Endorses(params string[] headlines) => new(headlines);
 
     private static GraphMemoryOptions Fused() =>
         new() { VerdictCombination = MemoryVerdictCombination.Fuse };
@@ -101,5 +101,33 @@ public class MemoryVerdictFusionTests
 
         using var db = new TempDb();
         Assert.Equal(baseline, await RecallAsync(db, verifier: null, limit: 10, Fused()));
+    }
+
+    /// <summary><b>Fused and filtering, the page is cut from what the judge endorsed</b>, not filtered after the cut: two
+    /// endorsements fused below an unendorsed leader both still fill a page of two.</summary>
+    [Fact]
+    public async Task Fused_and_filtering_the_page_is_filled_from_the_endorsed_candidates()
+    {
+        var baseline = await BaselineAsync();
+
+        using var db = new TempDb();
+        var fused = await RecallAsync(db, Endorses(baseline[2], baseline[3]), limit: 2,
+            Fused() with { VerificationFilters = true });
+
+        Assert.Equal([baseline[2], baseline[3]], fused);
+    }
+
+    /// <summary><b><see cref="MemoryRecall.Answered"/> speaks of the RETURNED items.</b> Fused, an endorsement can fall below the
+    /// page, and a page of nothing the judge endorsed answers <c>false</c>, not <c>true</c>.</summary>
+    [Fact]
+    public async Task Fused_an_endorsement_below_the_page_does_not_make_the_page_answered()
+    {
+        var baseline = await BaselineAsync();
+
+        using var db = new TempDb();
+        var recall = await VerdictOrderingFixture.RecallWholeAsync(db, Endorses(baseline[3]), limit: 1, Fused());
+
+        Assert.Equal(baseline[0], Assert.Single(recall.Items).Headline);
+        Assert.False(recall.Answered);
     }
 }

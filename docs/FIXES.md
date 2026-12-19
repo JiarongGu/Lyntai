@@ -7,6 +7,26 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A fused, filtering judge returned a short page, and `Answered` spoke of items it did not return
+
+**Symptom.** A code reading found two faults in the graph recall's cut. With `VerificationFilters` and
+`MemoryVerdictCombination.Fuse`, the page was cut before unendorsed items were removed, so it came back short while endorsed
+candidates sat below it. And `MemoryRecall.Answered` was true whenever the judge endorsed anything, though its contract speaks of
+the returned items, so a fused page holding no endorsement answered `true`.
+
+**Root cause.** The filter ran over `ordinary.Take(page)`, which under the partition only ever holds endorsements first, and
+`Answered` read `verdict.RelevantIds.Count`; both were right only while the partition was the one combination.
+
+**Fix.** `GraphMemoryEngine.RecallCoreAsync` filters the ordinary set, then takes the page; the page as it would have been stays
+what is logged and explained, so a rejection on it is still observed. `Answered` is whether a returned item was endorsed.
+
+**Verify.** `MemoryVerdictFusionTests.Fused_and_filtering_the_page_is_filled_from_the_endorsed_candidates` (one item for two) and
+`Fused_an_endorsement_below_the_page_does_not_make_the_page_answered` failed first and pass after; the ordering, explanation and
+review-log facts pass unchanged.
+
+**Introduced by.** `0bb53bba` (2026-09-04), which added `MemoryVerdictCombination.Fuse` and so a page that does not lead with its
+endorsements; under the partition neither fault could occur.
+
 ## 2026-12-20 — A bounded authoritative reserve took the exact facts gathered first, not the ones ranked highest
 
 **Symptom.** A code reading found that with `GraphMemoryOptions.AuthoritativeReserve` below the number of authoritative candidates,

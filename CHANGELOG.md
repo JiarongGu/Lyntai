@@ -1076,6 +1076,9 @@ every addition.
 
 ### Fixed
 
+- **A fused, filtering judge fills the graph recall's page, and `MemoryRecall.Answered` speaks of the returned items.** Through 3.5.3,
+  with `VerificationFilters` and `MemoryVerdictCombination.Fuse`, unendorsed items were removed after the limit was applied, so the
+  page came back short; and `Answered` was `true` whenever the judge endorsed anything, including a candidate the page left out.
 - **A bounded `GraphMemoryOptions.AuthoritativeReserve` takes the exact facts the ranking put first.** Through 3.5.3 it took them in
   the order they were gathered, whatever the ranking policy said.
 - **A graph prune under a derivable age policy keeps an entry promoted or ended while it ran.** Through 3.5.3 it deleted what its

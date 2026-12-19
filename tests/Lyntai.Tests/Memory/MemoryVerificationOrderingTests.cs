@@ -26,16 +26,16 @@ internal static class VerdictOrderingFixture
         "deployment note four covers rollback drills",
     ];
 
-    /// <summary>Endorses whichever candidates carry <paramref name="headline"/> — keyed on the text rather
+    /// <summary>Endorses whichever candidates carry one of <paramref name="headlines"/> — keyed on the text rather
     /// than on an id, so a fixture states WHICH entry it is endorsing instead of a store-assigned number.
     /// </summary>
-    internal sealed class Endorses(string headline) : IMemoryVerificationPolicy
+    internal sealed class Endorses(params string[] headlines) : IMemoryVerificationPolicy
     {
         public Task<MemoryVerification> VerifyAsync(MemoryVerificationRequest request,
             CancellationToken ct = default)
         {
             var hits = request.Candidates
-                .Where(c => string.Equals(c.Headline, headline, StringComparison.Ordinal))
+                .Where(c => headlines.Contains(c.Headline, StringComparer.Ordinal))
                 .Select(c => c.Id)
                 .ToList();
             return Task.FromResult(hits.Count == 0
@@ -45,6 +45,11 @@ internal static class VerdictOrderingFixture
     }
 
     internal static async Task<IReadOnlyList<string>> RecallAsync(
+        TempDb db, IMemoryVerificationPolicy? verifier, int limit, GraphMemoryOptions? options = null) =>
+        [.. (await RecallWholeAsync(db, verifier, limit, options)).Items.Select(i => i.Headline ?? string.Empty)];
+
+    /// <summary>The same recall, returned whole, for what it says beside its items.</summary>
+    internal static async Task<MemoryRecall> RecallWholeAsync(
         TempDb db, IMemoryVerificationPolicy? verifier, int limit, GraphMemoryOptions? options = null)
     {
         var engine = new GraphMemoryEngine("verify", new SqliteMemoryGraphStore(db.Factory), options: options, seams: new GraphMemorySeams
@@ -57,8 +62,7 @@ internal static class VerdictOrderingFixture
 
         foreach (var fact in Facts) await engine.RememberAsync(new MemoryWrite("t", "s", fact));
 
-        var recall = await engine.RecallAsync(new MemoryQuery("t", "s", Query, Limit: limit));
-        return [.. recall.Items.Select(i => i.Headline ?? string.Empty)];
+        return await engine.RecallAsync(new MemoryQuery("t", "s", Query, Limit: limit));
     }
 
     /// <summary>The baseline order, on a store no other arm has touched.</summary>
