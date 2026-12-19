@@ -30,6 +30,51 @@ internal sealed class GraphJournal(FileSystemRoot root, string path, int compact
 
     public bool NeedsCompaction => Lines > 2 * Baseline + compactionFloor;
 
+    /// <summary>The schema the header names; 0 before a header is read or written.</summary>
+    public long Schema { get; private set; }
+
+    /// <summary>The last append failed and may have left its bytes in the file, whole or in part: its flush threw after they landed,
+    /// and cutting them failed too. Only a <see cref="Rewrite"/> removes them.</summary>
+    public bool Stray { get; private set; }
+
+    // -1 when the length cannot be read, so a failure to look never passes for an unchanged file
+    private long Size
+    {
+        get
+        {
+            try { return File.Exists(path) ? new FileInfo(path).Length : 0; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return -1; }
+        }
+    }
+
+    /// <summary>Raises the header to <see cref="GraphLines.Schema"/>, keeping every other byte as it was. Called before a line the
+    /// previous schema would misread is appended, so that schema's code refuses the file rather than misreading it.</summary>
+    public void Raise(string engine, long highWater)
+    {
+        Stray = false;
+        if (Schema >= GraphLines.Schema || !File.Exists(path)) return;
+        var bytes = File.ReadAllBytes(path);
+        if (bytes.Length == 0) return;   // an append writes a fresh header
+        var stop = Array.IndexOf(bytes, (byte)'\n');
+        var rest = stop >= 0 && IsHeader(bytes.AsSpan(0, stop)) ? bytes[(stop + 1)..] : bytes;
+        (Engine, HighWater) = (Engine ?? engine, Math.Max(HighWater, highWater));
+        root.Write(path, [.. Encoding.UTF8.GetBytes(GraphLines.Header(Engine, HighWater) + "\n"), .. rest]);
+        Schema = GraphLines.Schema;
+    }
+
+    private static bool IsHeader(ReadOnlySpan<byte> line)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(FileSystemRoot.Decode(line).TrimEnd('\r'));
+            return GraphLines.Parse(doc.RootElement) is HeaderLine;
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or DecoderFallbackException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Reads every record line, handing each to <paramref name="read"/> with its raw text.</summary>
     /// <exception cref="InvalidDataException">A newer schema wrote this file.</exception>
     public void Load(Action<GraphLine, string> read)
@@ -54,10 +99,10 @@ internal sealed class GraphJournal(FileSystemRoot root, string path, int compact
                 var line = GraphLines.Parse(doc.RootElement);
                 if (first && line is HeaderLine header)
                 {
-                    if (header.Schema > RecordFile.Schema)
+                    if (header.Schema > GraphLines.Schema)
                         throw new InvalidDataException(
-                            $"{path} was written by schema {header.Schema}; this Lyntai reads up to {RecordFile.Schema}");
-                    (Engine, HighWater) = (header.Engine, header.Ids);
+                            $"{path} was written by schema {header.Schema}; this Lyntai reads up to {GraphLines.Schema}");
+                    (Engine, HighWater, Schema) = (header.Engine, header.Ids, header.Schema);
                 }
                 else
                 {
@@ -112,11 +157,22 @@ internal sealed class GraphJournal(FileSystemRoot root, string path, int compact
     public void Append(IReadOnlyCollection<string> lines, string engine, long highWater)
     {
         if (lines.Count == 0) return;
-        if (File.Exists(path) && new FileInfo(path).Length > 0) root.Append(path, Text(lines));
+        Stray = false;
+        if (File.Exists(path) && new FileInfo(path).Length > 0)
+        {
+            var size = Size;
+            try { root.Append(path, Text(lines)); }
+            catch
+            {
+                var after = Size;
+                Stray = size < 0 || after < 0 || after != size;
+                throw;
+            }
+        }
         else
         {
             root.Write(path, GraphLines.Header(engine, highWater) + "\n" + Text(lines));
-            (Engine, HighWater) = (engine, highWater);
+            (Engine, HighWater, Schema) = (engine, highWater, GraphLines.Schema);
         }
         Lines += lines.Count;
     }
@@ -151,7 +207,7 @@ internal sealed class GraphJournal(FileSystemRoot root, string path, int compact
             Baseline = Lines;
             return false;
         }
-        (Engine, HighWater, Lines, Baseline) = (engine, highWater, lines.Count, lines.Count);
+        (Engine, HighWater, Schema, Lines, Baseline) = (engine, highWater, GraphLines.Schema, lines.Count, lines.Count);
         return true;
     }
 

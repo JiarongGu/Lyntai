@@ -83,6 +83,7 @@ public sealed class CuratedMemoryEngine(
     {
         ArgumentNullException.ThrowIfNull(query);
         ct.ThrowIfCancellationRequested();
+        if (query.Limit <= 0) return MemoryRecall.Empty;   // asks for nothing, on both branches below
         try
         {
             // no query = "everything that applies to this task", which is the catalog's composition read.
@@ -97,7 +98,7 @@ public sealed class CuratedMemoryEngine(
                             query.Scope is null ? [] : [query.Scope], enabledOnly: true, ct)
                         .ConfigureAwait(false))
                     .Where(e => kind is null || string.Equals(e.Kind, kind, StringComparison.Ordinal))
-                    .Take(query.Limit is { } cap && cap > 0 ? cap : int.MaxValue)
+                    .Take(query.Limit ?? int.MaxValue)
                     .ToList()
                 : await store.SearchAsync(query.Query, kind, query.TaskKey, query.Scope,
                     enabledOnly: true, query.Limit, ct: ct).ConfigureAwait(false);

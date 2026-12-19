@@ -629,6 +629,10 @@ Each of these cost a real measurement to find.
   logged with `Verified = false` and never touched, which is what lets the log contain failures at all. An
   authoritative entry is neither logged nor reinforced, since its retrievability is fixed at `1`.
   `null` (no verifier ran) and `false` (judged irrelevant) are **not** interchangeable.
+- **An authoritative entry takes co-recall edges as any entry does** (**D406**): a recall writes `recalled-with`
+  edges among what it reinforces, whatever their grade, and a walk follows them. Under a judging verifier only
+  what the judge endorsed is linked — and an authoritative entry reserved out of what the judge is shown takes
+  none from that recall.
 - **`VerificationFilters: false` does NOT mean the verdict leaves the results alone.** Off — the default,
   and what the option's own docs recommend — a verdict still **promotes** every endorsed candidate to the
   front, before the caller's limit is applied and over a candidate set `VerificationDepth` deep, so it
@@ -789,7 +793,12 @@ foreach (var item in recall.Items)
 ```
 
 `TaskKey` and `Scope` are the two-level namespace: a write names both, and everything is stored within a
-`(taskKey, scope)` pair. A recall naming no scope (`null`) searches every scope of the task (§7).
+`(taskKey, scope)` pair. A recall naming no scope (`null`) searches every scope of the task (§7). The lexical,
+semantic and curated engines return only the named scope's entries. **A graph recall's scope narrows its SEEDS, not
+its page** (**D405**): hops follow edges anywhere inside the task, and edges cross scopes by design — thread linking,
+and the recalled-together edges a scopeless recall writes — so `Scope: "a"` can return an entry of scope `b` one hop
+from a scope-`a` seed. The task is the isolation boundary (**D92**); material that must not be reached from another
+scope belongs in another task.
 
 ### Know whether a write kept its vector — and its subjects
 
@@ -1105,10 +1114,12 @@ same key with other content, or for another kind of call, throws `MemoryKeyConfl
 reads a receipt without effect. A receipt names its expiry (`GraphMemoryOptions.ReceiptRetention`, thirty days) and a later keyed
 write purges the expired ones — the library runs no timer — so a repeat after it is a new call, which the revision guard answers.
 **Retention is by the calling engine's clock**, never the store's (the file store judges none when it starts), so hosts sharing a
-store share its skew: one whose clock runs ahead purges receipts another still counts live. The file store journals a keyed end's
-or confirmation's receipt before its memory file, and a restart drops — and compacts away — one whose effect never landed, so the
-repeat applies; not closed is a memory file that cannot be written whose compaction then also fails, after which a later write
-reaching the receipt's revision and a restart would let it answer.
+store share its skew: one whose clock runs ahead purges receipts another still counts live. The file store writes a keyed end's or
+confirmation's memory file, then one journal line holding the effect and its receipt, so a receipt never answers for an effect the
+entry lacks (**D407**). The exception it leaves is the reverse: a crash between the two, or a failed line whose take-back also fails,
+leaves the effect with no receipt, so a retry is a new call. One that names the revision it read is told `Changed` (the exception
+to **D242**'s rule that a receipt exists exactly when its effect does); an end that names none is told `AlreadyEnded`, and a
+confirmation that names none is `Unchanged` or stamps forward to its own later instant. None applies the effect twice.
 Removing an entry removes the receipts that name it. **An engine over a store that cannot hold receipts refuses a keyed call**
 (`IKeyedMemoryGraphStore`, which all four shipped stores implement; the portable line does not carry receipts), and a lexical, semantic
 or curated engine refuses one; an un-keyed call is unchanged on every store. A keyed write states no `Supersedes`, `Disputes` or `Amends`: each

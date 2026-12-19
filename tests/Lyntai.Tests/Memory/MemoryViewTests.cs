@@ -324,6 +324,57 @@ public class MemoryViewTests
         await Assert.ThrowsAsync<ArgumentException>(async () => await blend.ViewOf("owned").RecallAsync(Ask()));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    [InlineData(int.MinValue)]
+    public async Task A_blend_s_view_cuts_a_member_view_that_ignored_a_non_positive_limit_to_nothing(int limit)
+    {
+        var view = new CompositeMemoryEngine("b", [new LimitIgnoringViewEngine()]).ViewOf("owned");
+
+        Assert.Single((await view.RecallAsync(new MemoryViewQuery("entry", Limit: 1))).Items);   // control
+        Assert.Empty((await view.RecallAsync(new MemoryViewQuery("entry", Limit: limit))).Items);
+    }
+
+    /// <summary>A member of the host's own whose view returns its entry whatever limit it is given.</summary>
+    private sealed class LimitIgnoringViewEngine : IMemoryEngine, IViewableMemory
+    {
+        public string Name => "own/graph";
+
+        public MemoryGrades Supported => MemoryGrades.Associative;
+
+        public bool HoldsView => true;
+
+        public IMemoryView ViewOf(string taskKey, IMemoryViewCheck? check = null) => new LimitIgnoringView(taskKey);
+
+        public Task<MemoryWriteResult> RememberAsync(MemoryWrite write, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<MemoryRecall> RecallAsync(MemoryQuery query, CancellationToken ct = default) =>
+            Task.FromResult(MemoryRecall.Empty);
+    }
+
+    private sealed class LimitIgnoringView(string taskKey) : IMemoryView
+    {
+        public string TaskKey => taskKey;
+
+        public IReadOnlyList<string> Engines => ["own/graph"];
+
+        public Task<MemoryViewRecall> RecallAsync(MemoryViewQuery query, CancellationToken ct = default) =>
+            Task.FromResult(new MemoryViewRecall(
+                [new MemoryViewItem(new MemoryItem(new MemoryRef("own/graph", "1"), "an entry", "an entry",
+                    MemoryGrade.Associative, 1, 1, 0), taskKey, MemoryStanding.Current)],
+                MemorySources.Graph));
+
+        public Task<MemoryViewRecall> ExpandAsync(MemoryRef reference, int hops = 1, int? charBudget = null,
+            MemoryDetail detail = MemoryDetail.Headline, MemoryValidityReading validity = default, string? lens = null,
+            CancellationToken ct = default) =>
+            Task.FromResult(MemoryViewRecall.Empty);
+
+        public Task<string?> RevisionOfAsync(MemoryRef reference, CancellationToken ct = default) =>
+            Task.FromResult<string?>(null);
+    }
+
     private sealed class BrokenViewEngine(Exception fault) : IMemoryEngine, IViewableMemory
     {
         public string Name => "broken/graph";

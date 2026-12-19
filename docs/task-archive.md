@@ -7455,3 +7455,27 @@ and banner-amended D372. Each fix: `docs/FIXES.md`, 2026-12-20.
 
 - The revision moves only on a real change; delete conditionally on the entry as judged; route a `Supersedes` remember through the
   store's one-change call.
+
+## Part 555 — the graph stores: a keyed end or confirmation commits after its effect, and one rule for every non-finite number (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** Two steward rulings on what `docs/task-archive.md` Part 552 left open, built tests first. The file
+store's keyed end and confirmation now write the memory file, then one journal line holding the effect and the receipt, with a new
+`confirmed` line, and a journal in D364's receipt-first shape still loads (D407). Every graph store reads a non-finite edge weight as 1
+and a non-finite difficulty as the neutral 5, the values a write stating neither gets (D408). Stopped for a ruling: a non-finite
+stability (`InitialStability`, a touch's, a review row's, an import's), which has no absent case to fall back on, and the healing of
+a value the SQL stores already hold (D408). A fix pass on two readers' findings closed a stray journal line's receipt-without-effect
+path, a compaction that dropped a `ValidTo`-only end, and a review row's difficulty; moved the journal to schema 2; and stubbed
+D364 and banner-amended D402 and D403. Each fix's cause and test: `docs/FIXES.md`, 2026-12-20.
+
+- Carry out the steward's two rulings on D402's and D403's open clauses, tests first.
+## Part 554 — what a memory recall answers: a non-positive `Limit`, `Scope`, authoritative entries (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** never a `TASKS.md` item; three steward rulings carried out. A `Limit` of zero or less now
+returns no items on every engine, a blend and its view, held by one engine-contract fact every engine inherits (**D404**; the
+cause and tests in `docs/FIXES.md`, 2026-12-20; the changelog line under Breaking, since it names a call-site edit, D161). Two
+rulings are documents only: a graph recall's `Scope` narrows its seeds while hops follow edges anywhere in the task, the other
+engines filtering by it (**D405**), and an authoritative entry takes recalled-together edges like any other, under a judge only
+when endorsed (**D406**); each said once in `docs/memory.md` and the first in the `MemoryQuery.Scope` doc, both pinned by
+`MemoryRecallReachTests`. A review pass added the blend's view, the `MemoryViewQuery` docs and the judged arm.
+
+- Make every engine agree on a non-positive `Limit`, and say what `Scope` and an authoritative entry's edges mean.

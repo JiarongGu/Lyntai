@@ -64,6 +64,33 @@ public static class MemoryEngineContract
             $"{engine.Name} returned {recall.Items.Count} items for a Limit of 2");
     }
 
+    /// <summary>A non-positive <see cref="MemoryQuery.Limit"/> asks for nothing and gets nothing, with a query and
+    /// without one, never "unbounded" — the same answer on every engine, an authoritative fact included.</summary>
+    public static async Task A_non_positive_limit_returns_no_items(IMemoryEngine engine, string key)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            if (engine.Supported.HasFlag(MemoryGrades.Associative))
+                await engine.RememberAsync(new MemoryWrite(key, "s",
+                    $"bounded entry number {i} about deployment", Grade: MemoryGrade.Associative));
+            if (engine.Supported.HasFlag(MemoryGrades.Authoritative))
+                await engine.RememberAsync(new MemoryWrite(key, "s",
+                    $"exact deployment fact number {i}", Grade: MemoryGrade.Authoritative));
+        }
+
+        // positive control: the corpus is reachable at a positive limit, so the empty pages below are the limit's
+        var reachable = await engine.RecallAsync(new MemoryQuery(key, "s", "deployment", Limit: 2));
+        Assert.NotEmpty(reachable.Items);
+
+        foreach (var limit in new[] { 0, -1, int.MinValue })
+        foreach (var query in new[] { "deployment", null })
+        {
+            var recall = await engine.RecallAsync(new MemoryQuery(key, "s", query, Limit: limit));
+            Assert.True(recall.Items.Count == 0,
+                $"{engine.Name} returned {recall.Items.Count} items for a Limit of {limit} and query '{query}'");
+        }
+    }
+
     /// <summary>What a caller wrote in <see cref="MemoryWrite.Metadata"/> comes back on
     /// <see cref="MemoryItem.Metadata"/> — or is explicitly absent, never silently altered.
     /// <para><paramref name="carries"/> is the caller's declaration of which answer is correct for this

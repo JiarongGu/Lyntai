@@ -523,7 +523,7 @@ public sealed class PostgresMemoryGraphStore(
         // BETWEEN nodes changes — see the note above LinkManyAsync.
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.Touch, touches.OrderBy(t => t.Id).Select(t => new
             {
-                t.Id, t.Stability, t.Difficulty, t.ProvenanceRetrievability, engine,
+                t.Id, t.Stability, Difficulty = GraphFinite.Difficulty(t.Difficulty), t.ProvenanceRetrievability, engine,
                 position = totals.Position, ordinal = totals.Ordinal, chars = totals.Chars,
                 encodedAt = totals.EncodedAt,
             }),
@@ -592,7 +592,7 @@ public sealed class PostgresMemoryGraphStore(
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.StrengthenEdge,
             new
             {
-                from, to, kind = e.Kind ?? "", weight = e.Weight, accumulate = e.Accumulate ? 1 : 0,
+                from, to, kind = e.Kind ?? "", weight = GraphFinite.Weight(e.Weight), accumulate = e.Accumulate ? 1 : 0,
                 connects = e.Connects is { } c ? (c ? 1 : 0) : (int?)null, position = totals.Position, ordinal = totals.Ordinal,
                 chars = totals.Chars, at = totals.EncodedAt,
             }, transaction: tx, cancellationToken: ct));
@@ -602,7 +602,7 @@ public sealed class PostgresMemoryGraphStore(
         conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.StrengthenEdgeWithinEngine,
             new
             {
-                engine, from, to, kind, weight, accumulate = 1, connects = 1, position = totals.Position,
+                engine, from, to, kind, weight = GraphFinite.Weight(weight), accumulate = 1, connects = 1, position = totals.Position,
                 ordinal = totals.Ordinal, chars = totals.Chars, at = totals.EncodedAt,
             }, transaction: tx, cancellationToken: ct));
 
@@ -712,7 +712,8 @@ public sealed class PostgresMemoryGraphStore(
             reviews.Select(r => new
             {
                 engine, now, r.NodeId, batchId = r.BatchId.ToString(), r.PreAge, r.PreStability,
-                r.PreDifficulty, r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability, r.PostDifficulty,
+                PreDifficulty = GraphFinite.Difficulty(r.PreDifficulty), r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability,
+                PostDifficulty = GraphFinite.Difficulty(r.PostDifficulty),
                 r.ProvenanceRetrievability, r.Verified,
             }),
             cancellationToken: ct)).ConfigureAwait(false);
@@ -931,7 +932,7 @@ public sealed class PostgresMemoryGraphStore(
         grade = (int)node.Grade, metadata = CuratedMetadataJson.Serialize(node.Metadata),
         signals = MemorySignalsJson.Serialize(node.Signals), salience = MemorySignals.Salience(node.Signals),
         createdAt = node.CreatedAt.ToUniversalTime(), recallCount = node.RecallCount, stability = node.Stability,
-        difficulty = node.Difficulty,
+        difficulty = GraphFinite.Difficulty(node.Difficulty),
         position = MemoryGraphAnchor.Behind(head.Position, node.Age),
         ordinal = MemoryGraphAnchor.Behind(head.Ordinal, node.OrdinalAge),
         chars = MemoryGraphAnchor.Behind(head.Chars, node.VolumeAge),
@@ -955,7 +956,7 @@ public sealed class PostgresMemoryGraphStore(
         var written = await conn.ExecuteAsync(new CommandDefinition(MemoryGraphSql.ImportLink,
             links.Where(l => l.From != l.To).Select(l => new
             {
-                engine, from = l.From, to = l.To, kind = l.Kind ?? "", weight = l.Weight, connects = l.Connects ? 1 : 0,
+                engine, from = l.From, to = l.To, kind = l.Kind ?? "", weight = GraphFinite.Weight(l.Weight), connects = l.Connects ? 1 : 0,
                 position = MemoryGraphAnchor.Behind(head.Position, l.Age),
                 ordinal = MemoryGraphAnchor.Behind(head.Ordinal, l.OrdinalAge),
                 chars = MemoryGraphAnchor.Behind(head.Chars, l.VolumeAge),
