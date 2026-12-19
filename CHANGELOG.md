@@ -114,6 +114,10 @@ every addition.
 
 - **An empty vector and a non-http(s) base URL are refused** (**D326**, **D329**). Through 3.5.3 the in-memory and SQLite vector stores took an empty vector (Postgres refused one), so a row no query could score was stored; `UpsertAsync` now throws `ArgumentException` on every backend, and `IVectorStore` says an implementation must. `AddHttpProvider` and `AddOllamaProvider` accepted a `BaseUrl` such as `localhost:11434` (a URI whose scheme is `localhost`) and threw out of the HTTP client on the first call; they now throw `ArgumentException` at registration for a non-blank one that is not an absolute http or https URL. **A host that stored an empty embedding must skip it, and one that gave a scheme-less `BaseUrl` must write the scheme.**
 
+- **A keyed graph write's `MemoryWrite.Links` are part of what its key answers.** Through 3.5.3 a repeat of the key naming other links
+  was answered from the receipt; it now throws `MemoryKeyConflictException`, as a repeat with other content does. A write without
+  links keeps its fingerprint. **A host that reuses a key must restate the same links.**
+
 ### Changed
 
 - **A walk's default selector no longer teaches the engine** (**D392**). Through 3.5.3 every expansion a `WalkAsync` made reset
@@ -1072,6 +1076,8 @@ every addition.
 
 ### Fixed
 
+- **A keyed graph write whose declared link failed writes the link on the retry.** Through 3.5.3 the retry was answered from the
+  receipt and the `MemoryWrite.Links` were never written; they are now written, restamped rather than weighted.
 - **Disposing the container releases the SQLite file `UseSqliteStorage` opened.** Through 3.5.3 the driver's connection pool kept the
   database (and its `-wal` and `-shm` files) open after the service provider was disposed, and a migration left its connections pooled
   too, so the file could not be deleted or moved until the process cleared every pool. The pool for that one file is now cleared when

@@ -7,6 +7,22 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A keyed write whose declared link failed was answered by its receipt and never linked
+
+**Symptom.** A code reading found that a keyed `RememberAsync` with `MemoryWrite.Links` committed the entry and its receipt, then
+wrote the links; when that write failed, the retry was answered from the receipt and the links were never written, against
+`Links`' "they hold or the write throws". A repeat naming other links was answered too.
+
+**Root cause.** The replay returned before anything after the store call, and the fingerprint left out `Links`.
+
+**Fix.** `GraphMemoryEngine.RememberAsync` writes the declared links on a replay too, restamped rather than weighted, on both the
+engine's and the store's replay. The links join the fingerprint only when stated, so every other write's fingerprint is unchanged.
+
+**Verify.** `MemoryReceiptTests.A_keyed_write_whose_declared_link_failed_writes_it_on_the_retry_its_receipt_answers` and
+`A_keyed_write_naming_other_links_is_another_call` failed first and pass after.
+
+**Introduced by.** `e2b3dc6d` (2026-11-28), which added declared links after the keyed replay of `6ee27d48` (2026-10-31, D242).
+
 ## 2026-12-19 — An incremental dream marked a window read when its call failed or ran past the limit
 
 **Symptom.** Two readings of the Dreaming branch found that under `DreamRecipe.Increment`, the default, a

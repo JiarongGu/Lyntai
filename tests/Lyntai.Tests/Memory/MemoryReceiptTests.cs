@@ -315,4 +315,45 @@ public class MemoryReceiptTests
         await Assert.ThrowsAsync<NotSupportedException>(() => lexOnly.RememberAsync(Fact("lives in Paris", "k1")));
         await Assert.ThrowsAsync<NotSupportedException>(() => lexOnly.ReceiptAsync("t", "k1"));
     }
+
+    // The entry and its receipt commit before the declared links are written, so a link that failed must be written by the retry the
+    // receipt answers — "they hold or the write throws" — restamped rather than weighted.
+    [Fact]
+    public async Task A_keyed_write_whose_declared_link_failed_writes_it_on_the_retry_its_receipt_answers()
+    {
+        var inner = new InMemoryMemoryGraphStore();
+        var store = Faulting.Over<ISupersedingMemoryGraphStore>(inner, out var faults);
+        var engine = new GraphMemoryEngine(Name, store, null,
+            new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()], Clock = () => Jan, Linking = [] });
+        var target = (await engine.RememberAsync(new MemoryWrite("t", "s", "the vault is in Zurich"))).Reference;
+        var write = Fact("the deploy key is in the vault", "k1") with { Links = [new MemoryDeclaredLink(target, "reminds-of")] };
+
+        faults.Add(nameof(IMemoryGraphStore.LinkManyAsync));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.RememberAsync(write));
+        faults.Clear();
+        var again = await engine.RememberAsync(write);
+        await engine.RememberAsync(write);
+
+        Assert.True(again.Receipt!.Replayed);
+        var edge = Assert.Single(await inner.NeighboursAsync(Name, "t", [IdOf(again.Reference)], 10));
+        Assert.Equal((IdOf(target), "reminds-of", 1.0), (edge.Node.Id, edge.Kind, edge.EdgeWeight));
+    }
+
+    // The links are part of what a keyed write stated, so a repeat naming others is another call. Folded in only when stated, so a
+    // write without links keeps the fingerprint every stored receipt was taken under.
+    [Fact]
+    public async Task A_keyed_write_naming_other_links_is_another_call()
+    {
+        var engine = Build();
+        var vault = (await engine.RememberAsync(new MemoryWrite("t", "s", "the vault is in Zurich"))).Reference;
+        var bank = (await engine.RememberAsync(new MemoryWrite("t", "s", "the bank is in Basel"))).Reference;
+        var write = Fact("the deploy key is in the vault", "k1") with { Links = [new MemoryDeclaredLink(vault, "reminds-of")] };
+
+        await engine.RememberAsync(write);
+
+        await Assert.ThrowsAsync<MemoryKeyConflictException>(() =>
+            engine.RememberAsync(write with { Links = [new MemoryDeclaredLink(bank, "reminds-of")] }));
+        await Assert.ThrowsAsync<MemoryKeyConflictException>(() => engine.RememberAsync(write with { Links = null }));
+        Assert.True((await engine.RememberAsync(write with { Links = [new MemoryDeclaredLink(vault, "reminds-of")] })).Receipt!.Replayed);
+    }
 }

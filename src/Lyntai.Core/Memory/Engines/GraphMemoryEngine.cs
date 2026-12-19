@@ -349,7 +349,7 @@ public sealed class GraphMemoryEngine(
 
         // A repeat of a keyed write answers its receipt BEFORE the embed and the annotation, which are the costly steps
         var call = await KeyedRememberAsync(write, ct).ConfigureAwait(false);
-        if (call.Replay is { } repeat) return repeat;
+        if (call.Replay is { } repeat) return await ReplayedRememberAsync(repeat, declared, ct).ConfigureAwait(false);
 
         var prepared = await PrepareAsync(write, predecessors.Count > 0 ? _clock() : null, ct).ConfigureAwait(false);
         var (node, search, annotated, answered) = (prepared.Node, prepared.Search, prepared.Annotation, prepared.Answered);
@@ -359,7 +359,7 @@ public sealed class GraphMemoryEngine(
         {
             var keyed = await keyedStore.UpsertKeyedAsync(node, call.Key!, ct).ConfigureAwait(false);
             // a racing repeat found the key answered inside the store's own transaction, so nothing was applied here
-            if (keyed.Replayed) return ReplayedWrite(keyed.Receipt!);
+            if (keyed.Replayed) return await ReplayedRememberAsync(ReplayedWrite(keyed.Receipt!), declared, ct).ConfigureAwait(false);
             (id, receipt) = (keyed.Value, ToReceipt(keyed.Receipt!, false));
         }
         else
@@ -376,6 +376,15 @@ public sealed class GraphMemoryEngine(
             | (indexed ? MemorySources.Similarity : MemorySources.None)
             | (answered && recorded ? MemorySources.Annotation : MemorySources.None))
         { Receipt = receipt };
+    }
+
+    /// <summary>A repeat its receipt answers still owes the links it declares: the entry and the receipt commit before they are written,
+    /// so the call that failed on them is answered here, restamped rather than weighted (<see cref="MemoryWrite.Links"/>).</summary>
+    private async Task<MemoryWriteResult> ReplayedRememberAsync(MemoryWriteResult repeat, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared,
+        CancellationToken ct)
+    {
+        await WriteDeclaredAsync(long.Parse(repeat.Reference.Id, CultureInfo.InvariantCulture), declared, ct).ConfigureAwait(false);
+        return repeat;
     }
 
     /// <summary>What a write becomes before it is stored: the embed and the similarity search, the annotation, the resolved grade and
@@ -653,6 +662,14 @@ public sealed class GraphMemoryEngine(
     private static string? StatedMetadata(MemoryWrite write) =>
         write.KeepStoredMetadata ? $"{MemoryFingerprint.Bag(write.Metadata)}/new-only" : MemoryFingerprint.Bag(write.Metadata);
 
+    // the declared links as the call stated them, in no particular order; folded in only when stated, by the same rule
+    private static string? StatedLinks(MemoryWrite write) =>
+        write.Links is not { Count: > 0 } links
+            ? null
+            : string.Join(',', links
+                .Select(l => MemoryFingerprint.Of(MemoryOperationKind.Remember, l.To.Engine, l.To.Id, l.Kind, l.Symmetric))
+                .Order(StringComparer.Ordinal));
+
     private static void RequireKeyText(string key)
     {
         if (string.IsNullOrWhiteSpace(key) || key.Length > MemoryLimits.MaxOperationKeyChars)
@@ -680,9 +697,11 @@ public sealed class GraphMemoryEngine(
             throw new ArgumentException(
                 "A keyed write states no supersession or relation: each is its own call with its own receipt — " +
                 $"{nameof(ISupersedingMemory.SupersedeAsync)} and {nameof(IKeyedMemory.RelateKeyedAsync)}. Nothing was written.", nameof(write));
-        var (keyed, key) = Keyed(new KeyedCall(operationKey, MemoryOperationKind.Remember, MemoryFingerprint.Of(
-            MemoryOperationKind.Remember, Name, write.TaskKey, write.Scope, write.Content, write.Headline, StatedGrade(write),
-            StatedMetadata(write), write.ValidFrom, write.ValidTo, write.Recheck)), write.TaskKey);
+        object?[] stated = [Name, write.TaskKey, write.Scope, write.Content, write.Headline, StatedGrade(write),
+            StatedMetadata(write), write.ValidFrom, write.ValidTo, write.Recheck];
+        if (StatedLinks(write) is { } links) stated = [.. stated, links];
+        var (keyed, key) = Keyed(new KeyedCall(operationKey, MemoryOperationKind.Remember,
+            MemoryFingerprint.Of(MemoryOperationKind.Remember, stated)), write.TaskKey);
         var held = await keyed.ReceiptAsync(Name, write.TaskKey, operationKey, key.At, ct).ConfigureAwait(false);
         if (held is null) return (keyed, key, null);
         if (held.Kind != key.Kind || !string.Equals(held.Fingerprint, key.Fingerprint, StringComparison.Ordinal))
@@ -1261,16 +1280,21 @@ public sealed class GraphMemoryEngine(
         return resolved;
     }
 
+    // the write's own statement holds or the write fails, as a relation does: it is never best-effort
+    private async Task WriteDeclaredAsync(long id, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
+    {
+        if (declared.Count > 0)
+            await store.LinkManyAsync(Name, [.. declared.Select(d => new GraphEdgeWrite(id, d.To, d.Kind, 1, d.Symmetric) { Accumulate = false })],
+                ct).ConfigureAwait(false);
+    }
+
     /// <summary>Asks every linking policy for its links and writes their union in ONE batch that restamps rather than adds, so a
     /// repeated write leaves its edges' weights as they were. A link to the entry itself, or of a kind its policy does not own,
     /// is dropped; a failing policy costs its own links, a failing batch costs the links, and neither costs the write.</summary>
     private async Task LinkWriteAsync(long id, MemoryWrite write, (float[] Vector, IReadOnlyList<VectorMatch> Near)? search,
         IReadOnlyList<string> subjects, IReadOnlyList<(long To, string Kind, bool Symmetric)> declared, CancellationToken ct)
     {
-        // the write's own statement holds or the write fails, as a relation does: it is never best-effort
-        if (declared.Count > 0)
-            await store.LinkManyAsync(Name, [.. declared.Select(d => new GraphEdgeWrite(id, d.To, d.Kind, 1, d.Symmetric) { Accumulate = false })],
-                ct).ConfigureAwait(false);
+        await WriteDeclaredAsync(id, declared, ct).ConfigureAwait(false);
         if (_linking.Count == 0) return;
         // a refresh that keeps the stored bag is linked by what is stored, not by what this write carried
         if (write.KeepStoredMetadata && await store.GetAsync(Name, id, ct).ConfigureAwait(false) is { } stored)
