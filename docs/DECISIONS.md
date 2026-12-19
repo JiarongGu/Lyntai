@@ -473,8 +473,11 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D401](#d401--a-finished-document-that-is-evidence-moves-to-docsarchive-tracked-and-marked-2026-12-20) | 2026-12-20 | a finished document that is evidence moves to `docs/archive/`, tracked and marked |
 | [D402](#d402--the-file-graph-store-commits-a-write-with-one-journal-line-after-the-memory-files-it-cannot-rebuild-2026-12-20) | 2026-12-20 | the file graph store commits a write with one journal line, after the memory files it cannot rebuild |
 | [D403](#d403--a-graph-store-reads-a-non-finite-advance-as-none-and-drops-a-non-finite-signal-2026-12-20) | 2026-12-20 | a graph store reads a non-finite advance as none and drops a non-finite signal |
+| [D404](#d404--a-non-positive-recall-limit-returns-no-items-on-every-engine-2026-12-20) | 2026-12-20 | a non-positive recall `Limit` returns no items on every engine |
+| [D405](#d405--a-recalls-scope-narrows-its-seeds-a-hop-follows-an-edge-anywhere-in-the-task-2026-12-20) | 2026-12-20 | a recall's `Scope` narrows its seeds; a hop follows an edge anywhere in the task |
+| [D406](#d406--an-authoritative-entry-takes-recalled-together-edges-like-any-other-2026-12-20) | 2026-12-20 | an authoritative entry takes recalled-together edges like any other |
 
-**398 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**401 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9499,3 +9502,54 @@ for the same reason). Coercing an infinite advance to a large finite one (no val
 **Re-opens** when an age policy is shown to need a non-finite advance. Edge weights, touch values, `InitialStability` and an
 import's `Stability` and `Difficulty` are not covered: which value a non-finite one becomes is open, and the backends do not
 agree on it (SQLite's `NOT NULL` columns refuse a `NaN`, which the others store).
+
+## D404 — a non-positive recall `Limit` returns no items on every engine (2026-12-20)
+
+**Standing.** Decided by the steward; carried out by the agent fixing the engines' disagreement. Built.
+
+**Decided.** `MemoryQuery.Limit` of zero or less returns an empty page from every shipped engine, with a query or without one, and a
+blend and its view cut what their members returned to nothing. Null stays the engine's default. `MemoryEngineContract.A_non_positive_limit_returns_no_items`
+holds every engine to it, so a new engine inherits the fact.
+
+**Why.** The graph engine and the stores already read a non-positive limit as asking for nothing, and the curated engine's query-less
+read and the blend read it as unbounded, so one query answered by engine. Null already says "no bound of mine"; a second spelling for it
+is the disagreement.
+
+**Rejected.** A non-positive `Limit` means unbounded everywhere: it would move the graph engine and every store's guard, and make a
+computed limit that underflows to zero read the whole task.
+
+**Re-opens** if a caller shows a need for an explicit "everything" that null does not cover.
+
+## D405 — a recall's `Scope` narrows its seeds; a hop follows an edge anywhere in the task (2026-12-20)
+
+**Standing.** Decided by the steward; documented by the agent, with no code change. Built.
+
+**Decided.** `MemoryQuery.Scope` chooses which entries SEED a graph recall; traversal follows edges anywhere inside the task, so a recall
+naming one scope may return another scope's entry one hop from a seed. The lexical, semantic and curated engines have no hops, and
+return only the named scope's entries. `MemoryRecallReachTests` pins the graph reading.
+
+**Why.** **D92** made the task the isolation boundary, and cross-scope edges exist by design: thread linking reads every scope of the
+task, and a scopeless recall writes recalled-together edges between scopes. A scope is a variant within a task, not a wall inside it.
+Recorded apart from D92 because D92 rules on the task, and nothing said what a scope bounds.
+
+**Rejected.** Filtering hop results by the query's scope: it would make every cross-scope edge unwalkable from a scoped recall, the
+written-but-never-walked edge D92 refused, and a host that must hide material keeps it in another task.
+
+**Re-opens** if a host shows a scope that must isolate reads, which is a task's job today.
+
+## D406 — an authoritative entry takes recalled-together edges like any other (2026-12-20)
+
+**Standing.** Decided by the steward; documented by the agent, with no code change. Built.
+
+**Decided.** A recall writes `recalled-with` edges among what it reinforces whatever their grade, and a walk follows an authoritative
+entry's edges as it follows any entry's. Under a judging verifier only what the judge endorsed is linked, so an authoritative entry
+reserved out of what the judge is shown takes none from that recall. What an authoritative entry skips is the review log and its own
+touch, because its retrievability is fixed at 1. `MemoryRecallReachTests` pins the walk and the judged arm.
+
+**Why.** The edges record what was read together, which is as true of an exact fact as of any other, and a walk from an exact fact is how
+its context is reached.
+
+**Rejected.** Excluding authoritative entries from co-recall edges: it would change every such entry's degree and the walks through it,
+for a reading of "neither logged nor reinforced" that rests on retrievability and says nothing about edges.
+
+**Re-opens** if an authoritative entry's edges are shown to pull walks toward it at the cost of the material asked for.

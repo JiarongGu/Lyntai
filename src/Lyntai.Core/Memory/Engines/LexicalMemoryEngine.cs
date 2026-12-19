@@ -48,6 +48,7 @@ public sealed class LexicalMemoryEngine(
     {
         ArgumentNullException.ThrowIfNull(query);
         ct.ThrowIfCancellationRequested();
+        if (query.Limit <= 0) return MemoryRecall.Empty;   // asks for nothing, whatever a store makes of a zero
         try
         {
             var entries = await store

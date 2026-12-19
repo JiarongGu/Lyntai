@@ -32,9 +32,10 @@ internal sealed class CompositeMemoryView(string taskKey, IReadOnlyList<IMemoryV
                 // fails open per view, as the blend's own recall does per member: the others' material is still good
             }
         }
-        if (query.Limit is { } limit && limit > 0 && items.Count > limit)
+        // a non-positive limit cuts to nothing, whatever a member view returned, as the blend's own recall does
+        if (query.Limit is { } limit && items.Count > Math.Max(limit, 0))
             items = [.. items.OrderByDescending(i => i.Item.Grade == MemoryGrade.Authoritative)
-                .ThenByDescending(i => i.Item.Relevance).Take(limit)];
+                .ThenByDescending(i => i.Item.Relevance).Take(Math.Max(limit, 0))];
         if (query.CharBudget is { } budget)
         {
             var kept = MemoryBudget.Cut([.. items.Select(i => i.Item)], budget).Select(i => i.Reference).ToHashSet();

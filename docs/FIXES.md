@@ -7,6 +7,28 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A non-positive recall `Limit` returned nothing on one engine and everything on another
+
+**Symptom.** A code reading found that `MemoryQuery.Limit` of zero or less returned no items from the graph, lexical and semantic
+engines, while `CuratedMemoryEngine`'s query-less recall, `CompositeMemoryEngine` and its view read it as unbounded, so one query answered
+differently by engine and a blend over a curated member returned its whole catalog.
+
+**Root cause.** Each engine decided the case for itself: the curated read mapped `cap > 0 ? cap : int.MaxValue`, the blend's cut ran
+only for `limit > 0`, and the other three relied on a store or an early return. The `Limit` doc said nothing about it.
+
+**Fix.** The curated, lexical and semantic engines return an empty page for a non-positive `Limit` before they read a store, as the
+graph engine already did, and the blend's cut and its view's cut take it to nothing, whatever a member returned (**D404**). The
+`MemoryQuery.Limit` and `MemoryViewQuery.Limit` docs say so.
+
+**Verify.** `MemoryEngineContract.A_non_positive_limit_returns_no_items`, run on every engine by `MemoryEngineContractFacts`, failed
+first on the curated and composite engines and passes on all five after; `CompositeEngineContractTests.A_non_positive_limit_cuts_a_member_that_ignored_it_to_nothing`
+and `MemoryViewTests.A_blend_s_view_cuts_a_member_view_that_ignored_a_non_positive_limit_to_nothing` fail against the old cuts and
+pass after. The lexical and semantic guards are pinned by `A_non_positive_limit_returns_nothing_from_a_store_that_ignores_it` on each
+engine's contract class, each failing with its guard removed. The memory suite passes unchanged.
+
+**Introduced by.** `9a52ece8` (2026-08-17), the pre-3.0 review, where both engine readings first appear, and `75ea7c31` (2026-10-31,
+**D242**), whose view copied the blend's cut; not a regression.
+
 ## 2026-12-20 — A blend found update candidates in one member only, even one no superseding write could reach
 
 **Symptom.** A code reading found that `CompositeMemoryEngine.FindUpdatesAsync` asked the first member that offers candidates and
