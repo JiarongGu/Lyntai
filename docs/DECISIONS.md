@@ -9349,7 +9349,8 @@ Count open claims separately so silence cannot raise measured precision.
 **Standing.** Sets the defaults of D398's host recipe, which stays experimental under D398's measurement rule: no arm
 has met it. The evidence is `docs/memory-measurements.md` §"Dreaming as it runs: a sequence replay (2026-12-18)" and
 §"Dreaming finished: X generated again, a touched review and consolidation (2026-12-19)",
-§"Dreaming with a Claude Opus 5.5 generator (2026-12-19)" and §"Dreaming with DeepSeek and Grok generators (2026-12-19)".
+§"Dreaming with a Claude Opus 5.5 generator (2026-12-19)", §"Dreaming with DeepSeek and Grok generators (2026-12-19)"
+and §"Dreaming with DeepSeek at a lower thinking level (2026-12-20)".
 
 **Decided.** `DreamOptions` defaults to `DreamCheck.Soft` and `DreamRecipe.Incremental`: compact rows that list their
 known links, a link that states its use, windows seeded only by what the active generation has not read, and each new
@@ -9380,6 +9381,7 @@ those dreams reopened by each new entry's neighbours (below X1 in every final re
 **Open.** Whether to dream to read better: no. Across four models of three makers no dream read above the same
 session's originals by more than the readings' noise. Every Sonnet 5.5 and Opus 5.5 dream read below them (1.60 to
 1.85 against 1.83 to 2.03); DeepSeek-V4.1-Flash at max broke even, the only one (1.84 and 1.87 against 1.83); Grok 4.7
-was read after its base dream only, inside Claude's range. Dreaming stays opt-in, and a host that dreams for another
-reason uses DeepSeek. Still open: `gpt-6.3-astra` has no same-session originals reading under this harness; the panel
+was read after its base dream only, inside Claude's range. Dreaming stays opt-in. A host that dreams with DeepSeek
+uses `high`, which broke even with the same session's originals (1.84 and 1.95 against 1.87) at about half of max's
+output tokens; `low` cost precision (right share 88.4% and 90.5% against 93.1%). Still open: `gpt-6.3-astra` has no same-session originals reading under this harness; the panel
 cannot tell whether new links help an agent; and every reading used Mw pages. Dream only under D398's rule.
