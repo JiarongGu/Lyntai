@@ -23,8 +23,7 @@ namespace Lyntai.Memory.Seeding;
 /// <para><b>Each returned node carries its clamped COSINE as <see cref="GraphNode.Relevance"/> and
 /// <see cref="GraphNode.Matched"/> <c>true</c>.</b> That is this channel's WITHIN-SOURCE gradient, the thing
 /// the engine ranks it by (<see cref="IMemorySeedSource"/>), and never a portable score. Without it every
-/// node would carry <see cref="IMemoryGraphStore.GetAsync"/>'s <c>Relevance 0</c>, the channel would read as
-/// UNORDERED, and it would contribute no relevance evidence at all.</para>
+/// node would carry <see cref="IMemoryGraphStore.GetAsync"/>'s <c>Relevance 0</c> and read as UNORDERED.</para>
 ///
 /// <para><b>Two bounds on two different things.</b> <see cref="SemanticSeedOptions.K"/> is the SEARCH width;
 /// <see cref="MemorySeedRequest.Limit"/> additionally caps what is RETURNED, so a small limit never narrows the

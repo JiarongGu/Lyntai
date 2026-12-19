@@ -7390,3 +7390,14 @@ The natural speaker error survived correct attribution in the refinement. See D3
 `docs/memory-measurements.md` §5, `dream-review-agent-locomo-n300` and `dream-speaker-pullback-locomo`.
 
 - Correct wrong intuitions, test a speaker mix-up and stabilize the comparison before using a larger memory.
+
+## Part 555 — The memory engine's code-reading fix pass (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** Of eighteen findings two readers made by reading the engine, sixteen were reproduced by a
+failing test and fixed (keyed-write links, the derivable prune, the authoritative reserve, the fused page and `Answered`, re-linking
+without an embedder, a retried import's successors, self-links, the semantic and subject seeds, the walk's task, subject linking's
+cap, the scoring verifier's blank query, an import's reason without an end, provenance bit 63, a blend's update candidates), and four
+doc sentences were corrected. Two stopped for a ruling: routing a `Supersedes` remember through `SupersedeWithAsync`, and whether an
+authoritative entry takes co-recall edges. Each fix's cause and test: `docs/FIXES.md`, 2026-12-20.
+
+- Fix, tests first, what in `Lyntai.Memory*` can lose memory or give a wrong recall.
