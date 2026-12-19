@@ -476,8 +476,10 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D404](#d404--a-non-positive-recall-limit-returns-no-items-on-every-engine-2026-12-20) | 2026-12-20 | a non-positive recall `Limit` returns no items on every engine |
 | [D405](#d405--a-recalls-scope-narrows-its-seeds-a-hop-follows-an-edge-anywhere-in-the-task-2026-12-20) | 2026-12-20 | a recall's `Scope` narrows its seeds; a hop follows an edge anywhere in the task |
 | [D406](#d406--an-authoritative-entry-takes-recalled-together-edges-like-any-other-2026-12-20) | 2026-12-20 | an authoritative entry takes recalled-together edges like any other |
+| [D407](#d407--the-file-graph-store-commits-a-keyed-end-or-confirmation-after-its-effect-in-one-line-with-its-receipt-2026-12-20) | 2026-12-20 | the file graph store commits a keyed end or confirmation after its effect, in one line with its r… |
+| [D408](#d408--a-graph-store-reads-a-non-finite-edge-weight-or-difficulty-as-the-value-a-write-stating-none-gets-2026-12-20) | 2026-12-20 | a graph store reads a non-finite edge weight or difficulty as the value a write stating none gets |
 
-**401 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**402 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (6): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146 · [D364](#d364--the-file-store-journals-a-keyed-ends-or-confirmations-receipt-first-and-a-load-drops-one-whose-effect-never-landed-2026-11-15) → D407
 
 <!-- index:end -->
 
@@ -8910,6 +8912,10 @@ recall and its write-back is already a silent skip).
 
 ## D364 — the file store journals a keyed end's or confirmation's receipt first, and a load drops one whose effect never landed (2026-11-15)
 
+> **SUPERSEDED by D407**: a keyed end or confirmation now writes its memory file, then one line holding its effect and its receipt.
+> What stands, and **D407** carries it: a load still drops, and compacts away, a receipt above its entry's revision in a journal
+> written in the order below. `JournalReceiptThenEffect` no longer exists.
+
 **Standing.** A ruling on a row closed as `docs/task-archive.md` Part 528 (the receipt's crash window), read by the agent that built it with a Fable design agent; the owner may reverse it. Built.
 
 **Decided.** `JournalReceiptThenEffect` appends the receipt line, then writes the memory file; a receipt that cannot be journaled takes no effect, and a file that cannot be written drops the change and compacts the journal. `MemoryGraphState.Restore` drops, and returns, a receipt whose revision is above its entry's, and `Load` compacts that journal. Not closed: that compaction failing too, a later write reaching the receipt's revision, then a restart.
@@ -9457,6 +9463,9 @@ would stop reading D400's archive, and a live document filed there by mistake wo
 
 ## D402 — the file graph store commits a write with one journal line, after the memory files it cannot rebuild (2026-12-20)
 
+> **The keyed end's exception is superseded by D407**: a keyed end or confirmation follows this order too, so the receipt-first
+> clause below and the last sentence of "Re-opens" no longer hold. The rest stands.
+
 **Standing.** Taken by the agent fixing two readers' findings on the file store; the owner may reverse it. Built.
 
 **Decided.** `FileSystemMemoryGraphStore` writes a new or refreshed entry's memory file first, then ONE journal line holding the
@@ -9485,6 +9494,9 @@ carries, a load cannot tell a leftover's commit landed, so dropping it splits th
 a format change, so a load can finish a staged rename. Or when a keyed end needs the same order (D364).
 
 ## D403 — a graph store reads a non-finite advance as none and drops a non-finite signal (2026-12-20)
+
+> **The "not covered" list is narrowed by D408**: an edge weight and a difficulty (a touch's, a review row's, an import's) now read
+> as none too. What stays uncovered is every stability: `InitialStability`, a touch's, a review row's and an import's.
 
 **Standing.** Taken by the agent fixing two readers' findings on the graph stores; the owner may reverse it. Built.
 
@@ -9553,3 +9565,63 @@ its context is reached.
 for a reading of "neither logged nor reinforced" that rests on retrievability and says nothing about edges.
 
 **Re-opens** if an authoritative entry's edges are shown to pull walks toward it at the cost of the material asked for.
+## D407 — the file graph store commits a keyed end or confirmation after its effect, in one line with its receipt (2026-12-20)
+
+**Standing.** The steward's ruling, built by the agent fixing the graph stores' durability; the owner may reverse it. Built. It
+replaces **D364**'s order and closes the exception **D402** kept, and its "Re-opens" clause for a keyed end.
+
+**Decided.** `FileSystemMemoryGraphStore`'s keyed `EndAsync` and `ConfirmAsync` write the memory file, then ONE journal line holding
+the effect and the receipt: the `ended` line, which now carries an end's `ValidTo` and a null `at` for an end with no successor, or a
+new `confirmed` line with the stamp and its revision. A load catches a memory file that lags either line up from it, judging both
+against the file's revision, and a compaction re-emits that line for every row whose file still lags. A file that cannot be written
+journals nothing. A line that cannot be journaled takes the file back, first compacting the journal where the failed append may
+have left bytes; if that compaction is refused, the file stays and this process takes the effect without its receipt, and the call
+still fails. A journal in the receipt-first shape loads as it did, and **D364**'s drop of a receipt ahead of its entry stays for it.
+The journal header is schema 2, and a schema-1 journal is raised before an `ended` or `confirmed` line joins it.
+
+**Why.** Receipt-first left a receipt for an effect that had not happened, closed only by a load's drop and a compaction that could
+itself fail; effect-first leaves at worst an effect with no receipt, which a repeat finds already there, as **D402**'s other writes do.
+The schema moves because the previous code misreads the new lines: a null `at` fails its load, and a `confirmed` line makes it skip
+the whole batch, receipt and all.
+
+**Rejected.** Keeping **D364**'s receipt-first order (the residual it named stays open, and the store keeps two commit orders).
+Taking the file back when a stray line cannot be compacted away (the line's receipt would answer, after a restart, for an effect
+the entry lacks). Leaving the schema at 1 (the previous code would misread a journal rather than refuse it).
+
+**What it does not make whole.** It brings back the exception to **D242** that **D364** closed: a receipt still never exists without
+its effect, but an effect can exist without its receipt. A crash between the file and the line, or a failed line whose take-back
+fails too (which this process does not see until a restart), leaves the effect with no receipt. A retry that names the revision it
+read is then told `Changed`; an end that names none is told `AlreadyEnded`; a confirmation that names none is `Unchanged`, or stamps
+forward to its own later instant. Never a replay, and never the effect twice. The un-keyed end and confirmation still write the
+memory file alone.
+
+**Re-opens** when a guarded retry's `Changed` after that crash is shown to cost a host: the receipt then needs a mark a load can check
+against the file, which is **D364**'s shape.
+
+## D408 — a graph store reads a non-finite edge weight or difficulty as the value a write stating none gets (2026-12-20)
+
+**Standing.** The steward's ruling, built by the agent fixing the graph stores; the owner may reverse it. Built. It closes two of
+the five fields **D403** left uncovered.
+
+**Decided.** Every `IMemoryGraphStore` backend reads a non-finite edge weight — on a link, a write-back, a keyed link or an import —
+as `GraphEdgeWrite`'s default, 1, and a non-finite difficulty — on a touch, a write-back, a review row (before and after) or an
+import — as `GraphTouch`'s, the neutral 5 that `MemorySignals.Difficulty` also makes of a bag's non-finite one. Each fallback is read
+from the record's default, never a second literal; the file store reads either the same way on load. `MemoryGraphStoreContract`
+holds all three.
+
+**Why.** Three backends stored the number, so one `NaN` weight made every strength summed over the edge `NaN` for good, and SQLite
+refused a `NaN`; reading it as none is **D403**'s rule at **D403**'s boundary.
+
+**Rejected.** As **D403** rejected them: refusing the write (a defect in a policy loses the memory), and coercing to a large finite
+value (no value is right).
+
+**Not covered: `InitialStability`, a touch's `Stability`, a review row's `PreStability` and `PostStability`, and an import's
+`Stability`**, which still store a non-finite number as given (SQLite refuses a `NaN`). No stability has an absent case: every
+write states one, and the value each reader treats as unset disagrees with the others — the retrievability curve reads a stability
+at or below zero as its own `InitialStability`, the prune reads it at the floor, the engine never stores one below the floor for
+that reason, and **D288** rejected reading one as zero. Which value a non-finite stability becomes, or whether a touch keeps the
+stored one, is a ruling for the steward. **Nor is a value already stored**: the SQL stores read a weight or difficulty written
+before this rule as it is stored, so an old `NaN` weight still sums to a `NaN` strength there, where the file store's load reads
+one as none. Whether to heal those rows, by a migration or on read, is put to the steward.
+
+**Re-opens** when either ruling is made, or a policy is shown to need a non-finite weight or difficulty.

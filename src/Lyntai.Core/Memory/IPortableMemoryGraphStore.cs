@@ -59,7 +59,8 @@ public sealed record MemoryGraphExport(
 /// <param name="From">Source node id.</param>
 /// <param name="To">Target node id.</param>
 /// <param name="Kind">The relation name; empty for an untyped association.</param>
-/// <param name="Weight">The raw weight.</param>
+/// <param name="Weight">The raw weight; a non-finite one is imported as a link stating none weighs, 1
+/// (<c>docs/DECISIONS.md</c> D408).</param>
 /// <param name="Age">Position moved since it was last strengthened.</param>
 /// <param name="OrdinalAge">Writes since then.</param>
 /// <param name="VolumeAge">Characters written since then.</param>
@@ -82,7 +83,7 @@ public sealed record GraphLink(long From, long To, string Kind, double Weight,
 /// <param name="CreatedAt">When it was first stored, wherever that was.</param>
 /// <param name="RecallCount">How many times it has been recalled.</param>
 /// <param name="Stability">Its half-life, in the engine's units.</param>
-/// <param name="Difficulty">Its live difficulty.</param>
+/// <param name="Difficulty">Its live difficulty; a non-finite one is imported as the neutral 5 (<c>docs/DECISIONS.md</c> D408).</param>
 /// <param name="Signals">Its retention signals; the store derives its promoted salience from them.</param>
 /// <param name="ProvenanceRetrievability">Which retrievability policy computed its stability and difficulty.</param>
 /// <param name="ProvenanceSalience">Which salience policies produced its signals.</param>

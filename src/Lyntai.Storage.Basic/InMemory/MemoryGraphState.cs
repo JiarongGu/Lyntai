@@ -70,6 +70,16 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     /// <c>NaN</c> or infinity would make every age it measures non-finite for good.</summary>
     public static double Advance(double advance) => double.IsFinite(advance) ? Math.Max(0, advance) : 0;
 
+    private static readonly GraphEdgeWrite UnstatedLink = new(0, 0);
+    private static readonly GraphTouch UnstatedTouch = new(0, 0);
+
+    /// <summary>A link's weight where finite, else <see cref="GraphEdgeWrite.Weight"/>'s default, as the SQL stores read it
+    /// (<c>docs/DECISIONS.md</c> D408).</summary>
+    public static double FiniteWeight(double weight) => double.IsFinite(weight) ? weight : UnstatedLink.Weight;
+
+    /// <summary>A difficulty where finite, else <see cref="GraphTouch.Difficulty"/>'s default, the neutral one (D408).</summary>
+    public static double FiniteDifficulty(double difficulty) => double.IsFinite(difficulty) ? difficulty : UnstatedTouch.Difficulty;
+
     private static bool SameMetadata(IReadOnlyDictionary<string, string>? a, IReadOnlyDictionary<string, string>? b) =>
         (a is null || a.Count == 0) ? (b is null || b.Count == 0)
         : b is not null && a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var v) && v == p.Value);
@@ -200,7 +210,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
                 {
                     LastRecalledPosition = totals.Position,
                     Stability = touch.Stability,
-                    Difficulty = touch.Difficulty,
+                    Difficulty = FiniteDifficulty(touch.Difficulty),
                     ProvenanceRetrievability = touch.ProvenanceRetrievability,
                     RecallCount = node.State.RecallCount + 1,
                     EncodingOrdinal = totals.Ordinal,
@@ -242,7 +252,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             GraphEdgeState? stored = at >= 0 ? change.Edges[at].Edge
                 : _out.TryGetValue(from, out var outs) && outs.TryGetValue((to, key.Kind), out var edge) ? edge : null;
             // a repeat adds the weight only when it accumulates; a first write is the weight either way
-            var weight = stored is { } held ? (e.Accumulate ? held.Weight + e.Weight : held.Weight) : e.Weight;
+            var weight = stored is { } held ? (e.Accumulate ? held.Weight + FiniteWeight(e.Weight) : held.Weight) : FiniteWeight(e.Weight);
             // a null flag keeps what the stored edge says; a new edge written with null connects
             var connects = e.Connects ?? stored?.Connects ?? true;
             var next = new GraphEdgeState(weight, totals.Position, totals.Ordinal, totals.Chars, totals.EncodedAt, connects);
@@ -274,8 +284,8 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
         var id = _nextReview;
         foreach (var r in reviews)
             change.Reviews.Add(new MemoryReview(id++, engine, r.NodeId, r.BatchId, now, r.PreAge, r.PreStability,
-                r.PreDifficulty, r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability, r.PostDifficulty,
-                r.ProvenanceRetrievability, r.Verified));
+                FiniteDifficulty(r.PreDifficulty), r.PreStrength, r.PreStrengthAge, r.ReviewGrade, r.PostStability,
+                FiniteDifficulty(r.PostDifficulty), r.ProvenanceRetrievability, r.Verified));
 
         // MemoryReviewLogPacing decides from the in-process counter alone, never a per-write DELETE
         var effectiveCap = Math.Max(0, cap);
@@ -593,7 +603,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
                 new GraphNodeState(node.RecallCount, node.Stability, MemoryGraphAnchor.Behind(head.Position, node.Age),
                     Finite(node.Signals), MemoryGraphAnchor.Behind(head.Ordinal, node.OrdinalAge),
                     MemoryGraphAnchor.Behind(head.Chars, node.VolumeAge), MemoryGraphAnchor.Behind(head.EncodedAt, node.ElapsedAge),
-                    node.ProvenanceRetrievability, node.ProvenanceSalience, node.Difficulty))));
+                    node.ProvenanceRetrievability, node.ProvenanceSalience, FiniteDifficulty(node.Difficulty)))));
             if (MemorySubject.Canonicalize(node.Subjects) is { Count: > 0 } subjects) change.Subjects.Add((engine, id, subjects));
             results.Add(new GraphNodeImportResult(id, true));
         }
@@ -613,7 +623,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
             if (link.From == link.To || !Holds(engine, link.From) || !Holds(engine, link.To)) continue;
             if (_out.TryGetValue(link.From, out var outs) && outs.ContainsKey((link.To, key.Kind))) continue;
             if (!planned.Add(key)) continue;
-            change.Edges.Add((key, new GraphEdgeState(link.Weight, MemoryGraphAnchor.Behind(head.Position, link.Age),
+            change.Edges.Add((key, new GraphEdgeState(FiniteWeight(link.Weight), MemoryGraphAnchor.Behind(head.Position, link.Age),
                 MemoryGraphAnchor.Behind(head.Ordinal, link.OrdinalAge), MemoryGraphAnchor.Behind(head.Chars, link.VolumeAge),
                 MemoryGraphAnchor.Behind(head.EncodedAt, link.ElapsedAge), link.Connects)));
         }
@@ -640,7 +650,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     }
 
     // an entry that carries a successor, a ValidTo or an end with a reason, whether or not its instant has come
-    private static bool StatesEnd(GraphRow n) =>
+    public static bool StatesEnd(GraphRow n) =>
         n.Record.SupersededAt is not null || n.Record.ValidTo is not null || n.Record.EndedReason is not null;
 
     // scoped to the named engine: an id read from a DIFFERENT engine must not be removable through this one
@@ -700,7 +710,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     }
 
     /// <summary>Restore receipts read from disk. One whose entry is gone is dropped; one naming a revision its entry never reached is
-    /// an effect that did not land (its line was journaled first) and is dropped and RETURNED, so the caller can compact it away before
+    /// an effect that did not land (a journal written receipt-first, D364) and is dropped and RETURNED, so the caller can compact it away before
     /// a later write brings the entry to that revision. Expiry is not judged here: a receipt expires by the clock of the engine that
     /// asks (<see cref="LiveReceipt"/>, <see cref="PlanPurge"/>).</summary>
     public IReadOnlyList<(string Engine, GraphReceipt Receipt)> Restore(IEnumerable<(string Engine, GraphReceipt Receipt)> receipts)

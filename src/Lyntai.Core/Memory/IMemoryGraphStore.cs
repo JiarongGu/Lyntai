@@ -168,7 +168,8 @@ public sealed record GraphNode(
 /// <param name="From">Source node id.</param>
 /// <param name="To">Target node id.</param>
 /// <param name="Kind">Optional relation name; null is an untyped association.</param>
-/// <param name="Weight">How much to add to the edge, or its weight when <see cref="Accumulate"/> is false.</param>
+/// <param name="Weight">How much to add to the edge, or its weight when <see cref="Accumulate"/> is false. A store reads a
+/// non-finite one as none: this default, 1 (<c>docs/DECISIONS.md</c> D408).</param>
 /// <param name="Symmetric">Write the reverse edge too.</param>
 public readonly record struct GraphEdgeWrite(
     long From, long To, string? Kind = null, double Weight = 1, bool Symmetric = false)
@@ -304,7 +305,8 @@ public sealed record GraphNodeWrite(
 /// neutral value (<c>5</c>, the mid-point) only for a caller that never reads
 /// a policy's difficulty at all; a caller that DOES (every shipped engine path, via
 /// <see cref="Lyntai.Memory.Forgetting.IMemoryRetrievabilityPolicy.Reinforce"/>'s
-/// return) always supplies the policy's own value explicitly.</param>
+/// return) always supplies the policy's own value explicitly. A store reads a non-finite one as none: this default
+/// (<c>docs/DECISIONS.md</c> D408).</param>
 public readonly record struct GraphTouch(
     long Id, double Stability, long ProvenanceRetrievability = 0, double Difficulty = 5);
 
