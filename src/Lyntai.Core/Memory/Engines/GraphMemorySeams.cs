@@ -108,8 +108,10 @@ public sealed record GraphMemorySeams
     /// a vector backend that rate-limited is asked again on the very next write.</summary>
     public IProviderRouterFactory? Routing { get; init; }
 
-    /// <summary>Reads "now" for <see cref="GraphMemoryEngine.PruneAsync"/>'s <c>olderThan</c> criterion on the
-    /// derivable path; null takes <see cref="DateTimeOffset.UtcNow"/>. Mirrors the clock every
+    /// <summary>Reads "now" wherever the engine needs it: the valid-time reading of a recall and of
+    /// <see cref="GraphMemoryEngine.FindUpdatesAsync"/>, the instant a supersession or an end takes when none is stated,
+    /// a receipt's expiry, a confirmation, and <see cref="GraphMemoryEngine.PruneAsync"/>'s <c>olderThan</c> criterion on
+    /// the derivable path; null takes <see cref="DateTimeOffset.UtcNow"/>. Mirrors the clock every
     /// <see cref="IMemoryGraphStore"/> takes, so a test faking one can fake both.</summary>
     public Func<DateTimeOffset>? Clock { get; init; }
 }
