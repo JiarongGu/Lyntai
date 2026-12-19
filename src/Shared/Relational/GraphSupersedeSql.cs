@@ -144,7 +144,8 @@ internal static class GraphSupersedeSql
         }, result.Revision);
     }
 
-    // a repeat the receipt answers: applied, naming the successor, with each predecessor as it stands now
+    // a repeat the receipt answers: applied, naming the successor, with each predecessor as it stands now — ended when the
+    // successor holds it, reason or none, as MemoryGraphState's replay judges it
     private static async Task<GraphSupersedeResult> ReplayedAsync(IDbConnection conn, string engine, GraphReceipt held,
         IReadOnlyList<GraphPredecessor> predecessors, CancellationToken ct)
     {
@@ -154,7 +155,7 @@ internal static class GraphSupersedeSql
             var state = await StateOfAsync(conn, null, engine, p.Id, ct).ConfigureAwait(false);
             results.Add(state is null
                 ? new GraphPredecessorResult(p.Id, GraphPredecessorStanding.Missing, null)
-                : new GraphPredecessorResult(p.Id, state.EndedReason is not null && state.SupersededBy == held.NodeId
+                : new GraphPredecessorResult(p.Id, state.SupersededBy == held.NodeId
                     ? GraphPredecessorStanding.Ended : GraphPredecessorStanding.Changed, state.Revision));
         }
         return new GraphSupersedeResult(true, held.NodeId, held.Revision, results, true, held);
