@@ -28,6 +28,7 @@ public abstract class MemoryEngineContractFacts
     [Fact] public Task Empty_query() => MemoryEngineContract.An_empty_query_does_not_throw(New(), "k7");
     [Fact] public Task Cancellation() => MemoryEngineContract.Cancellation_propagates(New(), "k8");
     [Fact] public Task Honours_limit() => MemoryEngineContract.A_recall_returns_at_most_the_limit(New(), "k9");
+    [Fact] public Task Non_positive_limit() => MemoryEngineContract.A_non_positive_limit_returns_no_items(New(), "k16");
 
     [Fact]
     public Task Keeps_or_refuses_valid_time() =>
