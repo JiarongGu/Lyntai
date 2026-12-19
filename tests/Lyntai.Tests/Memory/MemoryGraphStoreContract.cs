@@ -2876,6 +2876,38 @@ public static class MemoryGraphStoreContract
         Assert.True((await store.GetAsync(engine, other))!.Revision > before);
     }
 
+    /// <summary><b>A refresh that changes nothing moves no revision, on every backend</b>, so an end reviewed before an identical
+    /// re-remember still applies; restating the same headline, grade, metadata (in another order) or start is no change, and a new
+    /// signal bag is decay state, not the entry. A refresh that does change the entry still moves it.</summary>
+    public static async Task A_refresh_that_changes_nothing_moves_no_revision(IMemoryGraphStore store, string key)
+    {
+        var endable = Assert.IsAssignableFrom<IEndableMemoryGraphStore>(store);
+        const string engine = "tv-revision-repeat";
+        var write = Write(engine, key, "lives in Paris") with
+        {
+            ValidFrom = Jan, Metadata = new Dictionary<string, string> { ["a"] = "1", ["b"] = "2" },
+        };
+        var id = await store.UpsertAsync(write);
+        var reviewed = (await store.GetAsync(engine, id))!.Revision!.Value;
+
+        await store.UpsertAsync(write);
+        await store.UpsertAsync(write with { Metadata = new Dictionary<string, string> { ["b"] = "2", ["a"] = "1" } });
+        await store.UpsertAsync(write with { Signals = MemorySignals.From([new("salience", 3)]) });
+        await store.UpsertAsync(write with { Metadata = null, ValidFrom = null, GradeStated = false, HeadlineStated = false });
+        Assert.Equal(reviewed, (await store.GetAsync(engine, id))!.Revision);
+
+        var other = await store.UpsertAsync(Write(engine, key, "likes tea"));
+        var before = (await store.GetAsync(engine, other))!.Revision!.Value;
+        await store.UpsertAsync(Write(engine, key, "likes tea") with { Headline = "reworded" });
+        var changed = (await store.GetAsync(engine, other))!.Revision!.Value;
+        Assert.True(changed > before);
+        await store.UpsertAsync(Write(engine, key, "likes tea") with { Headline = "reworded", ValidTo = Jun });
+        Assert.True((await store.GetAsync(engine, other))!.Revision > changed);
+
+        var ended = await endable.EndAsync(engine, new GraphEnd(id, "moved away", Mar, ExpectedRevision: reviewed));
+        Assert.Equal(GraphEndOutcome.Ended, ended.Outcome);
+    }
+
     /// <summary><b>A re-remember that states no validity keeps an end</b>, and so does a use: the end is not decay
     /// state, so nothing a recall, a touch or a refresh does restores the entry's currency.</summary>
     public static async Task An_end_survives_a_refresh_and_a_touch(IMemoryGraphStore store, string key)
