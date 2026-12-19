@@ -1380,11 +1380,13 @@ on one private memory, across four models of three makers, no dream read above t
 session by more than the readings' noise. Every dream a Claude Sonnet 5.5 or Claude Opus 5.5 generator made read
 below them; DeepSeek-V4.1-Flash at maximum effort broke even, the only one, for about five times Claude's output
 tokens, nearly all thinking; Grok 4.7 was read after one dream only, inside Claude's range. So dreaming stays
-opt-in, and a host that dreams for another reason, such as links or intuitions, uses DeepSeek. `gpt-6.3-astra` is
-not yet measured against same-session originals. These readings score answers per page token only, not whether an
-agent gains from the links a dream adds. The recipe stays experimental under D398's rule, so read the host's own
-questions against `DreamReading.Originals` in the same session before relying on any generator
-(`docs/memory-measurements.md` §"Dreaming with DeepSeek and Grok generators (2026-12-19)").
+opt-in, and a host that dreams for another reason, such as links or intuitions, uses DeepSeek at effort `high`,
+which also broke even with the originals at about half of maximum effort's output tokens; `low` saved a little
+more and cost precision. `gpt-6.3-astra` is not yet measured against same-session originals. These readings score
+answers per page token only, not whether an agent gains from the links a dream adds. The recipe stays experimental
+under D398's rule, so read the host's own questions against `DreamReading.Originals` in the same session before
+relying on any generator (`docs/memory-measurements.md` §"Dreaming with DeepSeek and Grok generators (2026-12-19)"
+and §"Dreaming with DeepSeek at a lower thinking level (2026-12-20)").
 
 **Lifetime.** One revision-checked catalogue write publishes an additive pass. It contains sensitive text and grows
 with each generation. Serialize source edits and withdrawals with publication in the host. Reopen after edits.
