@@ -17,9 +17,24 @@ public sealed record DreamStep(MemoryWalkStep Original, IReadOnlyList<MemoryItem
     public IReadOnlyList<MemoryItem> Items => Original.Items;
 }
 
-internal sealed record DreamEdge(MemoryRef From, MemoryRef To, string Kind, MemoryItemRelation? Relation)
+internal sealed record DreamEdge(MemoryRef From, MemoryRef To, string Kind, MemoryItemRelation? Relation, string? Text = null)
 {
     internal bool Citation => Kind is "learns-from" or "groups";
+}
+
+/// <summary>One direct association a dream drew from an entry, with the text the dream gave it.</summary>
+public sealed record DreamAssociation(MemoryRef To, string Text);
+
+/// <summary>A page that gives <paramref name="Count"/> of its places to another lens's ranking of the same query:
+/// at its head when <paramref name="Lead"/>, else after the query's own lens has filled the rest. An entry both
+/// rankings hold is shown once, in its first place; places one ranking leaves empty go to the other.</summary>
+public sealed record DreamBlend(string Lens, int Count, bool Lead = false);
+
+/// <summary>How a recall arranges its page. The default arranges nothing: the query's own ranking.</summary>
+public sealed record DreamArrangement
+{
+    /// <summary>Places given to another lens's ranking, or null for none.</summary>
+    public DreamBlend? Blend { get; init; }
 }
 
 /// <summary>A point-in-time reading. Keep the index and its references local to this snapshot.</summary>
@@ -41,6 +56,43 @@ public sealed class DreamGraph
         var ranked = await Index.RecallAsync(query, ct);
         return new(ranked with { Items = WithRelations(ranked.Items) }, []);
     }
+
+    /// <summary>Recall, then arrange the page (<see cref="DreamArrangement"/>). Null, or nothing to arrange, is
+    /// <see cref="RecallAsync(MemoryQuery, CancellationToken)"/>. The page keeps the query's limit and its character
+    /// budget, cut by the engine's rule, and Original keeps the query's own ranking and diagnostics.</summary>
+    public async Task<DreamPage> RecallAsync(MemoryQuery query, DreamArrangement? arrangement, CancellationToken ct = default)
+    {
+        if (arrangement?.Blend is not { } blend)
+            return await RecallAsync(query, ct);
+        var own = await Index.RecallAsync(query, ct);
+        var other = (await Index.RecallAsync(query with { Lens = blend.Lens }, ct)).Items;
+        var limit = query.Limit ?? Math.Max(own.Items.Count, other.Count);
+        var given = Math.Clamp(blend.Count, 0, limit);
+        var order = blend.Lead
+            ? other.Take(given).Concat(own.Items).Concat(other.Skip(given))
+            : own.Items.Take(limit - given).Concat(other).Concat(own.Items.Skip(limit - given));
+        var seen = new HashSet<MemoryRef>();
+        var page = new List<MemoryItem>();
+        var spent = 0L;
+        foreach (var item in order)
+        {
+            if (page.Count == limit) break;
+            if (seen.Contains(item.Reference)) continue;
+            // The engine's cut: skip what does not fit, never an authoritative entry, always the first.
+            var cost = Cost(item);
+            if (query.CharBudget is { } budget && item.Grade != MemoryGrade.Authoritative && page.Count > 0 &&
+                spent + cost > budget) continue;
+            seen.Add(item.Reference);
+            spent += cost;
+            page.Add(item);
+        }
+        return new(own with { Items = WithRelations(page) }, []);
+    }
+
+    /// <summary>The direct associations of one entry in this reading, so a host can show them beside a hit
+    /// without opening it. Empty when the reading leaves associations out.</summary>
+    public IReadOnlyList<DreamAssociation> AssociationsOf(MemoryRef entry) =>
+        [.. _edges[entry].Where(e => e.Kind == "reminds-of").Select(e => new DreamAssociation(e.To, e.Text ?? ""))];
 
     private static int Cost(MemoryItem item) =>
         item.Content?.Length ?? item.Headline.Length + (item.Span?.Text.Length ?? 0);

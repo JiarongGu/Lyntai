@@ -468,8 +468,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D396](#d396--the-vector-channels-hub-correction-runs-at-recall-from-stored-vectors-and-reports-the-score-it-ranks-by-2026-11-28) | 2026-11-28 | the vector channel's hub correction runs at recall, from stored vectors, and reports the score it… |
 | [D397](#d397--a-traversal-edge-carries-the-reached-entrys-out-degree-in-the-edges-own-kind-2026-11-29) | 2026-11-29 | a traversal edge carries the reached entry's out-degree in the edge's own kind |
 | [D398](#d398--a-dream-is-a-host-selected-reading-with-evidence-kept-at-the-source-2026-12-17) | 2026-12-17 | a dream is a host-selected reading, with evidence kept at the source |
+| [D399](#d399--a-dream-runs-over-what-was-added-and-is-checked-softly-by-default-2026-12-19) | 2026-12-19 | a dream runs over what was added and is checked softly, by default |
 
-**393 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**394 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9317,7 +9318,7 @@ on `wander` are outside the precision measure.
 **Amended 2026-12-17 — judge what the reader learns.** A correct synthesis can spare a trip to the original.
 Keep evidence reach as a diagnostic. Recommend a reading only for at least 15% more supported claims per
 memory token on a fresh agent walk, a paired 95% interval excluding zero, no material answer regression
-and no invariant violations. Otherwise the recipe stays experimental. Prefer links alone if they win.
+and no invariant violations. Otherwise the recipe stays experimental; no arm has met it (D399). Prefer links alone if they win.
 
 Keep originals searchable and connect refinements both ways. A later summary
 cites the originals directly. Only a journal output can be revised. The host selects any promotion separately.
@@ -9327,14 +9328,14 @@ the surviving summary as the next source. The host owns synchronization and remo
 **Amended 2026-12-17 — check the reading.** The host calls `dream` alongside `lookup` and `wander`.
 Use words, stored links and threads for grouping.
 Vector probes added cost without helping in the host trial. Check claims independently against their citations.
-A fold must retain each source's fact and any reason it gave, even when deletion is requested.
+A fold must retain each source's fact and any reason it gave under `Hard`, and at every level when it deletes them (D399).
 
 **Amended 2026-12-17 — rank the first page.** Reserving original slots cost tokens and answers.
 Substitution lost most of the gain. Rank matching refinements ahead of their sources in one index.
 Under either lens opening citations costs ordinary slots. Direct links have a separate allowance.
 Report complete answers lost and gained within budget, including openings. Accept displacement when
-answers improve. An association needs no explanation. Reject contradictions, keep the fold check
-and mark and date unsupported refinements as intuitions.
+answers improve. An association needs no explanation. Reject contradictions, keep the fold check where
+D399 keeps it, and mark and date unsupported refinements as intuitions.
 
 **Amended 2026-12-18 — correct the reading.** Keep the verdict with the dated journal
 generation that names the intuition. A graph supersession would end an original or a temporary
@@ -9342,3 +9343,41 @@ copy, neither of which owns the inference. A wrong answer needs attribution to a
 intuition. Mere exposure is insufficient. Retire dependent summaries and request fresh ones
 from their originals. Keep the same proposal and support criteria after a correction.
 Count open claims separately so silence cannot raise measured precision.
+
+## D399 — a dream runs over what was added and is checked softly, by default (2026-12-19)
+
+**Standing.** Sets the defaults of D398's host recipe, which stays experimental under D398's measurement rule: no arm
+has met it. The evidence is `docs/memory-measurements.md` §"Dreaming as it runs: a sequence replay (2026-12-18)" and
+§"Dreaming finished: X generated again, a touched review and consolidation (2026-12-19)".
+
+**Decided.** `DreamOptions` defaults to `DreamCheck.Soft` and `DreamRecipe.Incremental`: compact rows that list their
+known links, a link that states its use, windows seeded only by what the active generation has not read, and each new
+entry beside its three nearest read neighbours. Soft rejects a contradiction or a misattribution only, and a summary
+may leave details out unless it deletes the originals it folds. A deleting fold is checked for every source's fact and
+reason at every level, and `Off` refuses it; `Hard` and `Off` stay settings. A page may give a place to the other
+lens's ranking (`DreamArrangement.Blend`); a `wander` page that opens with lookup's top hit is its use.
+The limits stay 12 rows, 32,768 bytes, 8 calls and 1,536 tokens, where the bound was measured at 200, 240,000, 80
+and 4,096: three neighbours per new entry is already a share of any window, and the reopened dreams scale with it,
+three per 200 rows and at least one. A default-sized dream reads at most about a dozen new entries, unmeasured.
+
+**Why.** A dream runs again and again over new and old entries, so its own tokens count. Without the bound an
+increment's windows grew from 6 to 12 and a tenth of the memory cost more than the base over half; with it an increment
+held five windows (X2's last, six) and cost about what the base did. Soft is a precision and marking choice, not a
+measured win: its right share led Hard and Off in every final reading, 1.7 to 1.8 points pooled, one recipe's generation
+spread, on one chain per arm, and not at the two earlier checkpoints; Off led or tied on right per 1k in four of five readings
+for 72% of Soft's input, and neither Hard nor Off ran under the bound. Compact linked rows read 1.76 to plain rows'
+1.64 right per 1k over two generations for 64% of the input; X1 trailed on right share in two readings, and X put gold
+on the fewest first pages on 12-18.
+
+**Rejected.** Defaults at the measured sizes: a 240,000-byte prompt does not fit a small local model, and the limits
+are a budget every recipe shares. Kept as arms on `measure/dreaming-arms-dec19`: the self-marked recipe (36% less
+input, lost wander precision); folding cited originals on the page and ordering it newest first (nothing added to the
+blend); reviewing an intuition only beside a touching entry (the bound had already cut reviews to at most 3% of a
+dream's input); an entry replacing the earlier dreams it cites (6 folded in five increments, inside noise), or with
+those dreams reopened by each new entry's neighbours (below X1 in every final reading for 27% more input).
+
+**Open.** Whether to dream at all is not shown either way. No dream has beaten the originals beyond their own
+day-to-day spread: they read 1.82 on 12-18 and 1.95 on 12-19 under the same reader and pages, the `gpt-6.3-astra`
+dreams 1.94 to 2.06 on 12-18 only, and every Claude Sonnet 5.5 dream below that day's originals. Every reading
+used blended wander pages (Mw), so a plain wander page over a dream is unread. Recommend dreaming only under D398's
+rule, against the same day's originals.

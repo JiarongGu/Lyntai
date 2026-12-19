@@ -14,6 +14,8 @@ public class DreamingTests
     private readonly DreamProvider _second = new("second");
 
     private static readonly DreamSourcePolicy Observations = new(Grade: _ => MemoryGrade.Associative);
+    // These tests hold the journal's invariants on the full-row recipe they were written for.
+    private static readonly DreamOptions Reflect = new("reflect") { Recipe = DreamRecipe.Checked };
 
     [Fact]
     public async Task A_graph_fold_removes_just_the_cited_nodes_and_their_vectors()
@@ -42,7 +44,7 @@ public class DreamingTests
         _first.Replies.Enqueue(new("""
             {"changes":[{"kind":"topic","text":"Two queues","reason":"pair","evidence":[{"source":1},{"source":2}]}]}
             """, ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect", DeleteOriginals: true))));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, Reflect with { DeleteOriginals = true })));
         Assert.Equal("rare detail", Assert.Single((await journal.ReadAsync(book)).Sources).Text);
         Assert.Equal(1, await CountVectors());
         var owner = (IPortableMemoryGraphStore)host.GetRequiredService<IMemoryGraphStore>();
@@ -99,7 +101,7 @@ public class DreamingTests
         var calls = vectors.Calls;
         Assert.True(calls > 0);
         var book = await journal.CreateAsync(new("t", "s", GraphEngine: engine.Name));
-        await journal.DreamAsync(book, new("reflect", WindowSize: 2, MaxCalls: 1));
+        await journal.DreamAsync(book, Reflect with { WindowSize = 2, MaxCalls = 1 });
         var data = Assert.Single(_first.Calls).Messages.Last().Content;
         Assert.Contains("plum", data);
         Assert.Equal(calls, vectors.Calls);
@@ -126,7 +128,7 @@ public class DreamingTests
         _first.Replies.Enqueue(new("""
             {"changes":[{"kind":"topic","text":"Archive access details","reason":"related","evidence":[{"source":1},{"source":2}]}]}
             """, ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, Reflect)));
         var snapshot = await journal.ReadAsync(book);
         foreach (var arm in Enum.GetValues<DreamReading>())
         {
@@ -149,7 +151,7 @@ public class DreamingTests
         var journal = host.GetRequiredService<DreamJournal>();
         var book = await Seed(host);
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, Reflect)));
         var snapshot = await journal.ReadAsync(book);
         var graph = await snapshot.BuildAsync();
         var original = Assert.Single((await graph.RecallAsync(new("task", "a", "runner")
@@ -182,7 +184,7 @@ public class DreamingTests
             {"changes":[{"kind":"link","text":"Similar failures","reason":"shared path","evidence":[{"source":1},{"source":4}]},
                         {"kind":"link","text":"Extra","reason":"x","evidence":[{"source":1},{"source":2},{"source":3}]}]}
             """, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("reflect"));
+        var plan = await journal.DreamAsync(book, Reflect);
         Assert.Equal("link", Assert.Single(plan.After.Changes).Kind);
         Assert.True(await journal.ApplyAsync(plan));
         var snapshot = await journal.ReadAsync(book);
@@ -197,6 +199,74 @@ public class DreamingTests
     }
 
     [Fact]
+    public async Task A_hit_lists_its_dreamed_associations_with_the_text_the_dream_gave_them()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"link","text":"Check the path before rerunning","evidence":[{"source":1},{"source":4}]},
+                        {"kind":"topic","text":"Diagnosing command discovery","evidence":[{"source":1},{"source":3}]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, Reflect)));
+        var snapshot = await journal.ReadAsync(book);
+        var graph = await snapshot.BuildAsync();
+        async Task<MemoryItem> Hit(DreamGraph g, string term) =>
+            Assert.Single((await g.RecallAsync(new("task", "a", term) { Lens = MemoryLenses.Lookup })).Items);
+        var (runner, inspect) = (await Hit(graph, "runner"), await Hit(graph, "inspect"));
+        var seen = Assert.Single(graph.AssociationsOf(runner.Reference));
+        Assert.Equal((inspect.Reference, "Check the path before rerunning"), (seen.To, seen.Text));
+        Assert.Equal(runner.Reference, Assert.Single(graph.AssociationsOf(inspect.Reference)).To);
+        var refinements = await snapshot.BuildAsync(DreamReading.Refinements);
+        Assert.Empty(refinements.AssociationsOf((await Hit(refinements, "runner")).Reference));
+    }
+
+    [Fact]
+    public async Task A_blended_page_gives_some_places_to_the_other_lens_and_shows_no_entry_twice()
+    {
+        using var db = new TempDb();
+        using var host = Host(db);
+        var engine = host.GetRequiredService<IMemoryEngineFactory>().Get("work/graph");
+        foreach (var text in new[] { "the north path is closed", "path repairs start monday",
+            "a ballad about the path and the long winding road", "path path path signs" })
+            await engine.RememberAsync(new("task", "a", text));
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await journal.CreateAsync(new("task", "a", GraphEngine: engine.Name));
+        var graph = await (await journal.ReadAsync(book)).BuildAsync();
+        // Opening one entry under wander reinforces it there; lookup ranks without retrievability, so the two differ.
+        var closed = Assert.Single((await graph.RecallAsync(new("task", "a", "closed") { Lens = MemoryLenses.Lookup })).Items);
+        for (var i = 0; i < 5; i++)
+            await graph.ExpandAsync(new MemoryExpansion(closed.Reference) { Lens = MemoryLenses.Wander });
+        var wander = new MemoryQuery("task", "a", "path", Limit: 3, Detail: MemoryDetail.Full) { Lens = MemoryLenses.Wander };
+        var lookup = wander with { Lens = MemoryLenses.Lookup };
+        async Task<List<string>> Page(MemoryQuery q, DreamBlend? blend = null) =>
+            [.. (await graph.RecallAsync(q, blend == null ? null : new DreamArrangement { Blend = blend })).Items.Select(i => i.Content!)];
+        // DreamBlend's contract: Count places at the head when Lead, else after the query's own ranking fills the rest.
+        static List<string> Expected(List<string> own, List<string> other, int count, bool lead) =>
+            [.. (lead ? other.Take(count).Concat(own).Concat(other.Skip(count))
+                : own.Take(3 - count).Concat(other).Concat(own.Skip(3 - count))).Distinct().Take(3)];
+        var (own, other) = (await Page(wander), await Page(lookup));
+        Assert.Equal(3, own.Count);
+        Assert.NotEqual(own, other);
+        Assert.Equal(own, await Page(wander, null));
+        Assert.Equal(own, [.. (await graph.RecallAsync(wander, new DreamArrangement())).Items.Select(i => i.Content!)]);
+        var led = await Page(wander, new(MemoryLenses.Lookup, 2, Lead: true));
+        Assert.Equal(Expected(own, other, 2, true), led);
+        Assert.NotEqual(own, led);
+        var given = await Page(lookup, new(MemoryLenses.Wander, 1));
+        Assert.Equal(Expected(other, own, 1, false), given);
+        Assert.NotEqual(other, given);
+        var all = await Page(wander with { Limit = 12 }, new(MemoryLenses.Lookup, 12, Lead: true));
+        Assert.Equal(all.Distinct().Count(), all.Count);
+        // The engine's cut: an entry past the budget is skipped and a later one that fits still takes the place.
+        var budget = led[0].Length + led[2].Length;
+        Assert.True(led[1].Length > led[2].Length);
+        var tight = await Page(wander with { CharBudget = budget }, new(MemoryLenses.Lookup, 2, Lead: true));
+        Assert.Equal([led[0], led[2]], tight);
+    }
+
+    [Fact]
     public async Task Grouping_brings_a_distant_entry_back_across_windows()
     {
         using var db = new TempDb();
@@ -205,7 +275,7 @@ public class DreamingTests
         var notes = host.GetRequiredService<ICuratedMemoryStore>();
         foreach (var text in new[] { "quartz archive", "check bananas", "buy bananas", "quartz failed" })
             await notes.AddAsync("note", text, taskKey: "task", scope: "a");
-        await journal.DreamAsync(await journal.CreateAsync(new("task", "a")), new("reflect", WindowSize: 2));
+        await journal.DreamAsync(await journal.CreateAsync(new("task", "a")), Reflect with { WindowSize = 2 });
         Assert.Contains(_first.Calls, r => r.Messages.Last().Content!.Contains("quartz archive") &&
             r.Messages.Last().Content!.Contains("quartz failed"));
     }
@@ -260,7 +330,7 @@ public class DreamingTests
         var book = await Seed(host);
         var journal = host.GetRequiredService<DreamJournal>();
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("reflect"));
+        var plan = await journal.DreamAsync(book, Reflect);
         Assert.DoesNotContain(plan.After.Changes, c => c.Kind == "merge");
         Assert.True(await journal.ApplyAsync(plan));
         var graph = await (await journal.ReadAsync(book)).BuildAsync();
@@ -309,7 +379,7 @@ public class DreamingTests
         var journal = host.GetRequiredService<DreamJournal>();
         var book = await Seed(host);
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, Reflect)));
         var reading = await (await journal.ReadAsync(book)).BuildAsync();
         using var buffer = new StringWriter();
         await reading.Index.ExportAsync("task", "a", buffer);
@@ -329,7 +399,7 @@ public class DreamingTests
         await chat.AppendMessageAsync("session", "assistant", "cached answer", """{"cache":true}""");
         var selection = await journal.CreateAsync(new("task", "a", "session", engine.Name));
         _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(selection, new("reflect"));
+        var plan = await journal.DreamAsync(selection, Reflect);
         Assert.Equal(5, plan.Before.Sources.Length);
         Assert.Equal("original observation", Assert.Single(plan.Before.Sources, s => s.Kind == "graph").Text);
         var prompt = _first.Calls.Last().Messages.Last().Content;
@@ -376,7 +446,7 @@ public class DreamingTests
             var dreams = host.GetRequiredService<DreamJournal>();
             _first.Replies.Enqueue(new("", ProviderVerdict.Failed));
             _second.Replies.Enqueue(new(Answer, ProviderVerdict.Ok, new(54, 32)));
-            var plan = await dreams.DreamAsync(book, new("reflect"));
+            var plan = await dreams.DreamAsync(book, Reflect);
             var request = Assert.Single(_second.Calls);
             Assert.NotNull(request.JsonSchema);
             Assert.Equal(ProviderConsumers.Memory, request.Consumer);
@@ -433,7 +503,7 @@ public class DreamingTests
         using var host = Host(db);
         var journal = host.GetRequiredService<DreamJournal>();
         _first.Replies.Enqueue(new(text, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(await Seed(host), new("reflect"));
+        var plan = await journal.DreamAsync(await Seed(host), Reflect);
         Assert.Empty(plan.After.Changes);
         Assert.NotNull(Assert.Single(plan.After.Calls).Issue);
         Assert.False(await journal.ApplyAsync(plan));
@@ -449,7 +519,7 @@ public class DreamingTests
         var notes = host.GetRequiredService<ICuratedMemoryStore>();
         var duplicate = await notes.AddAsync("note", "probe the command path", taskKey: "task", scope: "a");
         _first.Replies.Enqueue(new("", ProviderVerdict.Refused));
-        var plan = await journal.DreamAsync(book, new("reflect"));
+        var plan = await journal.DreamAsync(book, Reflect);
         Assert.Equal("merge", Assert.Single(plan.After.Changes).Kind);
         Assert.NotNull(Assert.Single(plan.After.Calls).Issue);
         Assert.True(await journal.ApplyAsync(plan));
@@ -484,7 +554,7 @@ public class DreamingTests
             """, ProviderVerdict.Ok));
         var store = (IPortableMemoryGraphStore)host.GetRequiredService<IMemoryGraphStore>();
         var before = await store.ExportAsync(engine.Name, "task", "a");
-        var plan = await journal.DreamAsync(book, new("reflect"));
+        var plan = await journal.DreamAsync(book, Reflect);
         Assert.Equal(2, plan.Before.Sources.Length);
         Assert.Contains(plan.Before.Sources, s => s.Text == "fixed path");
         Assert.Contains(plan.Before.Sources, s => s.Text == "check command path");
@@ -498,7 +568,7 @@ public class DreamingTests
         using var db = new TempDb();
         using var host = Host(db);
         _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
-        await host.GetRequiredService<DreamJournal>().DreamAsync(await Seed(host), new("reflect"));
+        await host.GetRequiredService<DreamJournal>().DreamAsync(await Seed(host), Reflect);
         var instructions = Assert.Single(_first.Calls).Messages.First(m => m.Role == "system").Content;
         Assert.Contains("independent episodes", instructions);
         Assert.Contains("one episode", instructions);
@@ -512,7 +582,7 @@ public class DreamingTests
         using var host = Host(db, Observations);
         var journal = host.GetRequiredService<DreamJournal>();
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(await Seed(host), new("reflect"));
+        var plan = await journal.DreamAsync(await Seed(host), Reflect);
         Assert.True(await journal.ApplyAsync(plan));
         var graph = await (await journal.ReadAsync(plan.Before.Book)).BuildAsync();
 
@@ -565,7 +635,7 @@ public class DreamingTests
         var journal = host.GetRequiredService<DreamJournal>();
         var notes = host.GetRequiredService<ICuratedMemoryStore>();
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("reflect"));
+        var plan = await journal.DreamAsync(book, Reflect);
         var note = (await notes.ListAsync(taskKey: "task", scope: "a", enabledOnly: true)).First();
         Assert.True(await notes.UpdateAsync(note.Id, content: note.Content));
         Assert.False(await journal.ApplyAsync(plan));
@@ -582,7 +652,7 @@ public class DreamingTests
             {"changes":[{"kind":"rule","text":"Check the path","reason":"common failure","evidence":[{"source":1},{"source":2}]},
                         {"kind":"topic","text":"Unseen","reason":"invented","evidence":[{"source":1},{"source":5}]}]}
             """, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("reflect"));
+        var plan = await journal.DreamAsync(book, Reflect);
         var rule = Assert.Single(plan.After.Changes);
         Assert.Equal("rule", rule.Kind);
         Assert.Equal("runner failed on a bad path", rule.Evidence[0].Quote);
@@ -598,7 +668,7 @@ public class DreamingTests
         var journal = host.GetRequiredService<DreamJournal>();
         _first.Replies.Enqueue(new("", ProviderVerdict.Failed, new(17, 2)));
         _second.Replies.Enqueue(new("", ProviderVerdict.NotConfigured));
-        var plan = await journal.DreamAsync(await Seed(host), new("reflect"));
+        var plan = await journal.DreamAsync(await Seed(host), Reflect);
         Assert.Single(_second.Calls);
         var call = Assert.Single(plan.After.Calls);
         Assert.Equal("Failed", call.Issue);
@@ -621,7 +691,7 @@ public class DreamingTests
               {"kind":"topic","text":"Last","reason":"related","evidence":[{"source":2},{"source":3}]}
             ]}
             """, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(await Seed(host), new("reflect"));
+        var plan = await journal.DreamAsync(await Seed(host), Reflect);
         Assert.Equal(["First", "Last"], plan.After.Changes.Select(c => c.Text));
         Assert.True(await journal.ApplyAsync(plan));
         var saved = await journal.ReadAsync(plan.Before.Book);
@@ -639,7 +709,7 @@ public class DreamingTests
         using var db = new TempDb();
         using var host = Host(db);
         var journal = host.GetRequiredService<DreamJournal>();
-        var plan = await journal.DreamAsync(await Seed(host), new("reflect", WindowSize: window));
+        var plan = await journal.DreamAsync(await Seed(host), Reflect with { WindowSize = window });
         Assert.Equal(calls, _first.Calls.Count);
         Assert.Equal(calls, plan.After.Calls.Length);
     }
@@ -653,7 +723,7 @@ public class DreamingTests
         await notes.AddAsync("note", "same", taskKey: "task", scope: "a");
         await notes.AddAsync("note", "same", taskKey: "task", scope: "a");
         var journal = host.GetRequiredService<DreamJournal>();
-        var plan = await journal.DreamAsync(await journal.CreateAsync(new("task", "a")), new("reflect"));
+        var plan = await journal.DreamAsync(await journal.CreateAsync(new("task", "a")), Reflect);
         Assert.Equal("merge", Assert.Single(plan.After.Changes).Kind);
         Assert.Empty(_first.Calls);
     }
@@ -666,7 +736,8 @@ public class DreamingTests
         var book = await Seed(host);
         var huge = new string('海', 8000);
         await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", huge, taskKey: "task", scope: "a");
-        var plan = await host.GetRequiredService<DreamJournal>().DreamAsync(book, new("reflect"));
+        _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        var plan = await host.GetRequiredService<DreamJournal>().DreamAsync(book, Reflect);
         Assert.Contains(plan.Before.Sources, s => s.Text == huge);
         var request = Assert.Single(_first.Calls);
         Assert.True(RequestBytes(request) <= 32768);
@@ -687,10 +758,11 @@ public class DreamingTests
         var book = await Seed(host);
         var chat = host.GetRequiredService<IConversationStore>();
         for (int i = 0; i < 16; i++) await chat.AppendMessageAsync("session", "user", $"entry {i}");
-        var plan = await host.GetRequiredService<DreamJournal>().DreamAsync(book, new("reflect", WindowSize: 2));
+        var plan = await host.GetRequiredService<DreamJournal>().DreamAsync(book, Reflect with { WindowSize = 2 });
         Assert.Equal(8, _first.Calls.Count);
         Assert.Equal(8, plan.After.Calls.Length);
-        Assert.Equal(4, plan.After.SkippedSources);
+        // No window answered, so every source is still unread.
+        Assert.Equal(plan.Before.Sources.Length, plan.After.SkippedSources);
         Assert.All(plan.After.Calls, call => Assert.Equal(DreamCallStatus.InvalidResponse, call.Status));
     }
 
@@ -705,7 +777,8 @@ public class DreamingTests
         for (int i = 0; i < 6; i++)
             await chat.AppendMessageAsync("input", "user", $"{i} {new string('海', 100)}");
         var book = await journal.CreateAsync(new("task", "a", "input"));
-        var options = new DreamOptions("reflect", MaxTokens: 89, MaxPromptBytes: 3400, MaxCalls: 2);
+        var options = Reflect with { MaxTokens = 89, MaxPromptBytes = 3400, MaxCalls = 2 };
+        for (var i = 0; i < 2; i++) _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
         var plan = await journal.DreamAsync(book, options);
         Assert.Equal(2, _first.Calls.Count);
         Assert.Equal(2, plan.After.SkippedSources);
@@ -734,13 +807,212 @@ public class DreamingTests
         _first.Replies.Enqueue(new("""
             {"changes":[{"kind":"topic","text":"Command discovery","reason":"same tool","evidence":[{"source":1,"quote":"probe"},{"source":2,"quote":"inspect"}]}]}
             """, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("reflect", WindowSize: 2));
+        var plan = await journal.DreamAsync(book, Reflect with { WindowSize = 2 });
         Assert.Equal(3, plan.After.Calls.Length);
         Assert.NotNull(plan.After.Calls[0].Issue);
         var page = Assert.Single(plan.After.Changes);
         Assert.Equal(1, page.CallIndex);
         Assert.All(page.Evidence, e => Assert.StartsWith("note/", e.Key));
         Assert.True(await journal.ApplyAsync(plan));
+    }
+
+    [Fact]
+    public async Task Compact_rows_state_a_shared_field_once_and_keep_text_unescaped()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var book = await Seed(host);
+        await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", "海 path", taskKey: "task", scope: "a");
+        await host.GetRequiredService<DreamJournal>().DreamAsync(book, new("reflect") { Recipe = DreamRecipe.CompactRows });
+        var data = Assert.Single(_first.Calls).Messages.Last().Content!;
+        Assert.Contains("海 path", data);
+        using var doc = System.Text.Json.JsonDocument.Parse(data);
+        Assert.Equal(["date"], doc.RootElement.GetProperty("same").EnumerateObject().Select(p => p.Name));
+        var rows = doc.RootElement.GetProperty("rows").EnumerateArray().ToArray();
+        Assert.Equal(5, rows.Length);
+        Assert.All(rows, row => Assert.Equal(["source", "kind", "text"], row.EnumerateObject().Select(p => p.Name)));
+        Assert.Equal("note", rows[4].GetProperty("kind").GetString());
+        Assert.Equal(5, rows[4].GetProperty("source").GetInt32());
+    }
+
+    [Fact]
+    public async Task Linked_rows_show_known_links_both_ways_and_a_link_needs_its_use()
+    {
+        using var db = new TempDb();
+        var related = new Dictionary<string, string[]>();
+        using var host = Host(db, Observations with { Related = s => related.GetValueOrDefault(s.Key, []) });
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await Seed(host);
+        var keys = (await journal.ReadAsync(book)).Sources.Select(s => s.Key).ToArray();
+        related[keys[2]] = [keys[3], "note/elsewhere"];
+        _first.Replies.Enqueue(new("""
+            {"changes":[
+              {"kind":"link","text":"Same path","evidence":[{"source":1},{"source":4}]},
+              {"kind":"link","text":"Both failed on a path","use":"Check the path before rerunning a failed job","evidence":[{"source":1},{"source":2}]}
+            ]}
+            """, ProviderVerdict.Ok));
+        var plan = await journal.DreamAsync(book, new("reflect") { Recipe = DreamRecipe.CompactRows | DreamRecipe.LinkedRows | DreamRecipe.LinkUse });
+        var request = Assert.Single(_first.Calls);
+        Assert.Contains("\"use\"", request.JsonSchema);
+        using var doc = System.Text.Json.JsonDocument.Parse(request.Messages.Last().Content!);
+        int[] Linked(int row) => doc.RootElement.GetProperty("rows")[row].TryGetProperty("linked", out var l)
+            ? [.. l.EnumerateArray().Select(e => e.GetInt32())] : [];
+        Assert.Equal([[], [], [4], [3]], Enumerable.Range(0, 4).Select(Linked));
+        var link = Assert.Single(plan.After.Changes);
+        Assert.Equal("Both failed on a path Use: Check the path before rerunning a failed job", link.Text);
+    }
+
+    [Fact]
+    public async Task An_increment_dreams_only_new_entries_beside_their_neighbours_and_keeps_the_rest()
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        foreach (var text in new[] { "quartz archive", "check bananas", "buy bananas", "quartz failed" })
+            await notes.AddAsync("note", text, taskKey: "task", scope: "a");
+        var book = await journal.CreateAsync(new("task", "a"));
+        var options = new DreamOptions("reflect", WindowSize: 2) { Recipe = DreamRecipe.CompactRows | DreamRecipe.LinkedRows | DreamRecipe.LinkUse };
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"link","text":"Quartz","use":"Check the archive when quartz fails","evidence":[{"source":1},{"source":2}]}]}
+            """, ProviderVerdict.Ok));
+        _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, options)));
+        var earlier = _first.Calls.Count;
+        await notes.AddAsync("note", "quartz restored", taskKey: "task", scope: "a");
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Quartz failed, then was restored","evidence":[{"source":2},{"source":3}]}]}
+            """, ProviderVerdict.Ok));
+        var plan = await journal.DreamAsync(book, options with { WindowSize = 3, Recipe = options.Recipe | DreamRecipe.Increment });
+        var data = Assert.Single(_first.Calls.Skip(earlier)).Messages.Last().Content!;
+        Assert.Contains("quartz restored", data);
+        Assert.DoesNotContain("bananas", data);
+        using var doc = System.Text.Json.JsonDocument.Parse(data);
+        Assert.Equal(2, doc.RootElement.GetProperty("rows")[0].GetProperty("linked")[0].GetInt32());
+        Assert.Equal(0, plan.After.SkippedSources);
+        Assert.True(await journal.ApplyAsync(plan));
+        Assert.Equal(["link", "topic"], (await journal.ReadAsync(book)).Active!.Outputs.Select(c => c.Kind));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_increment_can_bring_only_each_new_entrys_nearest_neighbours(bool nearest)
+    {
+        using var db = new TempDb();
+        using var host = Host(db, Observations);
+        var journal = host.GetRequiredService<DreamJournal>();
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        foreach (var text in new[] { "quartz archive", "plum orchard", "check bananas", "quartz failed", "plum jam", "buy bananas" })
+            await notes.AddAsync("note", text, taskKey: "task", scope: "a");
+        var book = await journal.CreateAsync(new("task", "a"));
+        // Room for every source and the reopened topic, so only the recipe decides what a window holds.
+        var options = new DreamOptions("reflect", WindowSize: 9) { Recipe = DreamRecipe.CompactRows | DreamRecipe.LinkedRows | DreamRecipe.LinkUse };
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"topic","text":"Quartz archive failed","evidence":[{"source":1},{"source":4}]}]}
+            """, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, options)));
+        var earlier = _first.Calls.Count;
+        foreach (var text in new[] { "quartz restored", "ripe bananas" })
+            await notes.AddAsync("note", text, taskKey: "task", scope: "a");
+        var recipe = options.Recipe | DreamRecipe.Increment | (nearest ? DreamRecipe.NearestOnly : 0);
+        _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        var plan = await journal.DreamAsync(book, options with { Recipe = recipe });
+        var data = Assert.Single(_first.Calls.Skip(earlier)).Messages.Last().Content!;
+        Assert.All(new[] { "quartz restored", "ripe bananas", "quartz failed", "check bananas", "buy bananas" }, t => Assert.Contains(t, data));
+        Assert.Equal(!nearest, data.Contains("plum"));
+        Assert.Equal(0, plan.After.SkippedSources);
+    }
+
+    [Fact]
+    public async Task The_default_recipe_dreams_a_base_then_only_what_was_added_across_restart_and_undo()
+    {
+        using var db = new TempDb();
+        var options = new DreamOptions("reflect");
+        long book;
+        Guid first;
+        using (var host = Host(db, Observations))
+        {
+            book = await Seed(host);
+            var journal = host.GetRequiredService<DreamJournal>();
+            _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
+            var plan = await journal.DreamAsync(book, options);
+            Assert.Equal(3, plan.After.Changes.Length);
+            Assert.Empty(plan.After.Deferred);
+            Assert.True(await journal.ApplyAsync(plan));
+            first = plan.After.Id;
+        }
+        using var reopened = Host(db, Observations);
+        var dreams = reopened.GetRequiredService<DreamJournal>();
+        Assert.Equal(first, (await dreams.ReadAsync(book)).Active!.Id);
+        var earlier = _first.Calls.Count;
+        var idle = await dreams.DreamAsync(book, options);
+        Assert.Equal(earlier, _first.Calls.Count);
+        Assert.False(await dreams.ApplyAsync(idle));
+        await reopened.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", "probe the runner path again", taskKey: "task", scope: "a");
+        _first.Replies.Enqueue(new("""
+            {"changes":[{"kind":"link","text":"Same path","use":"Check the path before rerunning","evidence":[{"source":1},{"source":2}]}]}
+            """, ProviderVerdict.Ok));
+        var next = await dreams.DreamAsync(book, options);
+        var data = Assert.Single(_first.Calls.Skip(earlier)).Messages.Last().Content!;
+        Assert.Contains("probe the runner path again", data);
+        Assert.DoesNotContain("Diagnosing command discovery", data);
+        Assert.Equal("link", Assert.Single(next.After.Changes).Kind);
+        Assert.Empty(next.After.Deferred);
+        Assert.True(await dreams.ApplyAsync(next));
+        var saved = await dreams.ReadAsync(book);
+        Assert.Equal(4, saved.Active!.Outputs.Count());
+        Assert.True(await dreams.UndoAsync(book, next.After.Id, saved.Revision));
+        Assert.Equal(first, (await dreams.ReadAsync(book)).Active!.Id);
+    }
+
+    private async Task<(ServiceProvider Host, DreamJournal Journal, long Book)> Quartz(TempDb db, string answer)
+    {
+        var host = Host(db, Observations);
+        var notes = host.GetRequiredService<ICuratedMemoryStore>();
+        foreach (var i in Enumerable.Range(1, 6))
+            await notes.AddAsync("note", $"quartz {i}", taskKey: "task", scope: "a");
+        var journal = host.GetRequiredService<DreamJournal>();
+        var book = await journal.CreateAsync(new("task", "a"));
+        _first.Replies.Enqueue(new(answer, ProviderVerdict.Ok));
+        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, new("reflect"))));
+        await notes.AddAsync("note", "quartz omega", taskKey: "task", scope: "a");
+        _first.Replies.Enqueue(new("""{"changes":[]}""", ProviderVerdict.Ok));
+        return (host, journal, book);
+    }
+
+    private System.Text.Json.JsonElement[] LastRows()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(_first.Calls.Last().Messages.Last().Content!);
+        return [.. doc.RootElement.GetProperty("rows").EnumerateArray().Select(r => r.Clone())];
+    }
+
+    [Fact]
+    public async Task The_default_brings_each_new_entry_at_most_three_read_neighbours()
+    {
+        using var db = new TempDb();
+        var (host, journal, book) = await Quartz(db, """
+            {"changes":[{"kind":"link","text":"Quartz","use":"Compare the two","evidence":[{"source":1},{"source":2}]}]}
+            """);
+        using var _ = host;
+        await journal.DreamAsync(book, new("reflect"));
+        var rows = LastRows();
+        Assert.Equal(4, rows.Length);
+        Assert.Contains(rows, r => r.GetProperty("text").GetString() == "quartz omega");
+    }
+
+    [Theory]
+    [InlineData(12, 1)]
+    [InlineData(200, 3)]
+    public async Task A_window_reopens_earlier_dreams_in_the_share_measured_at_two_hundred_rows(int window, int reopened)
+    {
+        using var db = new TempDb();
+        var topics = string.Join(',', Enumerable.Range(1, 5).Select(i =>
+            $$"""{"kind":"topic","text":"Quartz topic {{i}}","evidence":[{"source":{{i}}},{"source":{{i + 1}}}]}"""));
+        var (host, journal, book) = await Quartz(db, $$"""{"changes":[{{topics}}]}""");
+        using var _ = host;
+        await journal.DreamAsync(book, new("reflect", WindowSize: window));
+        Assert.Equal(reopened, LastRows().Count(r => r.GetProperty("kind").GetString() == "dream"));
     }
 
     [Fact]
@@ -753,11 +1025,11 @@ public class DreamingTests
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
         _first.Replies.Enqueue(new(Answer.Replace("Inspect", "Verify"), ProviderVerdict.Ok));
         _first.Replies.Enqueue(new(Answer.Replace("Inspect", "Review"), ProviderVerdict.Ok));
-        var first = await journal.DreamAsync(book, new("reflect"));
-        var competing = await journal.DreamAsync(book, new("reflect"));
+        var first = await journal.DreamAsync(book, Reflect);
+        var competing = await journal.DreamAsync(book, Reflect);
         Assert.True(await journal.ApplyAsync(first));
         Assert.False(await journal.ApplyAsync(competing));
-        var next = await journal.DreamAsync(book, new("reflect"));
+        var next = await journal.DreamAsync(book, Reflect);
         Assert.Equal(first.After.Id, next.Before.Active!.Id);
         Assert.Contains("Inspect shared", _first.Calls.Last().Messages.Last().Content);
         Assert.True(await journal.ApplyAsync(next));
@@ -782,14 +1054,14 @@ public class DreamingTests
         var book = await Seed(host);
         var journal = host.GetRequiredService<DreamJournal>();
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        var first = await journal.DreamAsync(book, new("reflect"));
+        var first = await journal.DreamAsync(book, Reflect);
         Assert.True(await journal.ApplyAsync(first));
         var notes = host.GetRequiredService<ICuratedMemoryStore>();
         var later = await notes.AddAsync("note", "temporary observation", taskKey: "task", scope: "a");
         _first.Replies.Enqueue(new("""
             {"changes":[{"kind":"rule","text":"Later rule","reason":"two incidents","evidence":[{"source":1},{"source":5}]}]}
             """, ProviderVerdict.Ok));
-        var next = await journal.DreamAsync(book, new("reflect"));
+        var next = await journal.DreamAsync(book, Reflect);
         Assert.True(await journal.ApplyAsync(next));
         Assert.True(edit ? await notes.UpdateAsync(later, content: "revised observation") : await notes.RemoveAsync(later));
         var changed = await journal.ReadAsync(book);
@@ -822,9 +1094,9 @@ public class DreamingTests
             {"changes":[{"kind":"rule","text":"Verify shared path","reason":"clarification","revises":5,
             "evidence":[{"source":5},{"source":3}]}]}
             """, ProviderVerdict.Ok));
-        var first = await journal.DreamAsync(book, new("reflect"));
+        var first = await journal.DreamAsync(book, Reflect);
         Assert.True(await journal.ApplyAsync(first));
-        var second = await journal.DreamAsync(book, new("reflect"));
+        var second = await journal.DreamAsync(book, Reflect);
         Assert.True(await journal.ApplyAsync(second));
         await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", first.After.Changes[0].Text,
             taskKey: "task", scope: "a");
@@ -849,10 +1121,10 @@ public class DreamingTests
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
         _first.Replies.Enqueue(new(Answer.Replace("Inspect", "Verify"), ProviderVerdict.Ok));
         _first.Replies.Enqueue(new(Answer.Replace("Inspect", "Review"), ProviderVerdict.Ok));
-        var first = await journal.DreamAsync(book, new("reflect"));
+        var first = await journal.DreamAsync(book, Reflect);
         Assert.True(await journal.ApplyAsync(first));
-        var left = await journal.DreamAsync(book, new("reflect"));
-        var right = await journal.DreamAsync(book, new("reflect"));
+        var left = await journal.DreamAsync(book, Reflect);
+        var right = await journal.DreamAsync(book, Reflect);
 
         // Grading the final note follows the last store read in each writer.
         using var barrier = new Barrier(2);
@@ -907,7 +1179,7 @@ public class DreamingTests
         var book = await Seed(host);
         var journal = host.GetRequiredService<DreamJournal>();
         var before = await journal.ReadAsync(book);
-        var pending = journal.DreamAsync(book, new("reflect", WindowSize: 2));
+        var pending = journal.DreamAsync(book, Reflect with { WindowSize = 2 });
         await paused.Started.Task.WaitAsync(TimeSpan.FromSeconds(15));
         var notes = host.GetRequiredService<ICuratedMemoryStore>();
         var removed = (await notes.ListAsync("note", true, "task", "a")).First();
@@ -936,7 +1208,7 @@ public class DreamingTests
         var book = await Seed(host);
         var journal = host.GetRequiredService<DreamJournal>();
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("reflect"));
+        var plan = await journal.DreamAsync(book, Reflect);
         Assert.True(await journal.ApplyAsync(plan));
         await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", plan.After.Changes[0].Text,
             taskKey: "task", scope: "a");
@@ -956,7 +1228,7 @@ public class DreamingTests
         _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
         var book = await Seed(host);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            journal.DreamAsync(book, new("reflect"), cancel.Token));
+            journal.DreamAsync(book, Reflect, cancel.Token));
         Assert.Null((await journal.ReadAsync(book)).Active);
     }
 }

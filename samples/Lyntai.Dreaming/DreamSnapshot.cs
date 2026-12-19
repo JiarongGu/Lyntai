@@ -20,7 +20,52 @@ public sealed record DreamScope(string TaskKey, string Scope, string? ThreadId =
 /// requested tokens and the pass by named-client calls. Null uses 12 records or 1536 tokens.
 /// The host's route and provider determine retries and billing.</summary>
 public sealed record DreamOptions(string ClientName, int? WindowSize = null, int? MaxTokens = null,
-    int MaxPromptBytes = 32768, int MaxCalls = 8, bool DeleteOriginals = false);
+    int MaxPromptBytes = 32768, int MaxCalls = 8, bool DeleteOriginals = false)
+{
+    /// <summary>Recipe variants, alone or together. The default is <see cref="DreamRecipe.Incremental"/>.</summary>
+    public DreamRecipe Recipe { get; init; } = DreamRecipe.Incremental;
+
+    /// <summary>How hard the separate check is on each proposal. The default is Soft; deleting originals refuses Off.</summary>
+    public DreamCheck Check { get; init; } = DreamCheck.Soft;
+}
+
+/// <summary>How hard the separate check judges a proposal against its sources. Every level but Off checks a fold
+/// that deletes its originals for each source's fact and reason.</summary>
+public enum DreamCheck
+{
+    /// <summary>Every claim is audited in detail, and a merge must keep every original it folds.</summary>
+    Hard = 0,
+    /// <summary>Only a contradiction or a misattribution rejects. A summary may leave details out unless it deletes
+    /// the originals it folds. An unsupported statement becomes an intuition.</summary>
+    Soft = 1,
+    /// <summary>No separate check. Refused with DeleteOriginals.</summary>
+    Off = 2,
+}
+
+/// <summary>Switches a host combines to measure a recipe variant against the <see cref="Incremental"/> default.
+/// A switch that would change nothing alone is refused: LinkedRows needs CompactRows, NearestOnly needs Increment.</summary>
+[Flags]
+public enum DreamRecipe
+{
+    /// <summary>No switch: full rows over every source.</summary>
+    Checked = 0,
+    /// <summary>Rows carry only number, kind, date and text, unescaped. A field every row of a window shares is stated once.</summary>
+    CompactRows = 1,
+    /// <summary>With CompactRows, a row lists the window rows already linked to it: graph links, the active
+    /// generation's links and the host's own relations (DreamSourcePolicy.Related).</summary>
+    LinkedRows = 2,
+    /// <summary>A link must state the use it enables for an agent, and the instruction carries invented examples.</summary>
+    LinkUse = 4,
+    /// <summary>Seed windows only with sources the active generation has not read, changed or deferred, oldest
+    /// first; each still gathers its nearest neighbours and the dreams it touches. The rest keep the active generation.</summary>
+    Increment = 8,
+    /// <summary>With Increment, each new entry brings only its three nearest read neighbours and a window reopens
+    /// at most three earlier dreams per 200 rows, at least one, that share its seed's words.</summary>
+    NearestOnly = 16,
+    /// <summary>The default: compact linked rows with the link contract, dreaming each increment beside its
+    /// nearest neighbours, so a dream's cost follows what was added rather than the size of the memory.</summary>
+    Incremental = CompactRows | LinkedRows | LinkUse | Increment | NearestOnly,
+}
 
 public sealed record DreamSource(string Key, string Kind, string Text, DateTimeOffset CreatedAt, long? Revision,
     MemoryGrade Grade, long? Sequence = null);
@@ -60,7 +105,8 @@ public sealed record DreamCall(string Client, string? Provider, string? Model, T
 public sealed record DreamGeneration(Guid Id, DateTimeOffset ProposedAt, ImmutableDictionary<string, string> Inputs,
     ImmutableArray<DreamChange> Changes, ImmutableArray<DreamCall> Calls)
 {
-    /// <summary>Sources omitted from model windows because of size, insufficient distinct evidence or call limits.</summary>
+    /// <summary>Sources a later dream still reads (Deferred): omitted from model windows because of size, insufficient
+    /// distinct evidence or call limits, or in a window whose call or check did not answer.</summary>
     public int SkippedSources { get; init; }
     public ImmutableArray<string> Deferred { get; init; } = [];
     public bool DeleteOriginals { get; init; }
@@ -133,6 +179,11 @@ public sealed partial class DreamSnapshot
     internal DreamState State { get; }
     internal IReadOnlyList<GraphLink> Links => _links;
     internal ImmutableDictionary<string, string> Fingerprints { get; }
+
+    /// <summary>Sources the active generation has not read as they are now, or deferred. All of them without one.</summary>
+    internal IEnumerable<string> Unread => Active is { } head
+        ? Sources.Where(s => head.Inputs.GetValueOrDefault(s.Key) != Fingerprints[s.Key] || head.Deferred.Contains(s.Key)).Select(s => s.Key)
+        : Sources.Select(s => s.Key);
     public long Book { get; }
     public long Revision => State.Revision;
     public DreamScope Selection => State.Selection;
@@ -232,7 +283,7 @@ public sealed partial class DreamSnapshot
         // An export can include edges to another scope. Only endpoints present in this reading travel.
         var links = new List<GraphLink>();
         var additions = new List<DreamEdge>();
-        void Connect(string from, string to, string forward, string reverse, MemoryRelation? relation = null)
+        void Connect(string from, string to, string forward, string reverse, MemoryRelation? relation = null, string? text = null)
         {
             if (!targets.TryGetValue(from, out var a) || !targets.TryGetValue(to, out var b) || a == b) return;
             var x = long.Parse(a.Id, CultureInfo.InvariantCulture);
@@ -243,9 +294,9 @@ public sealed partial class DreamSnapshot
                 ahead.Add(x);
             }
             if (associations || forward is "learns-from" or "groups")
-                additions.Add(new(a, b, forward, relation == null ? null : new(relation.Value, b, true)));
+                additions.Add(new(a, b, forward, relation == null ? null : new(relation.Value, b, true), text));
             if (!associations) return;
-            additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false)));
+            additions.Add(new(b, a, reverse, relation == null ? null : new(relation.Value, a, false), text));
             links.Add(new(x, y, "dream." + forward, 1, 0, 0, 0, 0));
             links.Add(new(y, x, "dream." + reverse, 1, 0, 0, 0, 0));
         }
@@ -254,7 +305,8 @@ public sealed partial class DreamSnapshot
             if (output.Kind == "link")
             {
                 if (associations)
-                    Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", output.Relation);
+                    Connect(output.Evidence[0].Key, output.Evidence[1].Key, "reminds-of", "reminds-of", output.Relation,
+                        output.DisplayText);
                 continue;
             }
             foreach (var source in output.Evidence)

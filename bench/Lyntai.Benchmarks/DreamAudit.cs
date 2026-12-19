@@ -40,7 +40,9 @@ internal static partial class DreamAgentBench
             await AnswerAsync(reader, http, await snapshot.BuildAsync(), question, 0, [], default);
 
         var basis = await Read(await journal.ReadAsync(book));
-        if (!await journal.ApplyAsync(await journal.DreamAsync(book, new("case")))) throw new InvalidDataException();
+        // The recipe this audit's records were made with, not the sample's later default (D399).
+        var options = new DreamOptions("case") { Recipe = DreamRecipe.Checked, Check = DreamCheck.Hard };
+        if (!await journal.ApplyAsync(await journal.DreamAsync(book, options))) throw new InvalidDataException();
         var fault = await journal.ReadAsync(book);
         var claim = fault.Entries.Single(e => e.Change != null);
         var before = await Read(fault);

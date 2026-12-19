@@ -384,12 +384,21 @@ every addition.
 
 - **Dreaming is available as a host recipe** in `samples/Lyntai.Dreaming` (**D398**). Approve individual
   refinements and two-way associations, revise earlier summaries and select short rules for context.
-  Call `DreamAsync` to group without embeddings and check claims and fold reasons before review.
+  Call `DreamAsync` to group without embeddings and check claims before review, and a fold's reasons whenever it
+  deletes its originals.
   Both lenses rank matching refinements alongside originals. Open a refinement to read its sources.
   Contradictions are rejected. Unsupported claims carry a visible intuition mark and a proposal
   date. Review an intuition after new evidence, a wrong answer or direct feedback. Read the
   dated outcomes with `snapshot.Score()` and rebuild dependent summaries on the next dream.
   Direct links need no explanation and keep their separate allowance on `wander`.
+  A dream runs over what was added since the last one: the default `DreamRecipe.Incremental` brings each new
+  entry beside its three nearest read neighbours, so a dream's cost follows what was added rather than the size of
+  the memory. `DreamOptions.Check` defaults to `Soft`, which rejects only a contradiction or a misattribution and
+  lets a summary leave details out; `Hard` and `Off` remain settings, and `Off` refuses a fold that deletes
+  originals. `DreamArrangement.Blend` lets a page give a place to the other lens's ranking, for example a `wander`
+  page opening with lookup's top hit. `DreamGraph.AssociationsOf` lists a hit's dreamed links with their text, and
+  `DreamSourcePolicy.Related` supplies the links notes and events lack. The recipe stays experimental: no dream has
+  been shown to beat the originals.
   Originals remain searchable by default. An explicit destructive fold removes supporting records and
   gives up undo. See `docs/memory.md` for the calls and the host's withdrawal responsibilities.
 

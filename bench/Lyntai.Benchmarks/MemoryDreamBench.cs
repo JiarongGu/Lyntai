@@ -62,7 +62,10 @@ internal static class MemoryDreamBench
         Console.WriteLine($"memory-corpus --dream: {records.Count} fixes, {passages.Count} passages, {questions.Count} held-out symptoms");
         Console.WriteLine(model ? $"chat: {SweepDoubles.ChatModel} @ {(provider == "llama" ? SweepDoubles.ChatBaseUrl : provider)}" : "exact merges only");
         var clock = Stopwatch.StartNew();
-        var plan = await journal.DreamAsync(book, model ? new("dream", WindowSize: 12, MaxTokens: 1536, MaxCalls: 16) : null);
+        // The recipe this bench's records were made with, not the sample's later default (D399).
+        var plan = await journal.DreamAsync(book, model
+            ? new("dream", WindowSize: 12, MaxTokens: 1536, MaxCalls: 16) { Recipe = DreamRecipe.Checked, Check = DreamCheck.Hard }
+            : null);
         clock.Stop();
         foreach (var call in plan.After.Calls)
             Console.WriteLine($"  {call.Provider}/{call.Model}: {call.Usage?.InputTokens} in, {call.Usage?.OutputTokens} out, {call.Issue ?? "ok"}");

@@ -39,8 +39,28 @@ internal static partial class DreamPlanner
         }}}}}
         """;
 
+    private const string CompactInstruction = "\nData: same holds the fields every row shares. Each row holds the rest.";
+    private const string LinkedInstruction = "\nlinked lists the rows already linked to a row: never link them again, build on them.";
+    private const string UseInstruction = """
+
+        Link contract: give each link a use, the concrete thing it lets an agent do, decide, check, avoid or find
+        when either side comes up again. No use, no link. Skip pairs that only share a subject, a plan and its later
+        completion with nothing learned, one incident told twice, or a later fact that only updates an earlier one.
+        Invented examples. Link [a parcel arrived broken when packed without corner guards] + [months later a framed
+        print cracked in the post], use "Before posting anything fragile, insist on corner guards; breakage repeated
+        without them." Link [a talk lost its room when the booking hold lapsed at noon] + [weeks later a workshop was
+        moved out at noon], use "Confirm room holds past noon; two events lost their rooms at that hour."
+        No link: [a garden plan in March] + [the garden planted in April].
+        """;
+
+    private static string SchemaFor(DreamRecipe recipe)
+    {
+        var extra = recipe.HasFlag(DreamRecipe.LinkUse) ? "\"use\":{\"type\":\"string\"}," : "";
+        return Schema.Replace("\"text\":{\"type\":\"string\"},", "\"text\":{\"type\":\"string\"}," + extra);
+    }
+
     private sealed record Candidate(string Kind, string Text, string? Reason, Citation?[] Evidence,
-        int? Revises = null, bool Promote = false);
+        int? Revises = null, bool Promote = false, string? Use = null);
     private sealed record Citation(int Source, string? Quote = null);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -50,12 +70,21 @@ internal static partial class DreamPlanner
     };
 
     internal static async Task<DreamGeneration> PlanAsync(DreamSnapshot before, ITextClientFactory clients,
-        DreamOptions? options, IMemoryGraphStore? index, CancellationToken ct)
+        DreamOptions? options, IMemoryGraphStore? index, CancellationToken ct,
+        Func<DreamSource, IEnumerable<string>>? related = null)
     {
         if (options is { WindowSize: <= 0 } or { MaxTokens: <= 0 } or { MaxPromptBytes: <= 0 } or { MaxCalls: <= 0 })
             throw new ArgumentOutOfRangeException(nameof(options));
+        if (options is { Recipe: var flags } && ((flags & ~DreamRecipe.Incremental) != 0 ||
+            (flags.HasFlag(DreamRecipe.LinkedRows) && !flags.HasFlag(DreamRecipe.CompactRows)) ||
+            (flags.HasFlag(DreamRecipe.NearestOnly) && !flags.HasFlag(DreamRecipe.Increment))))
+            throw new ArgumentException("LinkedRows needs CompactRows and NearestOnly needs Increment.", nameof(options));
+        if (options is { Check: var level } && (!Enum.IsDefined(level) || (options.DeleteOriginals && level == DreamCheck.Off)))
+            throw new ArgumentException("A fold that deletes its originals needs a check.", nameof(options));
 
         var proposedAt = DateTimeOffset.UtcNow;
+        var recipe = options?.Recipe ?? DreamRecipe.Checked;
+        bool NeedsCheck(DreamChange c) => options?.Check != DreamCheck.Off && c.Kind != "link";
         var changes = ImmutableArray.CreateBuilder<DreamChange>();
         var calls = ImmutableArray.CreateBuilder<DreamCall>();
         var merged = new HashSet<string>();
@@ -84,25 +113,28 @@ internal static partial class DreamPlanner
         {
             deferred.UnionWith(before.Active?.Deferred ?? []);
             deferred.IntersectWith(before.Fingerprints.Keys);
-            deferred.UnionWith(before.Sources.Select(s => s.Key));
+            deferred.UnionWith(recipe.HasFlag(DreamRecipe.Increment) ? before.Unread : before.Sources.Select(s => s.Key));
             var instruction = options.DeleteOriginals
                 ? Instructions + "\nEvery entry replaces its sources. Keep each fact and its reason in the text. No links."
                 : Instructions;
-            var overhead = Encoding.UTF8.GetByteCount(instruction) + Encoding.UTF8.GetByteCount(Schema);
-            await foreach (var (window, data, rebuild) in DreamWindows.Group(before, previous, options, index, overhead, ct))
+            if (recipe.HasFlag(DreamRecipe.CompactRows)) instruction += CompactInstruction;
+            if (recipe.HasFlag(DreamRecipe.CompactRows) && recipe.HasFlag(DreamRecipe.LinkedRows)) instruction += LinkedInstruction;
+            if (recipe.HasFlag(DreamRecipe.LinkUse) && !options.DeleteOriginals) instruction += UseInstruction.TrimEnd();
+            var schema = SchemaFor(recipe);
+            var overhead = Encoding.UTF8.GetByteCount(instruction) + Encoding.UTF8.GetByteCount(schema);
+            await foreach (var (window, data, rebuild) in DreamWindows.Group(before, previous, options, index, overhead, ct, related))
             {
                 ct.ThrowIfCancellationRequested();
                 if (calls.Count >= options.MaxCalls) break;
-                deferred.ExceptWith(window.Select(s => s.Key));
                 var indexOfCall = calls.Count;
                 var prompt = rebuild == null ? instruction : instruction + DreamWindows.Rebuild;
-                var (call, proposals) = await AskAsync(clients, options, prompt, Schema, "changes", data, ct);
+                var (call, proposals) = await AskAsync(clients, options, prompt, schema, "changes", data, ct);
                 calls.Add(call);
                 var rejected = 0;
                 var pending = new List<DreamChange>();
                 foreach (var element in proposals)
                 {
-                    var change = Validate(ParseCandidate(element), window, previous, options.DeleteOriginals);
+                    var change = Validate(ParseCandidate(element), window, previous, options.DeleteOriginals, recipe);
                     if (change is null || texts.Contains(change.Text) ||
                         (rebuild != null && (change.Kind is not ("topic" or "rule") || change.Key == rebuild)) ||
                         (options.DeleteOriginals && change.Evidence.Any(e => protectedKeys.Contains(e.Key))) ||
@@ -113,7 +145,10 @@ internal static partial class DreamPlanner
                     }
                     pending.Add(change);
                 }
-                var verified = await CheckAsync(pending, window, previous, clients, options, calls, ct);
+                var (verified, checkedAll) = await CheckAsync([.. pending.Where(NeedsCheck)], window, previous,
+                    clients, options, calls, ct);
+                // A window is read only once its call answered and every proposal it made was checked.
+                if (call.Status == DreamCallStatus.Readable && checkedAll) deferred.ExceptWith(window.Select(s => s.Key));
                 foreach (var change in pending)
                 {
                     var check = verified.GetValueOrDefault(change);
@@ -123,7 +158,7 @@ internal static partial class DreamPlanner
                         Rebuilds = rebuild,
                         IntuitionAt = check?.Support.Any(ids => ids.Length == 0) == true ? proposedAt : null,
                     };
-                    if ((change.Kind != "link" && check == null) ||
+                    if ((NeedsCheck(change) && check == null) ||
                         texts.Contains(change.Text) || texts.Contains(proposal.DisplayText) ||
                         (change.Kind == "merge" && change.Evidence.Any(e => merged.Contains(e.Key))) ||
                         (change.Revises != null && !revised.Add(change.Revises)))
@@ -160,9 +195,11 @@ internal static partial class DreamPlanner
     }
 
     private static DreamChange? Validate(Candidate? candidate, DreamSource[] window,
-        Dictionary<string, DreamChange> previous, bool deleting)
+        Dictionary<string, DreamChange> previous, bool deleting, DreamRecipe recipe)
     {
         if (candidate is not { Kind: "rule" or "merge" or "topic" or "link", Evidence.Length: >= 2 } ||
+            (candidate.Use != null && !recipe.HasFlag(DreamRecipe.LinkUse)) ||
+            (candidate.Kind == "link" && recipe.HasFlag(DreamRecipe.LinkUse) && string.IsNullOrWhiteSpace(candidate.Use)) ||
             (candidate.Kind == "link" && (candidate.Evidence.Length != 2 || deleting)) ||
             string.IsNullOrWhiteSpace(candidate.Text)) return null;
 
@@ -192,7 +229,9 @@ internal static partial class DreamPlanner
             if (!used.Contains(target) || !parents.Contains(window[target - 1].Key)) return null;
             revises = window[target - 1].Key;
         }
-        return new(candidate.Kind, candidate.Text, candidate.Reason?.Trim() ?? "", [.. evidence.DistinctBy(e => e.Key)])
+        // The contract's use is what an agent reads first, so it travels in the link's own text.
+        var text = candidate is { Kind: "link", Use: { } use } ? $"{candidate.Text.Trim()} Use: {use.Trim()}" : candidate.Text;
+        return new(candidate.Kind, text, candidate.Reason?.Trim() ?? "", [.. evidence.DistinctBy(e => e.Key)])
         {
             Parents = parents.ToImmutable(), Revises = revises,
             ParentDates = window.Where(s => parents.Contains(s.Key)).ToImmutableDictionary(s => s.Key, s => s.CreatedAt),
