@@ -427,4 +427,29 @@ public sealed class SeedSourceTests : IDisposable
         // RETURN honours Limit's own "may return at most" contract, regardless of how wide the fetch was.
         Assert.Equal(2, seeded.Count);
     }
+
+    // the cap counts nodes that came back, as the semantic source's does: a stale id first never costs a live one
+    [Fact]
+    public async Task A_stale_subject_id_does_not_cost_a_live_seed_the_limit_would_allow()
+    {
+        var store = new StaleFirstSubjectGraphStore();
+        var engine = new GraphMemoryEngine("seedtest", store);
+        var live = (await engine.RememberAsync(new MemoryWrite("task", "scope", "a fact about the topic"))).Reference;
+        await store.RecordSubjectsAsync("seedtest", long.Parse(live.Id, CultureInfo.InvariantCulture), ["topic"],
+            CancellationToken.None);
+        var request = new MemorySeedRequest("seedtest", store,
+            new MemoryQuery("task", Scope: "scope", Query: "topic"), Limit: 1);
+
+        var seeded = await new SubjectSeedSource().SeedAsync(request, CancellationToken.None);
+
+        Assert.Equal([live.Id], seeded.Select(n => n.Id.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Lists an id whose entry is gone ahead of every subject's own: what a subject row outliving its entry reads as.</summary>
+    private sealed class StaleFirstSubjectGraphStore : DelegatingGraphStore
+    {
+        public override async Task<IReadOnlyList<long>> NodesBySubjectAsync(string engine, string taskKey, string? scope,
+            string subject, int limit, CancellationToken ct = default) =>
+            [9999, .. await base.NodesBySubjectAsync(engine, taskKey, scope, subject, limit, ct)];
+    }
 }

@@ -7,6 +7,21 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A stale subject id used the subject seed source's cap
+
+**Symptom.** A code reading found that `SubjectSeedSource` cut its id list to `MemorySeedRequest.Limit` before resolving the ids,
+so an id whose entry is gone, listed first, cost a live entry the limit would have allowed.
+
+**Root cause.** `ids.Take(request.Limit)` ran before the missing nodes were skipped; the semantic source counts only nodes that came
+back.
+
+**Fix.** The cap counts resolved nodes, as `SemanticSeedSource` documents for its own.
+
+**Verify.** `SeedSourceTests.A_stale_subject_id_does_not_cost_a_live_seed_the_limit_would_allow` failed first (nothing seeded at a
+limit of one) and passes after; the seed and subject suites pass unchanged.
+
+**Introduced by.** `282ad663` (2026-08-31), which added the source.
+
 ## 2026-12-20 — The semantic seed source seeded whatever entry a vector match named
 
 **Symptom.** A code reading found that `SemanticSeedSource` resolved each vector match by id and seeded the entry without checking
