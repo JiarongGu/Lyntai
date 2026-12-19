@@ -148,13 +148,8 @@ prescription. Suffix vocabulary: `dotnet-package-layout.md` §Naming.
 - **The command roster is the generated table in `CLAUDE.md` §Dev loop**; `node devtools/dev.mjs` with no
   argument prints the same list, and `docs/GATES.md` is what each gate is FOR. Do not keep a second copy
   here.
-- e2e suites live in `devtools/scripts/e2e/` as `pN.mjs`, discovered by `^p\d+\.mjs$`; the guards' own tests are
-  `devtools/scripts/__tests__/*.test.mjs`. **A helper stays out of a runner's discovery by not matching
-  its pattern** — `_e2e-common.mjs` is no `pN.mjs` and `_fixtures.mjs` no `*.test.mjs`; the leading underscore
-  marks a helper and excludes nothing (`_baseline.test.mjs` runs).
-- **Each guard is tested through a pure function** (`checkDocs(repo, config, log)` and its siblings) with
-  the CLI entry point a thin wrapper — when adding a guard, extract that seam rather than spawning a
-  process. A fixture must never contain a literal the leak scanner would flag; synthesize it from parts.
+- **The guard-script conventions are `devtools/AGENTS.md`'s**: discovery by name, a pure-function seam per
+  guard, and fixtures that never carry a literal the leak scanner flags.
 - **Tests:** xUnit. Pure logic is unit-tested with fakes and no I/O; storage against a per-test temp SQLite
   database, created and migrated then deleted; providers against the deterministic provider-stub
   (`LYNTAI_PROVIDER_CMD`), so no test needs a real token.

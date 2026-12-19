@@ -1496,9 +1496,9 @@ engines that ask the first.
 
 ### Turn the judge on — and the two options to set with it
 
-**See §6 before copying this.** On this repository's synthetic corpus a judge is worth ~28 points of miss;
-on the FIELD benchmarks a small local model at the SHIPPED defaults measured **−10.5 points**, and the two
-options below are what separates those outcomes. ~1.5 s and 3.3 GB of VRAM per recall either way.
+**See §6 before copying this**: on the FIELD benchmarks a small local judge at the SHIPPED defaults is net
+negative, and the two options below are what separates that from a gain. ~1.5 s and 3.3 GB of VRAM per
+recall either way.
 
 ```csharp
 services.AddLyntai(cfg => cfg
@@ -1506,9 +1506,7 @@ services.AddLyntai(cfg => cfg
     .UseDefaultCandidates("ollama")
     .AddMemoryEngine("project", e => e.UseGraph(new GraphMemoryOptions
     {
-        // The shipped depth factor of 4 was fitted against a PERFECT judge, for which depth is free
-        // because it never endorses junk. A real small model loses precision on a long list: HALVING
-        // the depth took the same model from -10.5 points to +1.0 (docs/memory-measurements.md).
+        // HALVE the shipped depth for a real small judge; why is §6.
         //
         // 20 IS the halving, and the arithmetic is worth keeping because the number alone reads
         // arbitrary: VerificationDepth is ABSOLUTE, and its default is DefaultVerificationDepthFactor

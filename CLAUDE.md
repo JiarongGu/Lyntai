@@ -19,10 +19,8 @@ live-backend gate but two, the Unix folder-mode facts that skip on Windows), e2e
   COMMIT with the figures whenever they move.
 - **Accept movement only against a NAMED cause**: a test added or removed. A refactor moves nothing, and
   retiring a package costs its two `ApiSurface` theories. Any other movement is a finding.
-- **A skip count in the low HUNDREDS means Docker is down**: the Postgres leg went unexercised, and `test`
-  fails on it unless the run set `LYNTAI_ALLOW_POSTGRES_SKIP=1` (`docs/GATES.md` §test). Start Docker and
-  re-run; never attest a figure reconciled by arithmetic. One more skip against a named new live-gated test
-  is fine, and a LOWER count is the live suites running.
+- **A skip count in the low HUNDREDS means Docker is down**: start it and re-run, never attest the figure
+  (`docs/GATES.md` §Which numbers a gate holds, and §test for what fails on it).
 
 ## Dev loop
 

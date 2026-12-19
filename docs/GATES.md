@@ -200,8 +200,8 @@ The rules that bite when editing any document here, each a gate's view of prose:
   silently.
 - **Every fenced `csharp` block compiles**: prefer `compile-given` to `compile-skip`, and never put a
   compiled sample under `## Unreleased` (`docs/GATES.md` §check-samples).
-- **Rewording the one sentence a counted claim is anchored in turns `verify` red**: move it VERBATIM, and
-  into a file the gate scans. `CLAUDE.md` says which of its own lines the tooling reads by path.
+- **Rewording the one sentence a counted claim is anchored in turns `verify` red** (§check-counts says how to
+  move one). `CLAUDE.md` says which of its own lines the tooling reads by path.
 
 ## Writing a new gate
 
@@ -245,7 +245,7 @@ seam that stubbed the pack would test the bookkeeping and none of the risk.
 `guard-script tests N/N` and fails on a mismatch or an absent sentence (§Which numbers a gate holds).
 
 The two traps already paid for — `node --test <dir>` on Node 24, and a fixture carrying a literal the leak
-scanner flags — are `.claude/rules/windows-machine.md` §Node and `.claude/rules/repo-mechanics.md` §Dev loop.
+scanner flags — are `.claude/rules/windows-machine.md` §Node and `devtools/AGENTS.md`.
 
 ### `check-warnings` — a warning in a published project is a defect
 
@@ -486,8 +486,8 @@ regex plus a FUNCTION over the tree.
 **Patterns are deliberately NARROW**, and each is required to match at least once, so a pattern too narrow
 to find its own claim fails rather than passing silently. That cuts both ways and is the trap to know
 before editing any prose a claim is anchored in: **deleting or rewording the only sentence a claim matches
-makes the entry dead and turns the gate red.** Move such a sentence VERBATIM and run the gate between the
-copy and the delete.
+makes the entry dead and turns the gate red.** Move such a sentence VERBATIM, into a file the gate scans, and
+run the gate between the copy and the delete.
 
 **Number words have no hyphenated compounds** — `parseCount('twenty-one')` returns null, the occurrence is
 skipped rather than compared, and if it is the only occurrence the claim matches nothing. Write digits past

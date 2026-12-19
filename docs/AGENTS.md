@@ -12,8 +12,7 @@ Every document here is maintained state that the prose gates read, except what t
   never put a compiled sample under `## Unreleased`.
 - **Repoint a citation, never renumber its target**: a renumbered `§` resolves to the wrong section
   silently. Write `` `TASKS.md` Part N `` or `` `docs/task-archive.md` Part N ``, never a bare Part.
-- **A counted claim moves VERBATIM**, and only into a file the gates scan (`docs/GATES.md` §Editing prose
-  without turning `verify` red).
+- **A counted claim moves VERBATIM** (`docs/GATES.md` §check-counts).
 - **`docs/DECISIONS.md`'s index is generated** (`decisions-index`), and an entry is a choice between real
   alternatives (`.claude/rules/persist-working-state.md` §Route by KIND).
 - **`docs/task-archive.md` and released `CHANGELOG.md` sections are history**: they keep their wording.
