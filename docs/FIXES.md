@@ -7,6 +7,22 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — A retried import never named the successor its interrupted attempt left unnamed
+
+**Symptom.** A code reading found that a graph import cut short after its inserts left each superseded entry ended with no
+`SupersededBy`, and the retry the import is meant to be repeated by never named it: a held entry is left as it is.
+
+**Root cause.** `GraphMemoryEngine.ImportAsync` named successors only for the entries the same call inserted.
+
+**Fix.** It also names one for a held entry that is ended at the file's instant with none named, which is exactly what a cut
+attempt leaves; naming it again changes nothing, and an entry held with an end of its own is still left alone.
+
+**Verify.** `MemoryValidityPortabilityTests.A_retried_import_names_the_successor_the_cut_attempt_left_unnamed` failed first
+(`SupersededBy` null after the retry) and passes after; `Importing_twice_adds_nothing_and_never_changes_what_the_target_already_holds`
+passes unchanged.
+
+**Introduced by.** `05f1d8be` (2026-10-25), which landed an import's end with its insert and named the successor afterwards.
+
 ## 2026-12-20 — Re-linking without an embedder removed every similarity edge and rebuilt none
 
 **Symptom.** A code reading found that `GraphMemoryEngine.RelinkAsync`, on an engine with a readable vector store and no available

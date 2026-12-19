@@ -2353,7 +2353,8 @@ public sealed class GraphMemoryEngine(
     /// <inheritdoc />
     /// <remarks>Each entry is inserted WITH its state, under an id the store allocates, each age as far behind this
     /// engine's head as it was behind the source's; nothing advances, so nothing already held ages. An entry whose
-    /// identity is held is left exactly as it is and its links attach to it; a link already held keeps its weight, and
+    /// identity is held is left exactly as it is and its links attach to it — except that one held ended at the file's
+    /// instant with no successor named, which an import cut short leaves, is given the file's successor; a link already held keeps its weight, and
     /// one whose endpoint is not an entry of the file is dropped and counted (<b>D213</b>). With a vector index, each
     /// inserted entry is embedded afterwards, best-effort: one whose embed fails is stored without its vector, which
     /// <see cref="ReindexAsync"/> repairs.</remarks>
@@ -2386,13 +2387,20 @@ public sealed class GraphMemoryEngine(
         // an entry's END landed with its insert, so an import cut short from here leaves it ended with no successor
         // named, never open. Naming the successor is what remains, for the entries this import INSERTED — a held one
         // is left exactly as it is, valid time included — now that the successor's id in this store is known; a
-        // successor the file does not hold leaves the entry ended with none named
+        // successor the file does not hold leaves the entry ended with none named. A held entry ended at the file's
+        // instant with none named is what a cut attempt left, so a retry names it, and naming it again changes nothing
         if (store is ITemporalMemoryGraphStore temporal)
         {
-            List<GraphSupersession> named = [.. nodes
-                .Select((n, i) => (n, i))
-                .Where(x => results[x.i].Inserted && x.n.SupersededBy is { } by && map.ContainsKey(by))
-                .Select(x => new GraphSupersession(results[x.i].Id, map[x.n.SupersededBy!.Value], x.n.Node.SupersededAt!.Value))];
+            var named = new List<GraphSupersession>();
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i].SupersededBy is not { } by || !map.TryGetValue(by, out var successor)) continue;
+                var at = nodes[i].Node.SupersededAt!.Value;
+                if (results[i].Inserted
+                    || (await store.GetAsync(Name, results[i].Id, ct).ConfigureAwait(false) is { SupersededBy: null } held
+                        && held.SupersededAt == at))
+                    named.Add(new GraphSupersession(results[i].Id, successor, at));
+            }
             if (named.Count > 0) await temporal.SupersedeAsync(Name, named, ct).ConfigureAwait(false);
         }
 

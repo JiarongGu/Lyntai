@@ -1076,6 +1076,8 @@ every addition.
 
 ### Fixed
 
+- **A retried graph import names the successor an interrupted attempt left unnamed.** Through 3.5.3 an entry the cut attempt had
+  already inserted, ended, kept its end but never got its `SupersededBy` on the retry, since a held entry was left as it was.
 - **`RelinkAsync` rebuilds similarity edges from stored vectors when no embedder is available.** Through 3.5.3 it removed every
   `resembles` edge and rebuilt none there, and over a vector store that cannot hand a vector back it did so instead of throwing the
   documented `NotSupportedException`, which it now throws before removing anything.
