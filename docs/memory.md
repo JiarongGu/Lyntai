@@ -629,6 +629,10 @@ Each of these cost a real measurement to find.
   logged with `Verified = false` and never touched, which is what lets the log contain failures at all. An
   authoritative entry is neither logged nor reinforced, since its retrievability is fixed at `1`.
   `null` (no verifier ran) and `false` (judged irrelevant) are **not** interchangeable.
+- **An authoritative entry takes co-recall edges as any entry does** (**D406**): a recall writes `recalled-with`
+  edges among what it reinforces, whatever their grade, and a walk follows them. Under a judging verifier only
+  what the judge endorsed is linked — and an authoritative entry reserved out of what the judge is shown takes
+  none from that recall.
 - **`VerificationFilters: false` does NOT mean the verdict leaves the results alone.** Off — the default,
   and what the option's own docs recommend — a verdict still **promotes** every endorsed candidate to the
   front, before the caller's limit is applied and over a candidate set `VerificationDepth` deep, so it
@@ -789,7 +793,12 @@ foreach (var item in recall.Items)
 ```
 
 `TaskKey` and `Scope` are the two-level namespace: a write names both, and everything is stored within a
-`(taskKey, scope)` pair. A recall naming no scope (`null`) searches every scope of the task (§7).
+`(taskKey, scope)` pair. A recall naming no scope (`null`) searches every scope of the task (§7). The lexical,
+semantic and curated engines return only the named scope's entries. **A graph recall's scope narrows its SEEDS, not
+its page** (**D405**): hops follow edges anywhere inside the task, and edges cross scopes by design — thread linking,
+and the recalled-together edges a scopeless recall writes — so `Scope: "a"` can return an entry of scope `b` one hop
+from a scope-`a` seed. The task is the isolation boundary (**D92**); material that must not be reached from another
+scope belongs in another task.
 
 ### Know whether a write kept its vector — and its subjects
 

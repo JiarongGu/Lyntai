@@ -25,6 +25,11 @@ every addition.
   ranked search, including any refinements. **Use `graph.Index` for the selected graph and
   `snapshot.BuildAsync(DreamReading.Originals)` for the original-only reading in place of `graph.Originals`.**
 
+- **A recall with a `Limit` of zero or less returns no items on every engine** (**D404**). Through 3.5.3 the graph, lexical and
+  semantic engines returned nothing for it while the curated engine's query-less recall and a blend, and a blend's view, read it as
+  unbounded, so the same query answered differently by engine. A curated engine, a blend over any members and its view now return
+  an empty page too. **A caller that passed 0 or a negative `Limit` to mean "everything" passes null for the engine's default, or a
+  positive bound.**
 - **The composer surfaces a caller's mistake instead of composing without memory** (**D391**). Through 3.5.3
   `MemoryComposition.ComposeAsync`, and so `EngineBackedPromptComposer`, swallowed every failure of the recall and returned the
   base prompt; an unknown lens or ranking name and an incoherent valid-time reading now throw, as they do through a blend and a
