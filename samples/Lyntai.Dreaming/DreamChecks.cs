@@ -80,11 +80,8 @@ internal static partial class DreamPlanner
             // A soft check lets a merge summarise: its originals stay in the store unless they are deleted.
             var fold = options.DeleteOriginals || (!soft && change.Kind == "merge");
             // Never let a selected substring hide the deciding reason. Reopen parents down to originals.
-            // A parent reopened without all of its originals is read as its own text instead.
-            var sources = change.Evidence.Where(e => e.Quote.Length > 0 && originals.ContainsKey(e.Key))
-                .Select(e => originals[e.Key].Text)
-                .Concat(change.Parents.Select(k => previous[k])
-                    .Where(p => p.Evidence.Any(e => e.Quote.Length == 0 || !originals.ContainsKey(e.Key)))
+            var sources = change.Evidence.Where(e => e.Quote.Length > 0).Select(e => originals[e.Key].Text)
+                .Concat(change.Parents.Select(k => previous[k]).Where(p => p.Evidence.Any(e => e.Quote.Length == 0))
                     .Select(p => p.DisplayText)).ToArray();
             if (sources.Length == 0) continue;
             var statements = Regex.Split(change.Text.Trim(), @"(?<=[.!?。！？])\s+|\r?\n+");

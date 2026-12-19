@@ -52,20 +52,15 @@ internal static partial class DreamPlanner
         moved out at noon], use "Confirm room holds past noon; two events lost their rooms at that hour."
         No link: [a garden plan in March] + [the garden planted in April].
         """;
-    private const string ConsolidateInstruction =
-        "\nAn entry that cites an earlier dream replaces it: keep in its text what each cited dream says that still holds.";
-    private const string HunchInstruction =
-        "\nSet hunch true on an entry or link that asserts anything its cited records do not state. It is kept as an intuition.";
 
     private static string SchemaFor(DreamRecipe recipe)
     {
-        var extra = (recipe.HasFlag(DreamRecipe.SelfMarked) ? "\"hunch\":{\"type\":\"boolean\"}," : "") +
-            (recipe.HasFlag(DreamRecipe.LinkUse) ? "\"use\":{\"type\":\"string\"}," : "");
+        var extra = recipe.HasFlag(DreamRecipe.LinkUse) ? "\"use\":{\"type\":\"string\"}," : "";
         return Schema.Replace("\"text\":{\"type\":\"string\"},", "\"text\":{\"type\":\"string\"}," + extra);
     }
 
     private sealed record Candidate(string Kind, string Text, string? Reason, Citation?[] Evidence,
-        int? Revises = null, bool Promote = false, bool? Hunch = null, string? Use = null);
+        int? Revises = null, bool Promote = false, string? Use = null);
     private sealed record Citation(int Source, string? Quote = null);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -83,11 +78,7 @@ internal static partial class DreamPlanner
 
         var proposedAt = DateTimeOffset.UtcNow;
         var recipe = options?.Recipe ?? DreamRecipe.Checked;
-        var selfMarked = recipe.HasFlag(DreamRecipe.SelfMarked);
-        var consolidate = recipe.HasFlag(DreamRecipe.Consolidate);
-        bool Folds(DreamChange c) => c.Kind == "merge" || options!.DeleteOriginals;
-        // Self-marked entries skip the separate check. A fold still needs it: it removes or merges originals.
-        bool NeedsCheck(DreamChange c) => options?.Check != DreamCheck.Off && (selfMarked ? Folds(c) : c.Kind != "link");
+        bool NeedsCheck(DreamChange c) => options?.Check != DreamCheck.Off && c.Kind != "link";
         var changes = ImmutableArray.CreateBuilder<DreamChange>();
         var calls = ImmutableArray.CreateBuilder<DreamCall>();
         var merged = new HashSet<string>();
@@ -122,7 +113,6 @@ internal static partial class DreamPlanner
                 : Instructions;
             if (recipe.HasFlag(DreamRecipe.CompactRows)) instruction += CompactInstruction;
             if (recipe.HasFlag(DreamRecipe.CompactRows) && recipe.HasFlag(DreamRecipe.LinkedRows)) instruction += LinkedInstruction;
-            if (selfMarked) instruction += HunchInstruction;
             if (recipe.HasFlag(DreamRecipe.LinkUse) && !options.DeleteOriginals) instruction += UseInstruction.TrimEnd();
             var schema = SchemaFor(recipe);
             var overhead = Encoding.UTF8.GetByteCount(instruction) + Encoding.UTF8.GetByteCount(schema);
@@ -132,16 +122,14 @@ internal static partial class DreamPlanner
                 if (calls.Count >= options.MaxCalls) break;
                 deferred.ExceptWith(window.Select(s => s.Key));
                 var indexOfCall = calls.Count;
-                var prompt = rebuild != null ? instruction + DreamWindows.Rebuild
-                    : consolidate && window.Any(s => previous.ContainsKey(s.Key)) ? instruction + ConsolidateInstruction
-                    : instruction;
+                var prompt = rebuild == null ? instruction : instruction + DreamWindows.Rebuild;
                 var (call, proposals) = await AskAsync(clients, options, prompt, schema, "changes", data, ct);
                 calls.Add(call);
                 var rejected = 0;
                 var pending = new List<DreamChange>();
                 foreach (var element in proposals)
                 {
-                    var change = Validate(ParseCandidate(element), window, previous, options.DeleteOriginals, recipe, proposedAt);
+                    var change = Validate(ParseCandidate(element), window, previous, options.DeleteOriginals, recipe);
                     if (change is null || texts.Contains(change.Text) ||
                         (rebuild != null && (change.Kind is not ("topic" or "rule") || change.Key == rebuild)) ||
                         (options.DeleteOriginals && change.Evidence.Any(e => protectedKeys.Contains(e.Key))) ||
@@ -162,7 +150,6 @@ internal static partial class DreamPlanner
                         CallIndex = indexOfCall,
                         Rebuilds = rebuild,
                         IntuitionAt = check?.Support.Any(ids => ids.Length == 0) == true ? proposedAt : change.IntuitionAt,
-                        Absorbs = consolidate ? [.. change.Parents.Where(p => p != change.Revises)] : [],
                     };
                     if ((NeedsCheck(change) && check == null) ||
                         texts.Contains(change.Text) || texts.Contains(proposal.DisplayText) ||
@@ -201,10 +188,9 @@ internal static partial class DreamPlanner
     }
 
     private static DreamChange? Validate(Candidate? candidate, DreamSource[] window,
-        Dictionary<string, DreamChange> previous, bool deleting, DreamRecipe recipe, DateTimeOffset proposedAt)
+        Dictionary<string, DreamChange> previous, bool deleting, DreamRecipe recipe)
     {
         if (candidate is not { Kind: "rule" or "merge" or "topic" or "link", Evidence.Length: >= 2 } ||
-            (candidate.Hunch != null && !recipe.HasFlag(DreamRecipe.SelfMarked)) ||
             (candidate.Use != null && !recipe.HasFlag(DreamRecipe.LinkUse)) ||
             (candidate.Kind == "link" && recipe.HasFlag(DreamRecipe.LinkUse) && string.IsNullOrWhiteSpace(candidate.Use)) ||
             (candidate.Kind == "link" && (candidate.Evidence.Length != 2 || deleting)) ||
@@ -243,7 +229,6 @@ internal static partial class DreamPlanner
             Parents = parents.ToImmutable(), Revises = revises,
             ParentDates = window.Where(s => parents.Contains(s.Key)).ToImmutableDictionary(s => s.Key, s => s.CreatedAt),
             Promote = candidate.Promote && candidate.Kind == "rule",
-            IntuitionAt = candidate.Hunch == true ? proposedAt : null,
         };
     }
 

@@ -49,9 +49,6 @@ public enum DreamRecipe
     Checked = 0,
     /// <summary>Rows carry only number, kind, date and text, unescaped. A field every row of a window shares is stated once.</summary>
     CompactRows = 1,
-    /// <summary>Only a fold is checked separately. The model marks its own unsupported entries and links as hunches,
-    /// which become intuitions.</summary>
-    SelfMarked = 2,
     /// <summary>With CompactRows, a row lists the window rows already linked to it: graph links, the active
     /// generation's links and the host's own relations (DreamSourcePolicy.Related).</summary>
     LinkedRows = 4,
@@ -63,20 +60,6 @@ public enum DreamRecipe
     /// <summary>With Increment, each new entry brings only its three nearest read neighbours and a window reopens
     /// at most three earlier dreams that share its seed's words, so one window holds many new entries.</summary>
     NearestOnly = 32,
-    /// <summary>Review an earlier intuition only beside a new entry that touches it: one this window's dream cites
-    /// with it or its sources, or one sharing a word that few rows of the window share. Only those entries are sent,
-    /// and a window with none makes no review call.</summary>
-    TouchedReview = 64,
-    /// <summary>An entry that cites earlier dreams replaces them, so a dream folds what it reopens instead of
-    /// adding beside it. The originals stay.</summary>
-    Consolidate = 128,
-    /// <summary>With NearestOnly, each new entry also reopens up to three earlier dreams that cite it or its nearest
-    /// neighbours, as their text alone; the check reads such a dream in place of the originals left out.</summary>
-    ReopenTouched = 256,
-    /// <summary>The cost variant: compact rows, self-marked entries.</summary>
-    Cost = CompactRows | SelfMarked,
-    /// <summary>The understanding variant: Cost with linked rows and the link contract.</summary>
-    Understanding = Cost | LinkedRows | LinkUse,
     /// <summary>The default: compact linked rows with the link contract, dreaming each increment beside its
     /// nearest neighbours, so a dream's cost follows what was added rather than the size of the memory.</summary>
     Incremental = CompactRows | LinkedRows | LinkUse | Increment | NearestOnly,
@@ -99,8 +82,6 @@ public sealed record DreamChange(string Kind, string Text, string Reason, Immuta
     public DateTimeOffset? IntuitionAt { get; init; }
     internal string DisplayText => IntuitionAt.HasValue ? "[intuition] " + Text : Text;
     public string? Revises { get; init; }
-    /// <summary>Earlier dreams this entry replaces without correcting them (DreamRecipe.Consolidate).</summary>
-    public ImmutableArray<string> Absorbs { get; init; } = [];
     public string? Rebuilds { get; init; }
     public DreamFeedback? Feedback { get; init; }
     public bool Promote { get; init; }

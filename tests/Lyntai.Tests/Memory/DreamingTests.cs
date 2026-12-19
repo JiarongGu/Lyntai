@@ -251,61 +251,6 @@ public class DreamingTests
     }
 
     [Fact]
-    public async Task A_folding_page_gives_the_place_of_an_original_a_refinement_above_it_cites_to_the_next_entry()
-    {
-        using var db = new TempDb();
-        using var host = Host(db, Observations);
-        var journal = host.GetRequiredService<DreamJournal>();
-        var book = await Seed(host);
-        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, Reflect)));
-        await host.GetRequiredService<ICuratedMemoryStore>().AddAsync("note", "a spare path", taskKey: "task", scope: "a");
-        var graph = await (await journal.ReadAsync(book)).BuildAsync();
-        var query = new MemoryQuery("task", "a", "path", Detail: MemoryDetail.Full) { Lens = MemoryLenses.Lookup };
-        string[] Keys(MemoryItem i) => System.Text.Json.JsonSerializer.Deserialize<string[]>(i.Metadata!["sources"])!;
-        bool Refinement(MemoryItem i) => i.Metadata!.ContainsKey("dream.kind");
-        bool CitedAbove(IReadOnlyList<MemoryItem> page, int at) => !Refinement(page[at]) &&
-            page.Take(at).Any(r => Refinement(r) && Keys(page[at]).All(Keys(r).Contains));
-        var ranked = (await graph.RecallAsync(query with { Limit = 12 })).Items;
-        var changed = 0;
-        foreach (var limit in new[] { 2, 3, 4, 5 })
-        {
-            var expected = new List<MemoryItem>();
-            foreach (var item in ranked)
-                if (expected.Count < limit && !CitedAbove([.. expected, item], expected.Count)) expected.Add(item);
-            var plain = (await graph.RecallAsync(query with { Limit = limit })).Items;
-            var folded = (await graph.RecallAsync(query with { Limit = limit }, new DreamArrangement { FoldCited = true })).Items;
-            Assert.Equal(expected.Select(i => i.Reference), folded.Select(i => i.Reference));
-            Assert.DoesNotContain(folded.Select((_, at) => at), at => CitedAbove(folded, at));
-            if (!plain.Select(i => i.Reference).SequenceEqual(folded.Select(i => i.Reference))) changed++;
-        }
-        Assert.True(changed > 0);
-    }
-
-    [Fact]
-    public async Task A_current_first_page_puts_the_entry_with_the_latest_dated_source_first_and_keeps_ties_in_rank()
-    {
-        using var db = new TempDb();
-        using var host = Host(db, Observations);
-        var journal = host.GetRequiredService<DreamJournal>();
-        var book = await Seed(host);
-        _first.Replies.Enqueue(new(Answer, ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, Reflect)));
-        var snapshot = await journal.ReadAsync(book);
-        var graph = await snapshot.BuildAsync();
-        var query = new MemoryQuery("task", "a", "path", Limit: 6, Detail: MemoryDetail.Full) { Lens = MemoryLenses.Lookup };
-        string[] Keys(MemoryItem i) => System.Text.Json.JsonSerializer.Deserialize<string[]>(i.Metadata!["sources"])!;
-        var day = snapshot.Sources.Select((s, n) => (s.Key, Day: s.Text.StartsWith("probe") ? 9 : n % 2))
-            .ToDictionary(x => x.Key, x => DateTimeOffset.UnixEpoch.AddDays(x.Day));
-        DateTimeOffset Newest(MemoryItem i) => Keys(i).Max(k => day[k]);
-        var ranked = (await graph.RecallAsync(query)).Items;
-        var current = (await graph.RecallAsync(query, new DreamArrangement { Dated = k => day.GetValueOrDefault(k) })).Items;
-        Assert.Equal(ranked.OrderByDescending(Newest).Select(i => i.Reference), current.Select(i => i.Reference));
-        Assert.Contains("probe", Keys(current[0]).Select(k => snapshot.Sources.Single(s => s.Key == k).Text).First());
-        Assert.NotEqual(ranked.Select(i => i.Reference), current.Select(i => i.Reference));
-    }
-
-    [Fact]
     public async Task Grouping_brings_a_distant_entry_back_across_windows()
     {
         using var db = new TempDb();
@@ -872,39 +817,6 @@ public class DreamingTests
     }
 
     [Fact]
-    public async Task A_self_marked_recipe_checks_only_folds_and_keeps_its_own_hunches_as_intuitions()
-    {
-        using var db = new TempDb();
-        using var host = Host(db, Observations);
-        var journal = host.GetRequiredService<DreamJournal>();
-        var book = await Seed(host);
-        const string reply = """
-            {"changes":[
-              {"kind":"rule","text":"Inspect shared path resolution first","evidence":[{"source":1},{"source":2}]},
-              {"kind":"topic","text":"Command discovery may hide a path bug","hunch":true,"evidence":[{"source":1},{"source":3}]},
-              {"kind":"merge","text":"Probe the command path","evidence":[{"source":3},{"source":4}]},
-              {"kind":"link","text":"Same path","hunch":true,"evidence":[{"source":2},{"source":4}]}
-            ]}
-            """;
-        _first.Replies.Enqueue(new(reply, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("reflect") { Recipe = DreamRecipe.SelfMarked });
-        Assert.Contains("\"hunch\"", Assert.Single(_first.Calls).JsonSchema);
-        var checkedRows = Assert.Single(_first.Checker.Calls).Messages.Last().Content!;
-        Assert.Contains("Probe the command path", checkedRows);
-        Assert.DoesNotContain("Inspect shared", checkedRows);
-        var made = plan.After.Changes.ToDictionary(c => c.Kind);
-        Assert.Equal(["rule", "topic", "merge", "link"], made.Keys);
-        Assert.Null(made["rule"].IntuitionAt);
-        Assert.Null(made["merge"].IntuitionAt);
-        Assert.NotNull(made["topic"].IntuitionAt);
-        Assert.NotNull(made["link"].IntuitionAt);
-        // The default recipe keeps its strict schema: a field it never asked for refuses the candidate.
-        _first.Replies.Enqueue(new(reply, ProviderVerdict.Ok));
-        var strict = await journal.DreamAsync(book, Reflect);
-        Assert.Equal(["rule", "merge"], strict.After.Changes.Select(c => c.Kind));
-    }
-
-    [Fact]
     public async Task Linked_rows_show_known_links_both_ways_and_a_link_needs_its_use()
     {
         using var db = new TempDb();
@@ -920,7 +832,7 @@ public class DreamingTests
               {"kind":"link","text":"Both failed on a path","use":"Check the path before rerunning a failed job","evidence":[{"source":1},{"source":2}]}
             ]}
             """, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, new("reflect") { Recipe = DreamRecipe.Understanding });
+        var plan = await journal.DreamAsync(book, new("reflect") { Recipe = DreamRecipe.CompactRows | DreamRecipe.LinkedRows | DreamRecipe.LinkUse });
         var request = Assert.Single(_first.Calls);
         Assert.Contains("\"use\"", request.JsonSchema);
         using var doc = System.Text.Json.JsonDocument.Parse(request.Messages.Last().Content!);
@@ -941,7 +853,7 @@ public class DreamingTests
         foreach (var text in new[] { "quartz archive", "check bananas", "buy bananas", "quartz failed" })
             await notes.AddAsync("note", text, taskKey: "task", scope: "a");
         var book = await journal.CreateAsync(new("task", "a"));
-        var options = new DreamOptions("reflect", WindowSize: 2) { Recipe = DreamRecipe.Understanding };
+        var options = new DreamOptions("reflect", WindowSize: 2) { Recipe = DreamRecipe.CompactRows | DreamRecipe.LinkedRows | DreamRecipe.LinkUse };
         _first.Replies.Enqueue(new("""
             {"changes":[{"kind":"link","text":"Quartz","use":"Check the archive when quartz fails","evidence":[{"source":1},{"source":2}]}]}
             """, ProviderVerdict.Ok));
@@ -976,7 +888,7 @@ public class DreamingTests
             await notes.AddAsync("note", text, taskKey: "task", scope: "a");
         var book = await journal.CreateAsync(new("task", "a"));
         // Room for every source and the reopened topic, so only the recipe decides what a window holds.
-        var options = new DreamOptions("reflect", WindowSize: 9) { Recipe = DreamRecipe.Understanding };
+        var options = new DreamOptions("reflect", WindowSize: 9) { Recipe = DreamRecipe.CompactRows | DreamRecipe.LinkedRows | DreamRecipe.LinkUse };
         _first.Replies.Enqueue(new("""
             {"changes":[{"kind":"topic","text":"Quartz archive failed","evidence":[{"source":1},{"source":4}]}]}
             """, ProviderVerdict.Ok));
@@ -990,43 +902,6 @@ public class DreamingTests
         Assert.All(new[] { "quartz restored", "ripe bananas", "quartz failed", "check bananas", "buy bananas" }, t => Assert.Contains(t, data));
         Assert.Equal(!nearest, data.Contains("plum"));
         Assert.Equal(0, plan.After.SkippedSources);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_new_entry_can_reopen_the_earlier_dreams_that_cite_its_neighbours_and_fold_them(bool reopen)
-    {
-        using var db = new TempDb();
-        using var host = Host(db, Observations);
-        var journal = host.GetRequiredService<DreamJournal>();
-        var notes = host.GetRequiredService<ICuratedMemoryStore>();
-        foreach (var text in new[] { "quartz archive", "plum orchard", "check bananas", "quartz failed", "plum jam", "buy bananas" })
-            await notes.AddAsync("note", text, taskKey: "task", scope: "a");
-        var book = await journal.CreateAsync(new("task", "a"));
-        var options = new DreamOptions("reflect", WindowSize: 9) { Recipe = DreamRecipe.CompactRows };
-        _first.Replies.Enqueue(new("""
-            {"changes":[{"kind":"topic","text":"Fruit errands","evidence":[{"source":3},{"source":2}]}]}
-            """, ProviderVerdict.Ok));
-        Assert.True(await journal.ApplyAsync(await journal.DreamAsync(book, options)));
-        var earlier = _first.Calls.Count;
-        foreach (var text in new[] { "quartz restored", "ripe bananas" })
-            await notes.AddAsync("note", text, taskKey: "task", scope: "a");
-        var recipe = DreamRecipe.CompactRows | DreamRecipe.Increment | DreamRecipe.NearestOnly | DreamRecipe.Consolidate |
-            (reopen ? DreamRecipe.ReopenTouched : 0);
-        // The page is the last row when it is reopened; its other support (the plum orchard) stays out.
-        _first.Replies.Enqueue(new("""
-            {"changes":[{"kind":"topic","text":"Fruit errands, bananas now ripe","evidence":[{"source":6},{"source":7}]}]}
-            """, ProviderVerdict.Ok));
-        var plan = await journal.DreamAsync(book, options with { Recipe = recipe });
-        var data = _first.Calls.Skip(earlier).First().Messages.Last().Content!;
-        Assert.Equal(reopen, data.Contains("Fruit errands"));
-        Assert.DoesNotContain("plum orchard", data);
-        if (!reopen) return;
-        var check = Assert.Single(_first.Checker.Calls.Skip(1)).Messages.Last().Content!;
-        Assert.Contains("Fruit errands", check);
-        Assert.True(await journal.ApplyAsync(plan));
-        Assert.Equal(["Fruit errands, bananas now ripe"], (await journal.ReadAsync(book)).Active!.Outputs.Select(c => c.Text));
     }
 
     [Fact]
