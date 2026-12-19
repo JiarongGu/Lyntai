@@ -1375,14 +1375,16 @@ endpoint validation. A failed window leaves the other proposals available for re
 The [agent bench](../bench/Lyntai.Benchmarks/DreamAgentBench.cs) selects a strong route at the host,
 using `AddCodexCliProvider` with `-c model_reasoning_effort=high` and a single candidate
 `codex-cli` with model `gpt-6.3-astra`. The deployment can change the model. The tier records the observed
-attempt. The CLI does not independently report what served it. No dream has been shown to beat the originals
-beyond their own day-to-day spread: on one private memory every dream a Claude Sonnet 5.5 or Claude Opus 5.5
-generator made read below the originals alone that day, and two generations of one model differed more than the
-two models did, so choosing the larger Claude model does not make a dream pay. `gpt-6.3-astra`'s read above the
-originals of an earlier day by no more than the originals moved between the two. These readings score answers per
-page token only, not whether an agent gains from the links a dream adds. The recipe stays experimental under
-D398's rule, so read the host's own questions against `DreamReading.Originals` on the same day before relying on
-any generator (`docs/memory-measurements.md` §"Dreaming with a Claude Opus 5.5 generator (2026-12-19)").
+attempt. The CLI does not independently report what served it. No dream has been shown to beat the originals:
+on one private memory, across four models of three makers, no dream read above the originals alone in the same
+session by more than the readings' noise. Every dream a Claude Sonnet 5.5 or Claude Opus 5.5 generator made read
+below them; DeepSeek-V4.1-Flash at maximum effort broke even, the only one, for about five times Claude's output
+tokens, nearly all thinking; Grok 4.7 was read after one dream only, inside Claude's range. So dreaming stays
+opt-in, and a host that dreams for another reason, such as links or intuitions, uses DeepSeek. `gpt-6.3-astra` is
+not yet measured against same-session originals. These readings score answers per page token only, not whether an
+agent gains from the links a dream adds. The recipe stays experimental under D398's rule, so read the host's own
+questions against `DreamReading.Originals` in the same session before relying on any generator
+(`docs/memory-measurements.md` §"Dreaming with DeepSeek and Grok generators (2026-12-19)").
 
 **Lifetime.** One revision-checked catalogue write publishes an additive pass. It contains sensitive text and grows
 with each generation. Serialize source edits and withdrawals with publication in the host. Reopen after edits.
