@@ -55,6 +55,34 @@ public class GraphJournalTests : IDisposable
         Assert.Equal((1d, 5d), (edge.Edge.Weight, node.State.Difficulty));
     }
 
+    // An end's line as this code writes it — with no successor it states no instant, and it carries the ValidTo it closed — and as the
+    // previous schema wrote it, with an instant always and no ValidTo; and a keyed confirmation's line (D407).
+    [Fact]
+    public void An_ended_line_round_trips_in_either_shape_and_a_confirmed_line_round_trips()
+    {
+        var unsucceeded = Assert.IsType<EndedLine>(RoundTrip(GraphLines.Ended(42, "moved", null, null, 7, When)));
+        var superseded = Assert.IsType<EndedLine>(RoundTrip(GraphLines.Ended(42, null, 43, When, 8, When.AddDays(1))));
+        var previous = Assert.IsType<EndedLine>(RoundTrip(
+            "{\"ended\":42,\"reason\":\"moved\",\"by\":43,\"at\":\"2026-09-23T10:30:00.0000000+08:00\",\"revision\":6}"));
+        var confirmed = Assert.IsType<ConfirmedLine>(RoundTrip(GraphLines.Confirmed(42, When, 9)));
+
+        Assert.Equal(new EndedLine(42, "moved", null, null, 7, When), unsucceeded);
+        Assert.Equal(new EndedLine(42, null, 43, When, 8, When.AddDays(1)), superseded);
+        Assert.Equal(new EndedLine(42, "moved", 43, When, 6), previous);
+        Assert.Equal(new ConfirmedLine(42, When, 9), confirmed);
+    }
+
+    // a review line a journal written before the rule may hold reads its difficulties as a write does (D408)
+    [Fact]
+    public void A_non_finite_difficulty_in_a_review_line_loads_as_none()
+    {
+        var review = new MemoryReview(1, "e", 42, Guid.NewGuid(), When, 1, 3, double.NaN, 0, 0, null, 3, double.PositiveInfinity, 0);
+
+        var back = Assert.IsType<ReviewLine>(RoundTrip(GraphLines.Review(review)));
+
+        Assert.Equal((5d, 5d), (back.Review.PreDifficulty, back.Review.PostDifficulty));
+    }
+
     [Fact]
     public void Every_other_line_kind_round_trips()
     {

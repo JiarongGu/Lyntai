@@ -46,9 +46,12 @@ internal sealed record BatchLine(IReadOnlyList<(GraphLine Line, string Raw)> Lin
 /// </summary>
 internal static class GraphLines
 {
+    /// <summary>The journal schema this code writes and reads up to.</summary>
+    public const int Schema = RecordFile.Schema;
+
     public static string Header(string engine, long ids) => Encode(w =>
     {
-        w.WriteNumber("lyntai", RecordFile.Schema);
+        w.WriteNumber("lyntai", Schema);
         w.WriteString("engine", engine);
         w.WriteNumber("ids", ids);
     });

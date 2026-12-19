@@ -394,10 +394,42 @@ public class FileSystemGraphRestartTests : IDisposable
         await Open(_temp.Root).UpsertAsync(Write("alpha"));
         _temp.Root.Dispose();
         var lines = File.ReadAllLines(JournalPath);
-        lines[0] = lines[0].Replace("\"lyntai\":1", "\"lyntai\":2", StringComparison.Ordinal);
+        lines[0] = lines[0].Replace($"\"lyntai\":{GraphLines.Schema}", $"\"lyntai\":{GraphLines.Schema + 1}", StringComparison.Ordinal);
         File.WriteAllText(JournalPath, string.Join("\n", lines) + "\n");
 
         await Assert.ThrowsAsync<InvalidDataException>(() => Open(_temp.Reopen()).GetAsync("e", 1));
+    }
+
+    // a journal as the previous schema's code wrote it: the same lines under a schema-1 header
+    private static string PreviousSchema(string journal) =>
+        journal.Replace($"\"lyntai\":{GraphLines.Schema},", "\"lyntai\":1,", StringComparison.Ordinal);
+
+    // A journal the previous schema wrote loads as it always did. A line that schema would misread — an end's or a confirmation's
+    // (D407) — raises the header before it is appended, so the previous code refuses the journal rather than misreading it, and
+    // every line already in it is kept.
+    [Fact]
+    public async Task A_journal_the_previous_schema_wrote_loads_and_a_line_it_would_misread_raises_its_header()
+    {
+        var (store, id, revision, _, _) = await HeldEntry();
+        await store.UpsertAsync(Write("beta"));
+        var expected = await Observe(store);
+        _temp.Root.Dispose();
+        File.WriteAllText(JournalPath, PreviousSchema(File.ReadAllText(JournalPath)));
+        var old = File.ReadAllLines(JournalPath);
+        Assert.Contains("\"lyntai\":1,", old[0], StringComparison.Ordinal);
+
+        var reopened = Open(_temp.Reopen());
+        Assert.Equal(expected, await Observe(reopened));
+        await reopened.TouchAsync("e", [new GraphTouch(id, 4)]);
+        Assert.Contains("\"lyntai\":1,", File.ReadLines(JournalPath).First(), StringComparison.Ordinal);   // nothing it misreads yet
+        await reopened.EndKeyedAsync("e", new GraphEnd(id, "moved", _now, null, revision), Keyed("k1", MemoryOperationKind.End));
+
+        var raised = File.ReadAllLines(JournalPath);
+        Assert.Contains($"\"lyntai\":{GraphLines.Schema},", raised[0], StringComparison.Ordinal);
+        Assert.Equal(old[1..], raised[1..old.Length]);
+        var again = Open(_temp.Reopen());
+        Assert.Equal("moved", (await again.GetAsync("e", id))!.EndedReason);
+        Assert.Equal(revision + 1, (await again.ReceiptAsync("e", "task", "k1", _now))?.Revision);
     }
 
     private string JournalOf(string engine) =>
@@ -615,11 +647,48 @@ public class FileSystemGraphRestartTests : IDisposable
         finally { File.SetAttributes(JournalPath, FileAttributes.Normal); }
 
         Assert.Null((await store.GetAsync("e", id))!.ConfirmedAt);
+        Assert.Null(await store.ReceiptAsync("e", "task", "c1", _now));
         Assert.DoesNotContain("confirmedAt", File.ReadAllText(file), StringComparison.Ordinal);
         var reopened = Open(_temp.Reopen());
         Assert.Null(await reopened.ReceiptAsync("e", "task", "c1", _now));
         var again = await reopened.ConfirmKeyedAsync("e", new GraphConfirm(id, _now, revision), Keyed("c1", MemoryOperationKind.Confirm));
         Assert.Equal((GraphConfirmOutcome.Stamped, false, revision + 1), (again.Value.Outcome, again.Replayed, again.Value.Revision));
+    }
+
+    // An append that landed and still reported failure (its flush threw, and cutting it failed too) while nothing can compact the
+    // journal: the line, receipt and all, may stand on disk, so the effect stands in this process too, with no receipt. A later write
+    // moves the entry on from the end, and the receipt, read after a restart, answers for an end the entry has.
+    [Theory]
+    [InlineData("end")]
+    [InlineData("confirm")]
+    public async Task KeyedCall_LineLandedButReportedFailedAndCompactionRefused_TheEffectStandsSoTheReceiptNeverAnswersAlone(string kind)
+    {
+        var (store, id, revision, _, _) = await HeldEntry();
+        var obstacle = Directory.CreateDirectory(JournalPath + ".tmp");   // a compaction writes this sibling first
+        _temp.Root.AfterAppend = f =>
+        {
+            if (Path.GetFileName(f) == "journal.jsonl") throw new IOException("the flush reported failure after the bytes landed");
+        };
+        try
+        {
+            await Assert.ThrowsAsync<IOException>(() => kind == "end"
+                ? (Task)store.EndKeyedAsync("e", new GraphEnd(id, "moved", _now, null, revision), Keyed("k1", MemoryOperationKind.End))
+                : store.ConfirmKeyedAsync("e", new GraphConfirm(id, _now, revision), Keyed("k1", MemoryOperationKind.Confirm)));
+        }
+        finally { _temp.Root.AfterAppend = null; }
+
+        var held = (await store.GetAsync("e", id))!;
+        Assert.Equal(revision + 1, held.Revision);
+        if (kind == "end") Assert.Equal("moved", held.EndedReason); else Assert.Equal(_now, held.ConfirmedAt);
+        Assert.Null(await store.ReceiptAsync("e", "task", "k1", _now));
+        await store.UpsertAsync(Write("lives in Paris", headline: "reworded"));
+        obstacle.Delete();
+
+        var reopened = Open(_temp.Reopen());
+
+        var after = (await reopened.GetAsync("e", id))!;
+        if (kind == "end") Assert.Equal("moved", after.EndedReason); else Assert.Equal(_now, after.ConfirmedAt);
+        Assert.Equal(revision + 1, (await reopened.ReceiptAsync("e", "task", "k1", _now))?.Revision);
     }
 
     // The memory file refuses the end, which goes first: nothing is journaled, so no line can answer for an end that never landed.
@@ -732,6 +801,34 @@ public class FileSystemGraphRestartTests : IDisposable
         Assert.Equal((_now, stamped.Value.Revision), (again.ConfirmedAt, again.Revision));
     }
 
+    // A compaction that runs while a memory file still lags its committed line keeps the line a restart catches the file up from — a
+    // confirmation's, or an end's, including one that states only the ValidTo it closed — so it never drops the only record of the
+    // effect.
+    [Theory]
+    [InlineData("end")]
+    [InlineData("confirm")]
+    public async Task A_compaction_while_a_memory_file_lags_keeps_the_line_that_catches_it_up(string kind)
+    {
+        var (store, id, revision, file, before) = await HeldEntry();
+        if (kind == "end")   // a store caller may pass no reason (GraphEnd documents it required, and the store does not check it)
+            await store.EndKeyedAsync("e", new GraphEnd(id, null!, _now, null, revision), Keyed("k1", MemoryOperationKind.End));
+        else
+            await store.ConfirmKeyedAsync("e", new GraphConfirm(id, _now, revision), Keyed("k1", MemoryOperationKind.Confirm));
+        File.WriteAllText(file, before);
+        var obstacle = Directory.CreateDirectory(file + ".tmp");   // the next start cannot catch the file up
+        var reopened = Open(_temp.Reopen(), floor: 0);
+        var other = await reopened.UpsertAsync(Write("beta"));
+        for (var i = 0; i < 10 && File.ReadLines(JournalPath).Any(l => l.StartsWith("{\"commit\"", StringComparison.Ordinal)); i++)
+            await reopened.TouchAsync("e", [new GraphTouch(other, 4 + i)]);
+        Assert.DoesNotContain(File.ReadLines(JournalPath), l => l.StartsWith("{\"commit\"", StringComparison.Ordinal));   // compacted
+        obstacle.Delete();
+
+        var held = (await Open(_temp.Reopen()).GetAsync("e", id))!;
+
+        Assert.Equal(revision + 1, held.Revision);
+        if (kind == "end") Assert.Equal(_now, held.ValidTo); else Assert.Equal(_now, held.ConfirmedAt);
+    }
+
     // A journal the receipt-first code wrote (D364): the receipt is a line of its own, journaled before its memory file, and a
     // confirmation has no line at all. It loads as it always did — the receipt answers where the file reached its revision, and is
     // dropped where it did not, so the repeat applies.
@@ -743,7 +840,7 @@ public class FileSystemGraphRestartTests : IDisposable
             ? (await store.EndKeyedAsync("e", new GraphEnd(id, "moved", _now, null, revision), Keyed("k1", MemoryOperationKind.End))).Value.Revision!.Value
             : (await store.ConfirmKeyedAsync("e", new GraphConfirm(id, _now, revision), Keyed("k1", MemoryOperationKind.Confirm))).Value.Revision!.Value;
         var receipt = ReceiptOf(File.ReadAllLines(JournalPath)[^1]);
-        File.WriteAllText(JournalPath, journal + receipt + "\n");
+        File.WriteAllText(JournalPath, PreviousSchema(journal) + receipt + "\n");
         return (id, revision, result, file, before);
     }
 

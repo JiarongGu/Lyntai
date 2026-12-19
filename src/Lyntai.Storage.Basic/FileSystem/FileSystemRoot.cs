@@ -112,7 +112,12 @@ internal sealed class FileSystemRoot : IDisposable
             catch { /* best effort: the append's own failure is the one to report */ }
             throw;
         }
+        AfterAppend?.Invoke(file);
     }
+
+    /// <summary>The tests' fault seam, null in every wiring: a throw from it is an append that landed and still reported failure,
+    /// as a flush that throws after its bytes reached the disk and a cut that then fails.</summary>
+    internal Action<string>? AfterAppend { get; set; }
 
     public static void Truncate(string file, long length)
     {

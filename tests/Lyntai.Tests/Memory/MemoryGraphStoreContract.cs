@@ -2338,6 +2338,26 @@ public static class MemoryGraphStoreContract
         Assert.Equal(5, (await store.GetAsync("e", imported.Id))!.Difficulty, 9);
     }
 
+    /// <summary><b>A review row reads a non-finite difficulty as its touch does</b>: the neutral 5, before and after, in a recall's
+    /// write-back and in a review recorded on its own alike (<c>docs/DECISIONS.md</c> D408) — on SQLite a <c>NaN</c> would otherwise
+    /// fail the write-back after its touches had landed.</summary>
+    public static async Task A_non_finite_difficulty_in_a_review_row_is_the_neutral_one(IMemoryGraphStore store, string key)
+    {
+        var id = await store.UpsertAsync(Write("e", key, "alpha"));
+
+        await store.WriteBackAsync("e", new GraphWriteBack([new GraphTouch(id, Stability, 0, double.NaN)], [],
+            [new MemoryReviewWrite(id, Guid.NewGuid(), 1, Stability, double.PositiveInfinity, 0, 0, 3, Stability, double.NaN, 0)],
+            ReviewLogCap: 100));
+        await store.RecordReviewsAsync("e",
+            [new MemoryReviewWrite(id, Guid.NewGuid(), 1, Stability, double.NegativeInfinity, 0, 0, null, Stability, double.NaN, 0)],
+            cap: 100);
+
+        var reviews = (await store.ReviewsAsync("e")).Where(r => r.NodeId == id).ToList();
+        Assert.Equal(2, reviews.Count);
+        Assert.All(reviews, r => Assert.Equal((5d, 5d), (r.PreDifficulty, r.PostDifficulty)));
+        Assert.Equal(5, (await store.GetAsync("e", id))!.Difficulty, 9);
+    }
+
     /// <summary><b>The stored metadata is the store's own copy</b>: a caller changing the bag it wrote or imported, or one it read
     /// back, changes nothing stored. A bag read back is a read-only view on the in-process stores and a fresh copy on the SQL ones,
     /// so each is changed here where it can be; what every backend shares is that the stored bag stays as written.</summary>

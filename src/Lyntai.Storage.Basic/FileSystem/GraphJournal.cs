@@ -54,9 +54,9 @@ internal sealed class GraphJournal(FileSystemRoot root, string path, int compact
                 var line = GraphLines.Parse(doc.RootElement);
                 if (first && line is HeaderLine header)
                 {
-                    if (header.Schema > RecordFile.Schema)
+                    if (header.Schema > GraphLines.Schema)
                         throw new InvalidDataException(
-                            $"{path} was written by schema {header.Schema}; this Lyntai reads up to {RecordFile.Schema}");
+                            $"{path} was written by schema {header.Schema}; this Lyntai reads up to {GraphLines.Schema}");
                     (Engine, HighWater) = (header.Engine, header.Ids);
                 }
                 else
