@@ -332,7 +332,7 @@ public sealed class MemorySalienceInversionTests
         // NeutralSaliencePolicy.
         //
         // SUPERSEDED AS A MEASUREMENT (not as a guard): `memory-salience` runs 30 paired seeds through two
-        // REAL vector backends, and docs/memory-measurements.md §5 carries both readings. The figures above
+        // REAL vector backends, and docs/archive/memory-measurements-retired.md carries both readings. The figures above
         // predate D89, so they were taken while SalienceWeight was 1 and the ranking voice was still in
         // play. This assertion stays an UPPER BOUND and both paired readings sit well inside it — which is
         // also why it cannot detect that the value moved.

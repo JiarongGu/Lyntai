@@ -2469,7 +2469,7 @@ inert — 65.6% multi-hop against `+forget0`'s 51.4% — so the arm was not repa
 
 **Symptom.** `node devtools/dev.mjs memory-salience` (and both its ladders) reports a paired difference
 against an arm labelled `SalienceOff`. Nothing failed, every control was green, and the tables have been
-quoted in `docs/memory-measurements.md` §5 and cited by `docs/task-archive.md` Part 216 since 2026-08-28. The defect surfaced only
+quoted in the measurement record (now `docs/archive/memory-measurements-retired.md`, `salience-consumers-retention-only`) and cited by `docs/task-archive.md` Part 216 since 2026-08-28. The defect surfaced only
 when the `--novelty` ladder was widened from two corpus shapes to six on 2026-08-30: the `NW0` arm — which
 provably emits no salience at all, `0/51330` writes judged and 0 distinct values — came back
 **significantly worse** than `SalienceOff` on `high-reuse` (+0.0401 [0.0145, 0.0656]) and `high-noise`
@@ -2506,7 +2506,7 @@ draw; both contrasts print, since the vs-off table is where a confound of this k
 **Verify.** A positive control that throws: the off arm must have been **consulted** (`Judged > 0`) AND have
 declined every write (`Salient == 0`). Asserting `Salient == 0` alone would pass on an arm that was never
 asked — which is precisely the shape that shipped, since the old off arm was not wrapped and contributed no
-row at all. The figures in `docs/memory-measurements.md` §5 taken through the old arm are marked rather than deleted;
+row at all. The figures in `docs/archive/memory-measurements-retired.md` (`salience-consumers-retention-only`) taken through the old arm are marked rather than deleted;
 they measure retention, which is a real quantity, just not the one they are labelled with.
 
 ## 2026-08-30 — ComfyUI promised the router it took inputs, then dropped them

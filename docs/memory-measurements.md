@@ -5683,7 +5683,7 @@ cases in the ranked-read and replay-writes-again arms that depend on a race and 
 (`writes-to-different-fields-all-land` and `two-writers-correct-one-claim-and-one-wins`); they are not attributed to the
 change. Every bucket is still failed by some broken projection.
 
-**What it does not hold.** Track B, and everything `profile-track-a-gate` listed as absent. The checksum guards what a
+**What it does not hold.** Track B, and everything `profile-track-a-gate` (`docs/archive/memory-measurements-retired.md`) listed as absent. The checksum guards what a
 claim says, not who may edit the catalogue. Two processes sharing one SQLite or file store are covered by the revision
 gate and the convergence above, not by a lock, and no case here runs two processes. **Postgres is an arm of the test, not of the bench:** `ProfileTrackAPostgresTests` runs the same
 42 cases over a database cut from one migrated template per site and passed 42 of 42 in one run, and it skips when Docker is
