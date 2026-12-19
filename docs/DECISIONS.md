@@ -473,8 +473,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D401](#d401--a-finished-document-that-is-evidence-moves-to-docsarchive-tracked-and-marked-2026-12-20) | 2026-12-20 | a finished document that is evidence moves to `docs/archive/`, tracked and marked |
 | [D402](#d402--the-file-graph-store-commits-a-write-with-one-journal-line-after-the-memory-files-it-cannot-rebuild-2026-12-20) | 2026-12-20 | the file graph store commits a write with one journal line, after the memory files it cannot rebuild |
 | [D403](#d403--a-graph-store-reads-a-non-finite-advance-as-none-and-drops-a-non-finite-signal-2026-12-20) | 2026-12-20 | a graph store reads a non-finite advance as none and drops a non-finite signal |
+| [D404](#d404--a-non-positive-recall-limit-returns-no-items-on-every-engine-2026-12-20) | 2026-12-20 | a non-positive recall `Limit` returns no items on every engine |
 
-**398 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**399 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9499,3 +9500,20 @@ for the same reason). Coercing an infinite advance to a large finite one (no val
 **Re-opens** when an age policy is shown to need a non-finite advance. Edge weights, touch values, `InitialStability` and an
 import's `Stability` and `Difficulty` are not covered: which value a non-finite one becomes is open, and the backends do not
 agree on it (SQLite's `NOT NULL` columns refuse a `NaN`, which the others store).
+
+## D404 — a non-positive recall `Limit` returns no items on every engine (2026-12-20)
+
+**Standing.** Decided by the steward; carried out by the agent fixing the engines' disagreement. Built.
+
+**Decided.** `MemoryQuery.Limit` of zero or less returns an empty page from every shipped engine, with a query or without one, and a
+blend cuts what its members returned to nothing. Null stays the engine's default. `MemoryEngineContract.A_non_positive_limit_returns_no_items`
+holds every engine to it, so a new engine inherits the fact.
+
+**Why.** The graph engine and the stores already read a non-positive limit as asking for nothing, and the curated engine's query-less
+read and the blend read it as unbounded, so one query answered by engine. Null already says "no bound of mine"; a second spelling for it
+is the disagreement.
+
+**Rejected.** A non-positive `Limit` means unbounded everywhere: it would move the graph engine and every store's guard, and make a
+computed limit that underflows to zero read the whole task.
+
+**Re-opens** if a caller shows a need for an explicit "everything" that null does not cover.

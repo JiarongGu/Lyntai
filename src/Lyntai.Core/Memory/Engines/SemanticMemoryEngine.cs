@@ -55,7 +55,7 @@ public sealed class SemanticMemoryEngine(
         ArgumentNullException.ThrowIfNull(query);
         // BEFORE the early return below, or a cancelled token would be swallowed by an empty query
         ct.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(query.Query)) return MemoryRecall.Empty;
+        if (string.IsNullOrWhiteSpace(query.Query) || query.Limit <= 0) return MemoryRecall.Empty;
 
         try
         {

@@ -102,6 +102,32 @@ public class CompositeEngineContractTests : MemoryEngineContractFacts
 
         await MemoryEngineContract.Metadata_written_is_returned_or_explicitly_absent(blend, "k11", carries: true);
     }
+
+    /// <summary>A member of the host's own that reads a zero limit as "unbounded".</summary>
+    private sealed class LimitIgnoringEngine : IMemoryEngine
+    {
+        public string Name => "blend/own";
+        public MemoryGrades Supported => MemoryGrades.Associative;
+
+        public Task<MemoryWriteResult> RememberAsync(MemoryWrite write, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<MemoryRecall> RecallAsync(MemoryQuery query, CancellationToken ct = default) =>
+            Task.FromResult(new MemoryRecall(
+                [new MemoryItem(new MemoryRef(Name, "1"), "an entry", "an entry", MemoryGrade.Associative, 1, 1, 0)],
+                MemorySources.Lexical));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public async Task A_non_positive_limit_cuts_a_member_that_ignored_it_to_nothing(int limit)
+    {
+        var blend = new CompositeMemoryEngine("blend", [new LimitIgnoringEngine()]);
+
+        Assert.Single((await blend.RecallAsync(new MemoryQuery("t", "s", "entry", Limit: 1))).Items);   // control
+        Assert.Empty((await blend.RecallAsync(new MemoryQuery("t", "s", "entry", Limit: limit))).Items);
+    }
 }
 
 public class CuratedEngineContractTests : MemoryEngineContractFacts

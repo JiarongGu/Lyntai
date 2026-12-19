@@ -124,6 +124,10 @@ every addition.
 
 ### Changed
 
+- **A recall with a `Limit` of zero or less returns no items on every engine** (**D404**). Through 3.5.3 the graph, lexical and
+  semantic engines returned nothing for it while the curated engine's query-less recall and a blend read it as unbounded, so the
+  same query answered differently by engine. A curated engine, and a blend over any members, now return an empty page too.
+  **A caller that passed 0 or a negative `Limit` to mean "everything" passes null for the engine's default, or a positive bound.**
 - **A walk's default selector no longer teaches the engine** (**D392**). Through 3.5.3 every expansion a `WalkAsync` made reset
   and grew what it opened, though the default selector opens the engine's own first arrivals. Those expansions now read; a walk
   given a `SeedSelector`, an explicit expansion and the expand tool learn as before. **A host relying on a plain walk to keep

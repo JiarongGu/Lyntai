@@ -121,7 +121,8 @@ public enum MemoryDetail
 /// <param name="TaskKey">The consumer/purpose to recall within.</param>
 /// <param name="Scope">Optional variant filter; null recalls across the task's scopes.</param>
 /// <param name="Query">Optional relevance query; null or whitespace recalls the most recent.</param>
-/// <param name="Limit">Maximum items; null takes the engine's default.</param>
+/// <param name="Limit">Maximum items; null takes the engine's default. Zero or less returns no items, on every
+/// engine and a blend, never "unbounded".</param>
 /// <param name="CharBudget">Maximum characters the caller intends to spend; null takes the engine's
 /// configured budget. Zero or less keeps only what a budget always keeps: the first item and any authoritative one.</param>
 /// <param name="RankingPolicyName">Selects a ranking policy BY NAME for this one call, overriding whatever
