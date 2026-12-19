@@ -7,6 +7,29 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — the file graph store's writes could land in part, on disk or in the process
+
+**Symptom.** A reading found four ways a failed step left the file store's journal, its memory files and the running process
+disagreeing. An upsert whose memory file could not be written left its totals line journaled, so a restart aged every entry
+for a write that never landed. An import cut short by a file left the journaled entries whose files landed, and a retry wrote
+them again under new ids. An un-keyed `SupersedeAsync` failing on its second file left the first ended on disk and open in the
+process. A `SupersedeWithAsync` whose journal append failed left its new successor's file behind. Each reproduced in
+`FileSystemGraphCommitTests`.
+
+**Root cause.** Three orders in one store: upsert and import journaled first, then wrote files; un-keyed supersession wrote
+files only; `SupersedeWithAsync` wrote the file first and committed one line, but took nothing back when the line failed.
+
+**Fix.** One rule (D408): files the journal cannot rebuild, then one journal line holding the whole change, then the files it
+can (an `ended` line, now carrying a null reason for an un-keyed supersession). A failed commit deletes or restores the files
+written before it.
+
+**Verify.** The five failing `FileSystemGraphCommitTests` facts pass, with a sixth guarding that a failed commit leaves no file.
+The torn-receipt restart test now tears the one commit line and is renamed for it. File-store, graph, supersession, receipt
+and import suites: 814 passed.
+
+**Introduced by.** `e3c7b116` (2026-09-23), the file graph store's first commit, for the upsert and import order; `57fbfee9`
+(2026-10-31) added the one-line supersession without a take-back.
+
 ## 2026-12-20 — SQLite's graph seed dropped the authoritative facts its query matched
 
 **Symptom.** A reading of `SqliteMemoryGraphStore.Merge` found that once a scope held `limit` or more authoritative facts

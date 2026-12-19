@@ -1076,6 +1076,10 @@ every addition.
   authoritative facts as the candidate limit that the query did not match, every match was dropped from the page, and a
   matching authoritative fact the full-text score ranked below the page reported `Matched = false` and relevance 0. The page
   now orders matched authoritative facts, then unmatched ones, then associative matches, as the other backends do.
+- **The file graph store lands a write whole or not at all** (**D408**). Through 3.5.3 an upsert whose memory file could not be
+  written aged every entry after a restart, an import that failed part way kept some entries on disk and duplicated them on a
+  retry, and a supersession that failed on its second file was ended on disk but open in the process. A write now commits with
+  one journal line, after its new files, and a failed commit takes those files back.
 - **Disposing the container releases the SQLite file `UseSqliteStorage` opened.** Through 3.5.3 the driver's connection pool kept the
   database (and its `-wal` and `-shm` files) open after the service provider was disposed, and a migration left its connections pooled
   too, so the file could not be deleted or moved until the process cleared every pool. The pool for that one file is now cleared when

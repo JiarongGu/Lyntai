@@ -10,8 +10,12 @@ namespace Lyntai.Storage.FileSystem;
 /// <c>journal.jsonl</c> (totals, decay state, edges, subjects) and <c>reviews.jsonl</c>, both append-only.
 /// <para><b>A recall changes no memory file</b>: its write-back is two appends, where rewriting each recalled
 /// memory's file costs about ten times as much (<c>docs/DECISIONS.md</c> D174). The semantics are the in-memory
-/// store's — both run <see cref="MemoryGraphState"/> — and each change is written to disk before it is applied:
-/// the journal first, then the memory file, so a crash between leaves unreachable state, never a memory with none.</para>
+/// store's — both run <see cref="MemoryGraphState"/> — and each change is written to disk before it is applied.</para>
+/// <para><b>The journal line is the commit</b> (<c>docs/DECISIONS.md</c> D408). A write's memory files the journal cannot
+/// rebuild (a new or refreshed entry's) land first, then ONE journal line holding all of the change, then the files it can
+/// rebuild (an ended entry's), which a restart catches up from that line. A failed commit takes back the files before it, so
+/// this process and the next start agree the write landed whole or not at all; a crash before the commit leaves a memory file
+/// with no state, which a load skips. A keyed end or confirmation is the exception: its receipt line goes first (D364).</para>
 /// </summary>
 internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateTimeOffset>? clock = null,
     int compactionFloor = 4096) : ICountableMemoryGraphStore, IPortableMemoryGraphStore, IConfirmableMemoryGraphStore,
@@ -160,8 +164,8 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
         foreach (var engine in unlanded.Select(u => u.Engine).Distinct(StringComparer.Ordinal)) Compact(FilesOf(engine));
     }
 
-    // Memory files that lag the graph: a supersession is committed by ONE journal line and its predecessors' files are rewritten
-    // after it, so a file write that failed (or a crash before it) leaves the file behind the journal until this catches it up.
+    // Memory files that lag the graph: an ended entry's file is rewritten after the commit that holds its end, so a file write
+    // that failed (or a crash before it) leaves the file behind the journal until this catches it up.
     private readonly HashSet<long> _stale = [];
 
     private void FlushStale()
@@ -241,8 +245,9 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
 
     // Each line goes to the journal of the engine that OWNS the record — a memory and its outgoing edges to the
     // memory's engine, totals and subjects to the calling engine — so compacting one engine re-emits exactly
-    // what its journal holds.
-    private List<EngineFiles> Journal(GraphChange change, string engine, bool atomic = false)
+    // what its journal holds. An `ended` row adds the line a restart rewrites its memory file from; `atomic` makes each
+    // journal's lines ONE line, read whole or not at all.
+    private List<EngineFiles> Journal(GraphChange change, string engine, bool atomic = false, IEnumerable<GraphRow>? ended = null)
     {
         var batches = new Dictionary<EngineFiles, List<string>>();
         void Add(string owner, string line)
@@ -259,11 +264,7 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
         foreach (var (e, id, subjects) in change.Subjects) Add(e, GraphLines.Subjects(e, id, subjects));
         // the receipt is the LAST line of the append: a torn tail cuts it first, so it never outlives the effect lines before it
         foreach (var (e, receipt) in change.Receipts) Add(e, GraphLines.Receipt(e, receipt));
-        // a supersession commits as ONE line: the successor, the ends and the receipt are read together or not at all
-        if (atomic)
-            foreach (var (_, row) in change.Nodes.Skip(1))
-                Add(row.Record.Engine, GraphLines.Ended(row.Id, row.Record.EndedReason!, row.Record.SupersededBy, row.Record.SupersededAt!.Value,
-                    row.Record.Revision));
+        foreach (var row in ended ?? []) Add(row.Record.Engine, EndedLine(row));
         foreach (var (files, lines) in batches)
             files.Journal.Append(atomic ? [GraphLines.Batch(lines)] : lines, files.Engine!, _graph.NextId - 1);
         return [.. batches.Keys];
@@ -299,11 +300,30 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
         lines.AddRange(_graph.SubjectSets.Where(s => s.Engine == engine).Select(s => GraphLines.Subjects(s.Engine, s.NodeId, s.Subjects)));
         lines.AddRange(_graph.ReceiptsOf(engine).Select(r => GraphLines.Receipt(r.Engine, r.Receipt)));
         // a memory file still behind the graph keeps the line that lets a restart catch it up
-        lines.AddRange(_stale.Select(_graph.Row).OfType<GraphRow>().Where(r => r.Record.Engine == engine && r.Record.EndedReason is not null)
-            .Select(r => GraphLines.Ended(r.Id, r.Record.EndedReason!, r.Record.SupersededBy, r.Record.SupersededAt ?? DateTimeOffset.UnixEpoch, r.Record.Revision)));
+        lines.AddRange(_stale.Select(_graph.Row).OfType<GraphRow>().Where(r => r.Record.Engine == engine).Select(EndedLine));
         files.Orphans.RemoveAll(o => !Keeps(o.Ids));
         lines.AddRange(files.Orphans.Select(o => o.Line));
         files.Journal.Rewrite(lines, engine, _graph.NextId - 1);
+    }
+
+    // the end fields of a row whose memory file is rewritten after its commit, which a restart applies to a file that lags them
+    private static string EndedLine(GraphRow r) => GraphLines.Ended(r.Id, r.Record.EndedReason, r.Record.SupersededBy,
+        r.Record.SupersededAt ?? DateTimeOffset.UnixEpoch, r.Record.Revision);
+
+    // A commit that failed takes back the memory files written before it, so no file outlives a write that did not land: a new
+    // entry's file is deleted, a refreshed one's rewritten as it was. Best effort — the commit's own failure is the one reported.
+    private void TakeBack(IEnumerable<(GraphRow? Before, string File)> written)
+    {
+        foreach (var (before, file) in written)
+            try
+            {
+                if (before is null) FileSystemRoot.Delete(file);
+                else root.Write(file, MemoryFile(before.Record));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                root.Logger.LogWarning(ex, "could not take back {File} after its write failed to commit", file);
+            }
     }
 
     // ---- writes ---------------------------------------------------------------------------------------------
@@ -319,50 +339,38 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
         }
     }
 
-    // The upsert's disk steps for a planned change, with or without a receipt riding in it: the receipt is one more journal line,
-    // appended after the effect's own, so a keyed write is exactly as durable as an un-keyed one and no more fragile.
+    // The upsert's disk steps for a planned change, with or without a receipt riding in it: the receipt is one more line of the
+    // commit, so a keyed write is exactly as durable as an un-keyed one and no more fragile.
     private long WriteUpsert(GraphChange change, string engine)
     {
         var (before, after) = change.Nodes[0];
-        var file = before is null
-            ? Path.Combine(FilesOf(after.Record.Engine).Directory, RecordName.For(after.Record.TaskKey),
-                RecordName.For(after.Record.Scope), FileSystemRoot.IdFile(after.Id))
-            : _files[after.Id][^1];
-        // A refresh whose memory file changes appends its receipt AFTER the file: the receipt of a NEW entry rides with the state (a
-        // restart drops one whose file is gone), but one of a refresh would answer a repeat for a change the file never took.
-        var receiptLast = before is not null && change.Receipts.Count > 0 && !MemoryGraphState.SameRecord(before.Record, after.Record);
-        var receipts = receiptLast ? change.Receipts.ToList() : [];
-        if (receiptLast) change.Receipts.Clear();
+        var file = before is null ? NewFile(after) : _files[after.Id][^1];
+        var rewrite = before is null || !MemoryGraphState.SameRecord(before.Record, after.Record);
+        var written = new List<(GraphRow?, string)>();
         List<EngineFiles> journaled;
         try
         {
-            // the journal first: a crash before the memory file leaves unreachable state, never a memory with none
-            journaled = Journal(change, engine);
-            if (before is null || !MemoryGraphState.SameRecord(before.Record, after.Record))
+            if (rewrite)
+            {
                 root.Write(file, MemoryFile(after.Record));
+                written.Add((before, file));
+            }
+            journaled = Journal(change, engine, atomic: true);
         }
-        // the journal may already hold the new id, and a restart would reserve it — so this process must too
-        catch when (before is null)
+        catch
         {
-            _graph.Reserve(after.Id, 0);
+            TakeBack(written);
+            // a file that could not be taken back still holds the id, and a restart reserves it — so this process must too
+            if (before is null) _graph.Reserve(after.Id, 0);
             throw;
         }
         if (before is null) _files[after.Id] = [file];
-        if (receiptLast)
-        {
-            change.Receipts.AddRange(receipts);
-            try { journaled = [.. journaled.Union(JournalReceipts(change))]; }
-            catch
-            {
-                // the refresh is on disk, so this process takes it; only the receipt is lost, and a repeat applies as a new call
-                change.Receipts.Clear();
-                ApplyAndCompact(change, journaled);
-                throw;
-            }
-        }
         ApplyAndCompact(change, journaled);
         return after.Id;
     }
+
+    private string NewFile(GraphRow row) => Path.Combine(FilesOf(row.Record.Engine).Directory, RecordName.For(row.Record.TaskKey),
+        RecordName.For(row.Record.Scope), FileSystemRoot.IdFile(row.Id));
 
     // ---- keyed writes: the effect and its receipt are one change, written as the un-keyed call writes it -----------------
 
@@ -404,32 +412,28 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
             if (change.Nodes.Count == 0) return Task.FromResult(result);   // answered by a receipt, or not applied
 
             var (before, after) = change.Nodes[0];
-            var file = before is null
-                ? Path.Combine(FilesOf(after.Record.Engine).Directory, RecordName.For(after.Record.TaskKey),
-                    RecordName.For(after.Record.Scope), FileSystemRoot.IdFile(after.Id))
-                : _files[after.Id][^1];
+            var file = before is null ? NewFile(after) : _files[after.Id][^1];
+            var written = new List<(GraphRow?, string)>();
             List<EngineFiles> journaled;
             try
             {
-                // The successor's file first: without journal state it is unreachable, so it cannot outrun the commit. The commit is
-                // ONE journal line holding the successor, every end and the receipt — a crash tears it whole, and a restart sees
-                // the supersession entirely or not at all. A REFRESHED successor's file takes its refresh first, so a torn line
-                // leaves that refresh applied and the supersession not; a repeat applies it.
+                // The class's rule: the successor's file, the commit holding the successor, every end and the receipt, then the
+                // predecessors' files. A torn commit leaves a REFRESHED successor's refresh applied and the supersession not.
                 if (before is null || !MemoryGraphState.SameRecord(before.Record, after.Record))
+                {
                     root.Write(file, MemoryFile(after.Record));
-                journaled = Journal(change, successor.Engine, atomic: true);
+                    written.Add((before, file));
+                }
+                journaled = Journal(change, successor.Engine, atomic: true, ended: Predecessors(change));
             }
-            catch when (before is null)
+            catch
             {
-                _graph.Reserve(after.Id, 0);
+                TakeBack(written);
+                if (before is null) _graph.Reserve(after.Id, 0);
                 throw;
             }
             if (before is null) _files[after.Id] = [file];
-            _graph.Apply(change);
-            // past the commit: the predecessors' files catch up now, or at the next write, or at the next start
-            foreach (var (_, ended) in change.Nodes.Skip(1)) _stale.Add(ended.Id);
-            FlushStale();
-            foreach (var files in journaled.Where(f => f.Journal.NeedsCompaction)) Compact(files);
+            CommitEnds(change, journaled, Predecessors(change));
             return Task.FromResult(result);
         }
     }
@@ -509,14 +513,24 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
         {
             Load();
             var change = _graph.PlanSupersede(engine, supersessions, out var written);
-            // the memory file is the one thing that changes, and it goes first: a failed write leaves the entry
-            // as it was rather than ended in this process and open after a restart
-            foreach (var (before, after) in change.Nodes)
-                if (!MemoryGraphState.SameRecord(before!.Record, after.Record))
-                    root.Write(_files[after.Id][^1], MemoryFile(after.Record));
-            _graph.Apply(change);
+            if (change.Nodes.Count == 0) return Task.FromResult(written);
+            // the commit holds every end, so the files that follow it are catch-up a restart repeats, never the truth
+            var ended = change.Nodes.Select(n => n.After).ToList();
+            CommitEnds(change, Journal(new GraphChange(), engine, atomic: true, ended: ended), ended);
             return Task.FromResult(written);
         }
+    }
+
+    private static List<GraphRow> Predecessors(GraphChange change) => [.. change.Nodes.Skip(1).Select(n => n.After)];
+
+    // Past a commit that holds its ends: this process takes the change, and the ended entries' files catch up now, at the next
+    // write, or at the next start.
+    private void CommitEnds(GraphChange change, List<EngineFiles> journaled, IEnumerable<GraphRow> ended)
+    {
+        _graph.Apply(change);
+        _stale.UnionWith(ended.Select(r => r.Id));
+        FlushStale();
+        foreach (var files in journaled.Where(f => f.Journal.NeedsCompaction)) Compact(files);
     }
 
     public Task<GraphConfirmResult> ConfirmAsync(string engine, GraphConfirm confirm, CancellationToken ct = default)
@@ -573,17 +587,22 @@ internal sealed class FileSystemMemoryGraphStore(FileSystemRoot root, Func<DateT
             Load();
             var (change, results) = _graph.PlanImportNodes(engine, taskKey, nodes);
             if (change.Nodes.Count == 0) return Task.FromResult(results);
-            var files = change.Nodes.Select(n => (n.After, File: Path.Combine(FilesOf(engine).Directory,
-                RecordName.For(taskKey), RecordName.For(n.After.Record.Scope), FileSystemRoot.IdFile(n.After.Id)))).ToList();
+            var files = change.Nodes.Select(n => (n.After, File: NewFile(n.After))).ToList();
+            var written = new List<(GraphRow?, string)>();
             List<EngineFiles> journaled;
             try
             {
-                // the journal first, as UpsertAsync writes it: a crash before a memory file leaves unreachable state
-                journaled = Journal(change, engine);
-                foreach (var (after, file) in files) root.Write(file, MemoryFile(after.Record));
+                // every file, then ONE commit: an import lands whole or not at all
+                foreach (var (after, file) in files)
+                {
+                    root.Write(file, MemoryFile(after.Record));
+                    written.Add((null, file));
+                }
+                journaled = Journal(change, engine, atomic: true);
             }
             catch
             {
+                TakeBack(written);
                 _graph.Reserve(change.Nodes.Max(n => n.After.Id), 0);
                 throw;
             }

@@ -469,8 +469,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D397](#d397--a-traversal-edge-carries-the-reached-entrys-out-degree-in-the-edges-own-kind-2026-11-29) | 2026-11-29 | a traversal edge carries the reached entry's out-degree in the edge's own kind |
 | [D398](#d398--a-dream-is-a-host-selected-reading-with-evidence-kept-at-the-source-2026-12-17) | 2026-12-17 | a dream is a host-selected reading, with evidence kept at the source |
 | [D399](#d399--a-dream-runs-over-what-was-added-and-is-checked-softly-by-default-2026-12-19) | 2026-12-19 | a dream runs over what was added and is checked softly, by default |
+| [D408](#d408--the-file-graph-store-commits-a-write-with-one-journal-line-after-the-memory-files-it-cannot-rebuild-2026-12-20) | 2026-12-20 | the file graph store commits a write with one journal line, after the memory files it cannot rebuild |
 
-**394 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**395 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9385,3 +9386,22 @@ was read after its base dream only, inside Claude's range. Dreaming stays opt-in
 uses `high`, which broke even with the same session's originals (1.84 and 1.95 against 1.87) at about half of max's
 output tokens; `low` cost precision (right share 88.4% and 90.5% against 93.1%). Still open: `gpt-6.3-astra` has no same-session originals reading under this harness; the panel
 cannot tell whether new links help an agent; and every reading used Mw pages. Dream only under D398's rule.
+
+## D408 — the file graph store commits a write with one journal line, after the memory files it cannot rebuild (2026-12-20)
+
+**Standing.** Taken by the agent fixing two readers' findings on the file store; the owner may reverse it. Built.
+
+**Decided.** `FileSystemMemoryGraphStore` writes a new or refreshed entry's memory file first, then ONE journal line holding the
+whole change (totals, states, subjects, receipt, and an `ended` line per entry it ends), then any ended entry's file, which a
+restart catches up from that line. A commit that fails takes back the files before it: a new file is deleted, a refreshed one
+rewritten as it was. Upsert, import, `SupersedeAsync` and `SupersedeWithAsync` all follow it; a keyed end or confirmation keeps
+**D364**'s receipt-first order.
+
+**Why.** Journal-first let a failed file write leave totals advanced on disk, so a restart aged every entry for a write that never
+landed; an import half-landed, and a retry duplicated it; an un-keyed supersession ended some predecessors on disk and none in
+the process. File-first leaves at worst a memory file with no state, which **D174** already skips.
+
+**Rejected.** Journal-first with a compensating line (a second failure leaves the same state). Carrying a refreshed entry's fields
+in the journal (a second copy of the memory file). Several lines per commit (a crash between them applies part of a change).
+
+**Re-opens** when a stateless memory file left by a crash is observed to matter, or a keyed end needs the same order (D364).
