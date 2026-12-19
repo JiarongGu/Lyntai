@@ -346,7 +346,7 @@ of the two: most of these traps recur in a subsystem that had never met them.
 - **A constant tuned against a PERFECT component inherits that component's assumptions, and can be actively <!-- trap: sub=measurement,memory shape=unmeasured,wrong-subject -->
   harmful for the real one.** `GraphMemoryOptions.DefaultVerificationDepthFactor` sits at 4 because rescue
   depth SATURATES — measured with an ORACLE, which never endorses junk, so depth was free; for a real 4B judge
-  depth is a PRECISION trade, level with no judge at 2× and 10.5 points worse at the shipped 4×. **The tell is
+  depth is a PRECISION trade (the rule is `docs/memory.md` §6, the figures `docs/memory-measurements.md` §5). **The tell is
   a doc naming the measurement without naming the instrument.** Record what stood in for the missing
   component, and treat every constant fitted beside an ideal as unmeasured for the real one.
   <br>**…and a HEADROOM measured beside the ideal is zero by construction**: a perfect annotator links every

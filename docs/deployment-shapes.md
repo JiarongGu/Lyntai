@@ -5,9 +5,10 @@
 > DEPLOYMENT you are running in**. Same evidence, re-cut, because a consumer does not arrive asking "what is
 > a selective task" — they arrive saying *"this is a game"* or *"this is a shared server"*.
 >
-> **Every figure here is a pointer**, and nothing is re-derived here, because a second copy of a number is
-> wrong the moment the first is retracted. Quality and contention figures are `docs/memory-measurements.md`
-> §5's, cited by result id; serving-layer ones — the router, the GPU offload table, the proxy — are
+> **A figure here is QUOTED from the record that owns it, never re-derived**, and the owner wins where the
+> two disagree: a second copy of a number is wrong the moment the first is retracted, so read the owner
+> before relying on one. Quality and contention figures are `docs/memory-measurements.md` §5's, by result id
+> where a line names one; serving-layer ones — the router, the GPU offload table, the proxy — are
 > `.agents/knowledge/pitfalls.md` §Environment / tooling's; the four-server VRAM footprint is the
 > `tool-affordance` harness's own budget (`devtools/scripts/tool-affordance.mjs`).
 >
@@ -64,9 +65,9 @@ infrastructure beside whatever the application's own model is doing.
 - **Annotation runs on EVERY write**, so it is the seam most worth pinning to a small fast backend —
   `LlmAnnotationOptions.ClientName` exists for exactly that.
 - **Pin with `ClientName`, never with `Model`.** A candidate's own model wins over the request's, so on any
-  deployment whose default candidates pin models, setting a seam's `Model` does nothing and both memory
-  seams are fail-open — they run on another model and nothing reports it (**D87**;
-  `docs/task-archive.md` Part 235).
+  deployment whose default candidates pin models, a seam's `Model` reaches only an unpinned candidate (**D87**;
+  `docs/task-archive.md` Part 235). When every candidate pins a model and none is the one asked for,
+  composition throws (**D119**); a partly-pinned list composes, and the seam runs on whichever candidate answers.
 
 **Not measured here:** concurrency beyond 4 workers per loop, more than one tenant's corpus, and anything
 about cross-tenant cache behaviour. The contention figures are one box.

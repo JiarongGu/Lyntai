@@ -358,18 +358,11 @@ exist reads exactly like one about a Part that does._
 
 ## How to work a task (evergreen)
 
-- **TDD, every task:** failing test → run it fail → minimal impl → run it pass → commit. Read
-  `.claude/rules/dotnet-package-layout.md` (package layout) + `.claude/rules/repo-mechanics.md` (this
-  repo's bindings — package names, naming invariant, dev loop, test conventions), then the relevant
-  `.agents/knowledge/*` (migrations → `storage.md` / `sql-storage.md`; spawn hygiene →
-  `llm-and-router.md`) + `.agents/skills/*` before extending.
-- **Commit per task.** **Never commit without the user's approval.** Describe changes structurally in the
-  message (no dev-machine paths / private tokens — the pre-commit guard enforces this).
-- **This is a generic library** — every task must be a reusable, app-agnostic improvement behind the
-  `ITextClient` front door / a BYO seam, never app-specific code. Update the `ApiSurface` baselines
-  deliberately on any public-surface change.
+- **The rules are `AGENTS.md` §Before changing anything** (TDD, commit per task with approval), its §What
+  this is (a general capability, never one consumer's shape) and `.claude/rules/task-lifecycle.md` (a finished
+  task moves to `docs/task-archive.md`).
+- **Describe a change structurally in its commit message**: what moved and why, with no machine path or
+  private name (the shared `sensitive-info` rule, which the pre-commit guard enforces).
 - **Deviate from a task's suggested steps when the code disagrees** — the spec's *contract* (interfaces,
   semantics) is authoritative; a task's step list is a suggestion. Record real deviations in the commit
   message.
-- **When a task completes, archive it** (`.claude/rules/task-lifecycle.md`): move its entry (with the
-  completion date + a one-line **Outcome**) into `docs/task-archive.md`, and delete it from here.

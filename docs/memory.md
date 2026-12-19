@@ -12,7 +12,7 @@
 **D39**) is not the three older surfaces (`IMemoryStore`, `ISemanticMemory`, `ICuratedMemoryStore`): it
 decays by INTERFERENCE, never a clock (**D40**), BURIES rather than deletes (**D41**), and a recall is an
 n-shot WALK over headlines, not a top-k (**D100**, **D102**), so a one-shot metric measures the wrong mode.
-Its contract, headed by the five invariants no gate holds, is `docs/memory.md`; every figure is
+Its contract, headed by the five invariants no gate holds, is this document; every figure is
 `docs/memory-measurements.md` §5.
 
 ## The invariants no gate holds
@@ -34,8 +34,8 @@ members.
    `StrengthAge` is swap-safe and `GraphMemoryOptions.EdgeHalfLife` is denominated in whatever the policies
    count, never in time.
 5. **`IMemoryGraphStore` is the largest contract in the library.** A BYO store reads
-   `.agents/knowledge/extending-lyntai.md` §Add a storage backend before starting one — which members take
-   no default body, which two do and what each default silently costs, and `WriteBackAsync`'s ORDER.
+   `.agents/knowledge/extending-lyntai.md` §Add a storage backend before starting one — which one member
+   takes a default body and what it silently costs, and `WriteBackAsync`'s ORDER.
 
 ## 1. What it is
 
@@ -74,7 +74,10 @@ failure would be silent, so it is asserted:
 `GraphMemoryWiringTests.Two_named_engines_carry_independent_option_sets`.
 
 Anything not named per engine falls back to the container registration, and anything not registered falls
-back to the shipped default. That is the same three-step resolution every seam here uses.
+back to the shipped default. `UseGraph` names the ranking, the forgetting curve, the annotator, the verifier,
+the retrieval channels and which registered linking policies apply; its named rankings and lenses only add to
+the built-in ones, with no container step. Traversal, age, retention and salience are a property of the
+deployment and resolve from the container only.
 
 ## 2b. Is this part of the LLM cycle, or a generic store? — lifetime and scoping
 
@@ -307,31 +310,17 @@ recalibrated `w6`/`w7`/its own `D0` sub-formula. The form:
    <br>**Reversion is not optional**: linear damping's own factor is identically zero at `D = 10`, so
    dropping it leaves that ceiling ABSORBING.
 
-#### Salience inflates stability growth — measured, shipped, deliberately left
+#### Salience never reaches stability growth: `Reinforce` reads the raw stored state
 
-`ModulatedRetrievability` calls `Reinforce` with the RAW stored state, because `Reinforce`'s return is what
-gets STORED and compounding a modulated figure would bake the modulation in permanently. The consequence is
-not neutral: a modulated (for instance salient) entry has a raised effective retrievability the curve never
-sees, so `r` reads LOW, the spacing term `e^(spacing·(1−r)) − 1` reads HIGH, and the entry gains more
-stability per recall than an equally-aged unmodulated one. **The same signal both slows decay and speeds
-growth.**
+`ModulatedRetrievability` passes `Reinforce` the RAW stored state, because `Reinforce`'s return is what gets
+STORED and compounding a modulated figure would bake the modulation in permanently; the graph engine hands it
+that state with only its ages resolved. **So salience lengthens an entry's READ half-life and nothing else**:
+two entries with the same stored state gain the same stability from a recall whatever their salience, at any
+`ReinforceGain` — and at the shipped zero no entry grows at all (**D54**).
 
-Measured at the defaults, on the increase term, with a stored stability of 100:
-
-| age/S | salience 1.5 | salience 2.5 | salience 4.0 |
-|---|---|---|---|
-| 0.5 | 1.33× | 1.99× | 2.98× |
-| 1 | 1.26× | 1.77× | 2.53× |
-| 5 | 1.12× | 1.35× | 1.66× |
-
-`SalienceRetentionPolicy` is registered for every graph engine, so a consumer who never mentions salience
-still gets this. **The shipped ceiling is the 2.5 column, not the 4.0 one**: `MaxSalience` defaults to 4, but
-at the shipped `NoveltyWeight` of 1.5 the reachable maximum is `1 + 1.5 x 1` = **2.5**, so the default
-ceiling sits outside the reachable range and never binds. Reaching the right-hand column takes a raised
-`NoveltyWeight` — which is the knob that scales magnitude — so read 4.0 as the headroom a re-tuned
-deployment has, never as what a default install reports. The inflation is LARGEST for the FRESHEST recalls —
-the opposite of the intuition that a retention signal matters most on rarely-touched entries — and it
-COMPOUNDS, because each inflated gain raises the base of the next.
+What remains is a mismatch between the two reads, not a growth effect. A salient entry is ranked on a raised
+effective retrievability but graded on the raw one, so its spacing term `e^(spacing·(1−r)) − 1` is the one an
+unmodulated entry of the same stored state gets — larger than the modulated figure would give it.
 
 **Left in place, and the alternatives are why.** Removing it means either compounding the modulated figure
 into stored stability — exactly what `ModulatedRetrievability` refuses to do, since that bakes a signal's
@@ -524,7 +513,8 @@ whether a verdict merely reorders or also drops, and `VerificationDepth` how man
 
 ### The seams you can replace
 
-Every one is `IMemory<Domain>Policy` (**D47**), registered in DI or passed per engine:
+Every one is `IMemory<Domain>Policy` (**D47**), registered in DI; `UseGraph` can also pass retrievability,
+ranking, annotation and verification per engine, and choose which linking policies an engine takes:
 
 | domain | plural? | default |
 |---|---|---|
@@ -697,7 +687,8 @@ Each of these cost a real measurement to find.
 - **A re-remember applies several update rules to the fields around the content**, and they are worth
   knowing together. **The rule for everything you supply is the same: say it and it lands, leave it out and
   what is stored survives.** `Headline` and `Grade` are overwritten only when you NAME one; `Metadata` and
-  `Signals` (and salience) keep what is stored when you supply nothing and REPLACE it wholesale when you do —
+  `Signals` (and salience) keep what is stored when you supply nothing or an EMPTY bag, so an empty bag cannot
+  clear one, and REPLACE it wholesale when you supply a non-empty one —
   unless the write sets `MemoryWrite.KeepStoredGrade` or `KeepStoredMetadata`, when a stated grade or bag lands on a new
   entry only (**D361**, **D372**);
   `Difficulty` changes only when the signals bag names one; and `Stability`, `provenance_retrievability` and
@@ -913,7 +904,9 @@ and can expand for the rest. It is null when the content holds none of the query
 link) and for an expansion; **an authoritative entry still comes back whole**, because it is never returned truncated. Only a graph
 engine fills it.
 
-**`Score` is not `Relevance`.** `Relevance` is a rank position, 1 for the top hit of every recall. `Score` is 1 for an entry holding every
+**`Score` is not `Relevance`.** `Relevance` is source-specific and comparable only within one recall from one engine: a graph engine
+passes through what a seeding channel reported, a normalized rank position from the text channels or the clamped cosine from
+the semantic one, and an engine that ranks by recency reports 1. `Score` is 1 for an entry holding every
 distinctive word of the query and 0 for one holding none, and a word counts by how rare it is among the entries the recall
 considered, so `what` and `did` do not make a weak hit strong. An identifier counts only whole and in the same case. It is
 lexical: a paraphrase found by an embedding reads low, and a high score is coverage, not an answer; its cosine is on the explained
@@ -1031,8 +1024,9 @@ engine and a blend implement it; the default limit is 10, because the lexical ba
 other than the write, each with the `MemoryUpdateBasis` that found it — `Lexical` (the store's own match over the write's
 words, which admits any shared token of three characters or more, so a common word brings noise) or `Similarity` (needs an
 embedder and a vector index; one that fails leaves the lexical list). It reads only: nothing is superseded, ended, linked or
-reinforced, and an ended entry, another scope or another task never appears. Each candidate is a `MemoryItem`, so its
-`Reference` and `Revision` are what `Supersedes` or `EndAsync` take. **A list the writer reads demotes nothing**: the
+reinforced, and an ended entry, another scope or another task never appears. Each candidate is a
+`MemoryUpdateCandidate(Item, Basis)` whose `Item` is a `MemoryItem`, so its `Reference` and `Revision` are what `Supersedes` or
+`EndAsync` take. **A list the writer reads demotes nothing**: the
 writer confirms (D239).
 
 **To have a host re-check a stored fact, write it with `MemoryWrite.Recheck` and record what the check concluded** — `Recheck` is an
@@ -1131,7 +1125,8 @@ implement) throws `NotSupportedException`. `MemoryChangeGate`'s agent path is un
 a host that holds the successor and calls after approval.
 
 **To read a task another host owns, ask for a view** (**D242**) — `IViewableMemory.ViewOf(taskKey, check)` on a graph engine or a blend
-returns an `IMemoryView` whose type has no write: `RecallAsync`, `ExpandAsync` and `RevisionOfAsync`, nothing else. **A read through it
+returns an `IMemoryView` whose type has no write: `RecallAsync`, `ExpandAsync` and `RevisionOfAsync`, plus the `TaskKey` it reads and
+the `Engines` whose entries it returns, nothing else. **A read through it
 moves nothing the owner holds** — no reinforcement, recalled-together edge, review-log row or age — because it is the engine's own recall and
 expansion with the write-back switched off, so it ranks and returns what the engine would. The reader builds its engine over the owner's
 store and the owner's engine name (`MemoryEngineBuilder.UseView("project/graph", "task")` does), and every result is a reference into the
@@ -1158,7 +1153,8 @@ var entry = expanded.Items[0];                    // the entry itself, full Cont
 var neighbours = expanded.Items.Skip(1);          // what it is connected to, as headlines
 ```
 
-`hops` is clamped to the engine's configured `Hops`; `charBudget` bounds the neighbours and never the entry.
+`hops` is clamped to the reading's `ExpandHops` — the lens's when it sets one, the engine's configured `Hops`
+otherwise; `charBudget` bounds the neighbours and never the entry.
 
 ### Walk outward from a recall
 
@@ -1212,211 +1208,10 @@ lookupTool: true)`, `UseMemoryComposer(name, MemoryLenses.Lookup)`).
 
 ### One store, three verbs — lookup, wander and dream
 
-[Lyntai.Dreaming](../samples/Lyntai.Dreaming/Lyntai.Dreaming.csproj) is a referenceable, non-packable sample.
-Reference the project or take its sources including the linked vector collection address alongside Core and Storage.Basic. The
-[SQLite example in the tests](../tests/Lyntai.Tests/Memory/DreamingTests.cs) exercises review, restart and undo.
-Use `lookup` to find evidence, `wander` to follow associations and `dream` to propose refinements.
-The first two are lenses. The third is an explicit host operation with a separate approval step.
-
-**Evaluate on your own questions.** The [agent comparison](memory-measurements.md#dreaming-with-intuition-review-2026-12-18)
-measures answers, reading cost and whether the reader could reach a complete answer within budget.
-The [incident benchmark](memory-measurements.md#dreaming-over-past-incidents-2026-12-17)
-counts original evidence reached by a walk. Start with originals and test each reading separately.
-Both records ran the full-row recipe with the `Hard` check, and the benches behind them pin
-`DreamRecipe.Checked` and `DreamCheck.Hard` rather than the defaults below.
-
-1. In `AddLyntai`, use storage whose `ICuratedMemoryStore` implements `IRevisionedCuratedMemoryStore`
-   (for example SQLite). For this selection add `.AddMemoryEngine("work", e => e.UseGraph())`.
-   Configure a provider and a named text client `reflect` for model proposals, then call `.AddDreaming()`.
-   Resolve `Lyntai.Dreaming.DreamJournal`. Reserve the disabled catalogue kind `dream.journal` for the recipe.
-2. Once per authorized selection, keep the id from
-   `await journal.CreateAsync(new DreamScope(task, scope, ThreadId: thread, GraphEngine: "work/graph", IncludeLog: true))`.
-   Enabled notes match task and scope exactly. Grant the whole thread separately. The graph contributes current
-   entries and the log unexpired entries. Omit any of these three inputs. Use a member in the view's `Engines`
-   for the graph. The blend name `work` has no partition of its own.
-   A scope names data. Check permission to read it and send it to the chosen provider before granting access.
-3. Call `var plan = await journal.DreamAsync(book, new DreamOptions("reflect"))`. Review
-   `plan.Before.Sources`, `plan.Before.Active`, `plan.After.Changes`, `plan.After.Tiers` and `plan.After.Calls`.
-   The recipe checks references and quotations. A separate call through the named client checks each
-   proposed entry against its cited passages. `DreamOptions.Check` sets how hard: by default (`Soft`) only a
-   contradiction or a misattribution, a claim that states about one thing what the sources say about another,
-   rejects the entry, and a summary may leave details out unless it deletes the originals it folds. `Hard`
-   audits every assertion and any editorial reason, and a merge must keep every original's fact and reason.
-   `Off` makes no separate check. An association needs no explanation. A claim with no stated
-   support marks the whole entry as an intuition for the reader to weigh.
-   A fold that deletes its originals must state each source's fact and any reason the source gave for it,
-   checked so at every level, and `Off` refuses it.
-   **Review the result**, especially speakers, dates, exceptions and reasons. A model can miss a false claim.
-4. Approve all proposals with `await journal.ApplyAsync(plan)` or review a subset, for example
-   `await journal.ApplyAsync(plan.Select([0, 2], promote: [2]))`. Indices start at zero.
-   Only a proposed rule of at most 240 characters can enter `snapshot.Context`. The host chooses whether
-   to include those strings in its prompt. A fourth accepted rule refuses publication. A revision needs
-   fresh acceptance. Use `await journal.SetContextAsync(book, snapshot.Revision, keys)` to choose
-   again from the approved output keys, or pass `[]` to clear the selection. Reopen on a false result.
-   The plan may be empty or another writer may have won.
-5. After restart or publication, `var snapshot = await journal.ReadAsync(book)` gives the originals,
-   projected `Entries` and approved `History`. Use `var graph = await snapshot.BuildAsync()` for
-   `RecallAsync`, `ExpandAsync` and `WalkAsync` under the same task and scope. Reuse that graph until the inputs or selection
-   change. Each build has a distinct engine name. Keep its references local to that graph.
-   It keeps links between selected graph entries and has its own decay and learning state.
-   The owner's graph remains the place for history and valid time.
-6. Review `snapshot.HeadId` and `snapshot.Revision`. When the head has an id, pass it to
-   `await journal.UndoAsync(book, id, snapshot.Revision)`. False refuses the change. A successful undo removes
-   the head and any invalid generations and restores the newest valid predecessor, or the original reading.
-
-**Select originals.** Curated notes default to authoritative. Pass the grading delegate from `UseCurated` to
-`.AddDreaming(new DreamSourcePolicy(Grade: grade))` for a mixed catalogue. `Inherit` keeps a note authoritative.
-The recipe excludes `summary` and `*.summary` kinds, cache markers (`cache=true`), `dream.*` metadata, graph copies
-with Dreaming source keys and events with malformed JSON metadata. Supply `IsOriginalEvent`, `IsOriginalNote`,
-`IsOriginalNode` and `IsOriginalLogEntry` for your own provenance conventions. Without a predicate, other
-records in that input count as originals.
-The log has no metadata. Omit it if you cannot distinguish original entries from derived text.
-
-**Read the ranked page.** For example, call
-`var page = await graph.RecallAsync(new MemoryQuery(task, scope, question, Limit: 5) { Lens = MemoryLenses.Lookup })`.
-Use `page.Items` under either lens. Originals and refinements compete in `graph.Index`.
-A matching refinement ranks ahead of the matching sources and earlier summaries it cites.
-They can appear together, and a refinement can displace an original. The usual first-hit
-exception to the character budget applies. `page.Original` carries this search and its diagnostics.
-Use `await snapshot.BuildAsync(DreamReading.Originals)` to search or walk originals alone.
-Equal strings share a node with all their keys. Only originals get sequence links.
-
-**Read an intuition as a hunch.** Look for `[intuition]` at the start of the entry, including
-in a promoted rule. The mark counts toward the rule length limit. The metadata key
-`dream.intuitionAt` carries the UTC proposal time. Keep `dream.key` for claims an answer uses.
-
-**Review an intuition.** For a wrong answer use
-`await journal.ApplyAsync(snapshot.Review(key, DreamFeedback.WrongAnswer, note))`
-with the specific intuition the answer relied on. Seeing an entry on the page alone gives
-no grounds for a verdict. Use `Corrected` or `Confirmed` for direct feedback. Give a nonempty
-note. The review needs an active intuition and the same journal revision and sources at publication.
-The note stays in history. It supplies no searchable evidence. Reopen and rebuild after success.
-
-`snapshot.Intuitions` lists each approved claim with its evidence and first date, confirmation
-and correction times. `snapshot.Score(through)` counts confirmed, corrected and open intuitions
-through an inclusive instant. Omit the date to include the whole available history. A correction
-takes precedence over confirmation. Retaining an entry adds no observation. An unreviewed
-intuition remains open even if a parent revision retired it. Undo, withdrawal, source validity
-and destructive folds limit this history.
-
-Open a hit with `await graph.ExpandAsync(new MemoryExpansion(hit.Reference) { Lens = MemoryLenses.Lookup, Detail = MemoryDetail.Full })`.
-The first item is the hit itself. For a refinement, the remaining items are its cited originals within
-the requested character budget. Use `Hops = 0` for just the hit. Both lenses can open citations even
-with `DreamReading.Refinements` alone. A walk selects from the visible entries and counts citations
-toward `MaxItems`. Inspect `Reach` for the path through `learns-from` or `groups`.
-
-With `MemoryLenses.Wander`, `Additions` carries up to two associations per manual opening or two
-across a walk. In the combined reading, follow `refined-by` from a source or `builds-on` to a parent.
-A direct association adds `reminds-of` both ways without a searchable entry. A host can mark a direct
-proposal with `plan.WithRelation(index, MemoryRelation.Disputes)` or `MemoryRelation.Amends` before approval.
-The first citation makes that assertion about the second in the projection. Both stay current.
-Use `MemoryChangeGate` separately for an actual supersession at the owner.
-
-The projection marks every copy with `dream.projection` and derived entries with `dream.id`, `dream.kind`
-and `dream.reason`. Follow `sources` directly to original keys at every level. `dream.evidence` records dates
-and revisions. `dream.parents` and `builds-on` point to earlier summaries. Only this journal's approved
-outputs can re-enter a pass. The planner includes the original passages alongside their summaries or
-leaves the summaries out when the group cannot fit. A correction targets an earlier output by its window
-number. On approval, that output and its dependent summaries leave the current reading. Unrelated
-outputs remain in `Active.Outputs`. The next named-client pass requests fresh summaries for
-`Active.Rebuilds` from their original passages, including new corrective evidence. Oversized
-groups and unsuccessful or declined replacements remain pending. Increase the limits if needed.
-The [level tests](../tests/Lyntai.Tests/Memory/DreamingLevelsTests.cs)
-exercise the review and restart boundaries.
-
-**Dream what was added.** A dream runs again and again, each time over what arrived since the last one.
-The default `DreamOptions.Recipe` is `DreamRecipe.Incremental`: windows are seeded only with sources the
-active generation has not read, each new entry brings its three nearest read neighbours, and a window reopens
-earlier dreams that share its seed's words, three per 200 rows and at least one, so a dream's cost follows
-what was added rather than the size of the memory. Rows are compact and list the window rows already linked to
-them, and a link must state the use it enables. Notes, events and log entries carry no graph links: supply
-`DreamSourcePolicy.Related`, the source keys (`note/12`, `event/7`) a host already relates to each, or their rows
-list only links an earlier dream made. The measured default had 7,510 such edges. `DreamRecipe.Checked` is
-the full-row recipe over every source. The flags combine for a host that measures its own variant;
-`LinkedRows` without `CompactRows` and `NearestOnly` without `Increment` are refused.
-The bound was measured at 200 rows, 240,000 bytes, 80 calls and 4,096 tokens, not at the limits below.
-At those limits a window holds two or three new entries and a dream at most about a dozen; the rest
-stay unread for the next dream. Raise the limits with a model that takes the larger prompts.
-Whether any dream beats the originals is not shown: D399 holds the evidence and what stays open.
-
-**Arrange the page.** `graph.RecallAsync(query, new DreamArrangement { Blend = new(MemoryLenses.Lookup, 1, Lead: true) })`
-opens a `wander` page with lookup's top hit, the arrangement every dreaming record was read with. Giving a
-lookup page's place to wander measured no gain. An entry both rankings hold is shown once. Without an
-arrangement the page is the query's own ranking. `graph.AssociationsOf(hit.Reference)` lists a hit's dreamed
-links with the text the dream gave them, its stated use included, without opening it; the reader arm that
-showed them measured inside noise.
-
-**Budget and routing.** Omit the options for exact merges only. Rebuilds precede ordinary windows. Under
-`Increment` the unread sources, new, edited or deferred, seed windows oldest first; without it new originals
-seed first, then `Deferred` keys.
-Grouping uses shared words, event order, selected graph links including threads and the graph store's
-lexical index. It skips stored `resembles` edges and makes no embedding calls.
-With a named client, `DreamOptions` limits each window
-to 12 records (`WindowSize`) and 32,768 UTF-8 bytes (`MaxPromptBytes`, including instructions, JSON escaping
-and schema). Each call requests at most 1,536 output tokens (`MaxTokens`). The pass stops after eight
-named-client calls (`MaxCalls`), including checks and failures. All four limits are configurable. These limits bound
-the requests the recipe makes. Account separately for provider overhead, retries, fallback and billing.
-
-Review `plan.After.SkippedSources`, the count of `Deferred`: sources a later dream still reads, including
-those of a window whose call or check did not answer.
-Oversized passages stay whole in the originals and out of the prompt.
-Windows with fewer than two distinct texts cost no call. Exact merges still see all selected originals.
-Each call uses the memory consumer. Inspect its `Status`, `Rejected` count, issue, usage and observed
-provider/model. A readable response can contain invalid candidates. Each is checked independently.
-Calls marked `Checking` test support, contradiction, misattribution (`Soft`) or speaker attribution
-(`Hard`), and fold retention under `Hard` or when a fold deletes its originals.
-A missing, invalid or unaffordable claim check excludes the entry. With room in the same call
-and prompt budgets, an additive pass also compares prior intuitions in a window with new originals
-and independently supported proposals. A later dream can revise an intuition. Only a new original
-can confirm it in this comparison. Review every proposed verdict. A missed pairing, unavailable
-review or ambiguous result supplies no verdict.
-Exact duplicates retain their text without a model. Direct links add no searchable text and need only
-endpoint validation. A failed window leaves the other proposals available for review.
-The [agent bench](../bench/Lyntai.Benchmarks/DreamAgentBench.cs) selects a strong route at the host,
-using `AddCodexCliProvider` with `-c model_reasoning_effort=high` and a single candidate
-`codex-cli` with model `gpt-6.3-astra`. The deployment can change the model. The tier records the observed
-attempt. The CLI does not independently report what served it. No dream has been shown to beat the originals:
-on one private memory, across four models of three makers, no dream read above the originals alone in the same
-session by more than the readings' noise. Every dream a Claude Sonnet 5.5 or Claude Opus 5.5 generator made read
-below them; DeepSeek-V4.1-Flash at maximum effort broke even, the only one, for about five times Claude's output
-tokens, nearly all thinking; Grok 4.7 was read after one dream only, inside Claude's range. So dreaming stays
-opt-in, and a host that dreams for another reason, such as links or intuitions, uses DeepSeek at effort `high`,
-which also broke even with the originals at about half of maximum effort's output tokens; `low` saved a little
-more and cost precision. `gpt-6.3-astra` is not yet measured against same-session originals. These readings score
-answers per page token only, not whether an agent gains from the links a dream adds. The recipe stays experimental
-under D398's rule, so read the host's own questions against `DreamReading.Originals` in the same session before
-relying on any generator (`docs/memory-measurements.md` §"Dreaming with DeepSeek and Grok generators (2026-12-19)"
-and §"Dreaming with DeepSeek at a lower thinking level (2026-12-20)").
-
-**Lifetime.** One revision-checked catalogue write publishes an additive pass. It contains sensitive text and grows
-with each generation. Serialize source edits and withdrawals with publication in the host. Reopen after edits.
-`History` shows only generations whose evidence still holds. A stale head has `Stale` true and `Active` null.
-Undo can recover a valid predecessor by the stale head's id. If none survives, clear the journal.
-
-**Destructive fold.** Only use `new DreamOptions("reflect", DeleteOriginals: true)` on a selection the
-host owns exclusively. Stop other readers, proposals and edits. Review the source keys before applying.
-The recipe removes folded associative notes from the catalogue, selected graph nodes and their vectors
-from the registered stores, and drops prior journal history.
-It never folds authoritative evidence or removes an entire log or conversation to delete one record.
-For events and log entries supply `DreamSourcePolicy.RemoveOriginal`, an idempotent host operation that
-removes exactly the identified original and its projections. Without one the journal refuses those
-folds before writing. When supplied, this operation handles every source kind. Supply it too if the
-owner uses other indexes. A replacement keeps original ids and dates without their quotations and
-`ParentDates` records when its immediate summary inputs were proposed. Subsequent
-passes read the surviving summary. A destructive fold has no undo.
-
-The journal first saves the replacement and pending fingerprints. A failure during removal blocks reads
-until `await journal.ResumeDeletionAsync(book, plan.After.Id)` completes. Keep the same policies, check
-the result and discard previous snapshots, graphs and plans. The source stores and journal share no
-transaction. Account for other books, traces, provider copies and backups separately.
-
-**Withdrawal.** Stop new work on every affected book. Cancel and await outstanding proposals in **every host**
-before removing evidence. A proposal holds later windows in memory, and an in-flight request may already have
-reached a provider. Discard open readings and plans. Call `await journal.ClearAsync(book, revision)` for each
-book and check success before completing withdrawal. This cancels and drains proposals on that journal instance
-and blocks new proposals there during the clear. Keep the host's block in place through source removal.
-Apply your retention policy to traces, caches, backups and provider copies too. The source engine's
-`ForgetAsync` cannot erase a host's separate journal.
+Use `lookup` to find evidence and `wander` to follow associations: both are lenses (above). `dream` proposes
+refinements as an explicit host operation with a separate approval step, through the referenceable, non-packable
+[Lyntai.Dreaming](../samples/Lyntai.Dreaming/README.md) sample, whose README is the how-to. No dream has been shown to
+beat the originals, so dreaming stays opt-in (**D398**, **D399**).
 
 ### Let a model search its own memory
 
@@ -1486,9 +1281,9 @@ engines that ask the first.
 
 ### Turn the judge on — and the two options to set with it
 
-**See §6 before copying this.** On this repository's synthetic corpus a judge is worth ~28 points of miss;
-on the FIELD benchmarks a small local model at the SHIPPED defaults measured **−10.5 points**, and the two
-options below are what separates those outcomes. ~1.5 s and 3.3 GB of VRAM per recall either way.
+**See §6 before copying this**: on the FIELD benchmarks a small local judge at the SHIPPED defaults is net
+negative, and the two options below are what separates that from a gain. ~1.5 s and 3.3 GB of VRAM per
+recall either way.
 
 ```csharp
 services.AddLyntai(cfg => cfg
@@ -1496,9 +1291,7 @@ services.AddLyntai(cfg => cfg
     .UseDefaultCandidates("ollama")
     .AddMemoryEngine("project", e => e.UseGraph(new GraphMemoryOptions
     {
-        // The shipped depth factor of 4 was fitted against a PERFECT judge, for which depth is free
-        // because it never endorses junk. A real small model loses precision on a long list: HALVING
-        // the depth took the same model from -10.5 points to +1.0 (docs/memory-measurements.md).
+        // HALVE the shipped depth for a real small judge; why is §6.
         //
         // 20 IS the halving, and the arithmetic is worth keeping because the number alone reads
         // arbitrary: VerificationDepth is ABSOLUTE, and its default is DefaultVerificationDepthFactor
@@ -1563,7 +1356,8 @@ Console.WriteLine(mine is null
 
 Each entry carries the seed channels that matched it and its rank in each (`Ranks`, empty for a hop neighbour),
 and its `MemoryCandidateOutcome`: `Returned`, `Floored` by the ranking policy, `CutByLimit`, `FilteredByVerifier`
-(only with `VerificationFilters`) or `CutByBudget`. **Off by default, and explaining changes nothing the recall
+(only with `VerificationFilters`), `CutByBudget`, or `OutsideValidity` (gathered, but outside the query's valid-time
+reading, so never ranked). **Off by default, and explaining changes nothing the recall
 returns, reinforces or logs** — it reads the sets the recall already built, so objective (4) is not spent. A blend
 carries its members' lists, each entry naming its member, and re-reports what its own limit and budget removed;
 lexical, semantic and curated engines have no candidate stage and leave `Candidates` null.

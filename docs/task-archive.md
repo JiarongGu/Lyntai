@@ -7404,3 +7404,15 @@ corrected the table and the record's own errors the readers found: the Dreaming 
 read `ships=no`, and superseded or overtaken claims carry caveats rather than new numbers.
 
 - One performance table for every dream generator, and an archive for what is superseded.
+
+## Part 551 — the documents: true today, said once, easy to find (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** never a `TASKS.md` item; asked for directly. A pass over two readers' findings,
+each checked against the tree first, and a fix pass after two reviews. Sentences the code no longer bore out are
+corrected across the guides, the knowledge tier and the records; a rule restated in several places keeps one owner
+and the copies point. The guide's agent-session part is `docs/agent-sessions.md`, the dreaming how-to is
+`samples/Lyntai.Dreaming/README.md`, and the router has a table for the archive. A finished document now moves to
+the tracked `docs/archive/` beside D400's, exempt from the prose gates by its banner and still link-checked
+(**D401**); `docs/archive/memory-currency-proposal.md` is the first. What moved where is `docs/documents.md`.
+
+- Correct what is no longer true, say each rule once, route every document, archive what is superseded.

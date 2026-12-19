@@ -49,17 +49,21 @@ produces a better design. The test: *could someone begin this today?*
 
 ### Documents have the same lifecycle as tasks (D43)
 
-A finished task moves out of the backlog; a finished **document** moves out of `docs/`. Tracked `docs/` is
-maintained state, kept *current* rather than accumulated.
+A finished task moves out of the backlog; a finished **document** moves out of the maintained `docs/` into
+`docs/archive/`. Tracked `docs/` is maintained state, kept *current* rather than accumulated.
 
 - **Write a new spec or plan straight into the gitignored `local/superpowers/{specs,plans}/`** — the
   brainstorming and writing-plans skills default to `docs/superpowers/`, so redirect them. Only
   `docs/superpowers/INDEX.md` is tracked.
 - **Archive when both are true:** nobody needs it to understand the library *today*, and nothing open still
   executes from it. Shipping alone is not sufficient — a part-live plan stays.
-- **Before archiving, fill the INDEX's "Conclusions live in" column.** If you cannot, the conclusion was
-  never written anywhere durable — put it in a maintained record first. **After archiving, repoint every
-  inbound reference** (`check-links` gates it).
+- **A tracked document moves, its body unchanged, to the tracked `docs/archive/` (D401, with D400 for a
+  retired measurement)**, under a banner saying it is SUPERSEDED, kept as evidence, and where its conclusions
+  live now; its `docs/documents.md` row moves to the archive table. The banner, never the folder, is what
+  exempts it from the prose gates, and `check-links` still reads it. A record already in `local/` fills the
+  INDEX's "Conclusions live in" column instead. If
+  you cannot name where the conclusions live, they were never written anywhere durable — put them in a
+  maintained record first. **After archiving, repoint every inbound reference** (`check-links` gates it).
 - **Never archive maintained state**, and never let `docs/ROADMAP.md` grow a prose section per release — it
   is one line per version, because `CHANGELOG.md` is already the detail. Changelog entries go under
   `## Unreleased`; the release workflow stamps that heading.
@@ -100,7 +104,7 @@ release** — do not advance it when the version moves. A session must not:
 - **pay a real cost for pre-3.0 binary compatibility** — an overload added so a pre-compiled caller of the
   old signature keeps resolving is paying for a caller that does not exist;
 - **maintain a pre-3.0 document as if it were current** — and when the last reason to keep one expires,
-  UNTRACK it rather than re-banner it (**D149**).
+  ARCHIVE it to `docs/archive/` rather than re-banner it in place (**D149**, as **D401** amends it).
 
 **What survives is the FACT, never the diff.** The narrow exception: a fact about a RELEASED artifact stays
 sayable — "2.0.0 is burned on nuget.org" is a fact about the feed, not an analysis of an old release.
@@ -148,13 +152,8 @@ prescription. Suffix vocabulary: `dotnet-package-layout.md` §Naming.
 - **The command roster is the generated table in `CLAUDE.md` §Dev loop**; `node devtools/dev.mjs` with no
   argument prints the same list, and `docs/GATES.md` is what each gate is FOR. Do not keep a second copy
   here.
-- e2e suites live in `devtools/scripts/e2e/` as `pN.mjs`, discovered by `^p\d+\.mjs$`; the guards' own tests are
-  `devtools/scripts/__tests__/*.test.mjs`. **A helper stays out of a runner's discovery by not matching
-  its pattern** — `_e2e-common.mjs` is no `pN.mjs` and `_fixtures.mjs` no `*.test.mjs`; the leading underscore
-  marks a helper and excludes nothing (`_baseline.test.mjs` runs).
-- **Each guard is tested through a pure function** (`checkDocs(repo, config, log)` and its siblings) with
-  the CLI entry point a thin wrapper — when adding a guard, extract that seam rather than spawning a
-  process. A fixture must never contain a literal the leak scanner would flag; synthesize it from parts.
+- **The guard-script conventions are `devtools/AGENTS.md`'s**: discovery by name, a pure-function seam per
+  guard, and fixtures that never carry a literal the leak scanner flags.
 - **Tests:** xUnit. Pure logic is unit-tested with fakes and no I/O; storage against a per-test temp SQLite
   database, created and migrated then deleted; providers against the deterministic provider-stub
   (`LYNTAI_PROVIDER_CMD`), so no test needs a real token.

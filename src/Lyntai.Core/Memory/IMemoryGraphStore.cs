@@ -609,7 +609,7 @@ public interface IMemoryGraphStore
     /// with a second <c>catch</c>. An implementation must not reorder it, and anything added to this
     /// write-back belongs BEFORE it.</para>
     ///
-    /// <para><b>It has a DEFAULT BODY on purpose</b>, exactly as <see cref="LinkManyAsync"/> does: the body
+    /// <para><b>It has a DEFAULT BODY on purpose</b>, the only member here that does: the body
     /// below is what the engine used to do inline, so a store that ignores this is correct and merely no
     /// faster. Overriding is an optimization, never a contract.</para>
     ///
