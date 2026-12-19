@@ -7,6 +7,21 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — The scoring verifier endorsed candidates of a query-less recall
+
+**Symptom.** A code reading found that `ScoringVerificationPolicy` scored a recall with a blank query, which the graph engine hands
+it as an empty string, so the backend's best `EndorseCount` were endorsed and promoted on a recall that asked nothing to judge them
+against; `LlmMemoryVerificationPolicy` already gives no opinion there.
+
+**Root cause.** The policy guarded an empty candidate list and a non-positive `EndorseCount`, not a blank query.
+
+**Fix.** A blank query is `NoOpinion`, and the backend is not called.
+
+**Verify.** `ScoringVerificationPolicyTests.A_blank_query_gives_no_opinion_and_never_calls_the_backend` (empty and whitespace) failed
+first (judged) and passes after; the verification and verdict suites pass unchanged.
+
+**Introduced by.** `03b86341` (2026-09-15), which moved the policy into Core (D139).
+
 ## 2026-12-20 — Subject linking linked one entry too many on a re-remember of an older entry
 
 **Symptom.** A code reading found that `SubjectLinkingPolicy` fetched `Links + 1` ids per subject on the assumption that the written

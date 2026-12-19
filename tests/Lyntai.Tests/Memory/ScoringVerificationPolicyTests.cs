@@ -132,6 +132,20 @@ public class ScoringVerificationPolicyTests : MemoryVerificationPolicyContractFa
         Assert.Empty(backend.Sent);
     }
 
+    // a query-less recall asks nothing to judge against, so scoring it would endorse the backend's noise, as the LLM judge refuses
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task A_blank_query_gives_no_opinion_and_never_calls_the_backend(string query)
+    {
+        var backend = new FakeScorer(_ => [0.9, 0.1]);
+
+        var verdict = await Policy(backend).VerifyAsync(Request("a", "b") with { Query = query });
+
+        Assert.False(verdict.Judged);
+        Assert.Empty(backend.Sent);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

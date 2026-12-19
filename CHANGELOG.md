@@ -1080,6 +1080,8 @@ every addition.
 
 ### Fixed
 
+- **`ScoringVerificationPolicy` gives no opinion on a recall with a blank query.** Through 3.5.3 it scored the candidates against an
+  empty query and its best `EndorseCount` were promoted; the LLM judge already abstained there.
 - **`SubjectLinkingPolicy` links at most `SubjectLinkingOptions.Links` entries per subject.** Through 3.5.3 a re-remember of an
   older entry linked one more.
 - **A walk expands only entries of its query's task.** Through 3.5.3 a `MemoryWalkOptions.SeedSelector` returning an entry of
