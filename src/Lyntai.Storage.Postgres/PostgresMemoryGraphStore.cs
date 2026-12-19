@@ -642,15 +642,26 @@ public sealed class PostgresMemoryGraphStore(
         var candidates = judged.DistinctBy(n => n.Id).ToArray();
         await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
-        // Locked in a writer's order, so nothing that moves a reading lands before the delete: the position (every write
-        // advances it first), then the entries (a touch, an upsert, and an edge insert's key check), then their outgoing edges
-        // (a strengthen, which takes no lock on the entry).
-        await conn.ExecuteAsync(new CommandDefinition("""
-            SELECT 1 FROM lyntai_memory_position WHERE engine = @engine FOR SHARE;
-            SELECT 1 FROM lyntai_memory_node WHERE engine = @engine AND id = ANY(@ids) ORDER BY id FOR UPDATE;
-            SELECT 1 FROM lyntai_memory_edge WHERE from_id = ANY(@ids) ORDER BY from_id, to_id, kind FOR UPDATE;
-            """, new { engine, ids = candidates.Select(n => n.Id).ToArray() }, transaction: tx, cancellationToken: ct))
-            .ConfigureAwait(false);
+        // Every row the delete reads or cascades to is locked NOWAIT first, so this never waits on a writer and is never in a
+        // deadlock: writers lock in no one order (a link takes an edge before its entry's key). A lock held means a write is in
+        // flight, and the entry is kept for the next prune (D410).
+        try
+        {
+            await conn.ExecuteAsync(new CommandDefinition("""
+                SELECT 1 FROM lyntai_memory_position WHERE engine = @engine FOR SHARE NOWAIT;
+                SELECT 1 FROM lyntai_memory_node WHERE engine = @engine AND id = ANY(@ids) FOR UPDATE NOWAIT;
+                SELECT 1 FROM lyntai_memory_edge WHERE from_id = ANY(@ids) OR to_id = ANY(@ids) FOR UPDATE NOWAIT;
+                SELECT 1 FROM lyntai_memory_subject WHERE node_id = ANY(@ids) FOR UPDATE NOWAIT;
+                SELECT 1 FROM lyntai_memory_receipt WHERE node_id = ANY(@ids) FOR UPDATE NOWAIT;
+                SELECT 1 FROM lyntai_memory_node_meta WHERE node_id = ANY(@ids) FOR UPDATE NOWAIT;
+                """, new { engine, ids = candidates.Select(n => n.Id).ToArray() }, transaction: tx, cancellationToken: ct))
+                .ConfigureAwait(false);
+        }
+        catch (Npgsql.PostgresException e) when (e.SqlState == Npgsql.PostgresErrorCodes.LockNotAvailable)
+        {
+            await tx.RollbackAsync(ct).ConfigureAwait(false);
+            return [];
+        }
         var totals = await TotalsAsync(conn, engine, ct, tx).ConfigureAwait(false);
         var ids = new List<long>();
         foreach (var node in candidates)
