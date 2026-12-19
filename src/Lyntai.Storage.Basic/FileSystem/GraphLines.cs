@@ -24,10 +24,15 @@ internal sealed record ReviewLine(MemoryReview Review) : GraphLine;
 
 internal sealed record ReceiptLine(string Engine, GraphReceipt Receipt) : GraphLine;
 
-/// <summary>An entry ended by a supersession: the end fields of its memory file and the revision they carry; an un-keyed supersession
-/// states no reason. Journaled only inside a <see cref="BatchLine"/>, so a restart can finish the memory-file write a crash cut
-/// short.</summary>
-internal sealed record EndedLine(long Id, string? Reason, long? By, DateTimeOffset At, long Revision) : GraphLine;
+/// <summary>An ended entry: the end fields of its memory file and the revision they carry; an un-keyed supersession states no reason,
+/// an end with no successor no <see cref="At"/>, and a line written before an end carried its <see cref="ValidTo"/> none. Journaled only
+/// inside a <see cref="BatchLine"/>, so a restart can catch up a memory file that lags it.</summary>
+internal sealed record EndedLine(long Id, string? Reason, long? By, DateTimeOffset? At, long Revision, DateTimeOffset? ValidTo = null)
+    : GraphLine;
+
+/// <summary>A keyed confirmation's stamp and the revision it carries, as <see cref="EndedLine"/> carries an end
+/// (<c>docs/DECISIONS.md</c> D407).</summary>
+internal sealed record ConfirmedLine(long Id, DateTimeOffset At, long Revision) : GraphLine;
 
 /// <summary>Lines that commit together: ONE journal line, so a torn tail is cut whole and a restart sees all of them or none.</summary>
 internal sealed record BatchLine(IReadOnlyList<(GraphLine Line, string Raw)> Lines) : GraphLine;
@@ -128,11 +133,19 @@ internal static class GraphLines
         Time(w, "expires", r.ExpiresAt);
     });
 
-    public static string Ended(long id, string? reason, long? by, DateTimeOffset at, long revision) => Encode(w =>
+    public static string Ended(long id, string? reason, long? by, DateTimeOffset? at, long revision, DateTimeOffset? validTo) => Encode(w =>
     {
         w.WriteNumber("ended", id);
         if (reason is null) w.WriteNull("reason"); else w.WriteString("reason", reason);
         if (by is { } successor) w.WriteNumber("by", successor); else w.WriteNull("by");
+        if (at is { } stamped) Time(w, "at", stamped); else w.WriteNull("at");
+        w.WriteNumber("revision", revision);
+        if (validTo is { } to) Time(w, "validTo", to);
+    });
+
+    public static string Confirmed(long id, DateTimeOffset at, long revision) => Encode(w =>
+    {
+        w.WriteNumber("confirmed", id);
         Time(w, "at", at);
         w.WriteNumber("revision", revision);
     });
@@ -176,7 +189,11 @@ internal static class GraphLines
                 return new BatchLine([.. batch.EnumerateArray().Select(inner => (Parse(inner), inner.GetRawText()))]);
             if (e.TryGetProperty("ended", out var endedId))
                 return new EndedLine(endedId.GetInt64(), e.GetProperty("reason").GetString(),
-                    e.GetProperty("by").ValueKind == JsonValueKind.Null ? null : Long(e, "by"), Time(e, "at"), Long(e, "revision"));
+                    e.GetProperty("by").ValueKind == JsonValueKind.Null ? null : Long(e, "by"),
+                    e.GetProperty("at").ValueKind == JsonValueKind.Null ? null : Time(e, "at"), Long(e, "revision"),
+                    e.TryGetProperty("validTo", out _) ? Time(e, "validTo") : null);
+            if (e.TryGetProperty("confirmed", out var confirmedId))
+                return new ConfirmedLine(confirmedId.GetInt64(), Time(e, "at"), Long(e, "revision"));
             if (e.TryGetProperty("receipt", out var receiptKey))
                 return new ReceiptLine(e.GetProperty("engine").GetString()!, new GraphReceipt(receiptKey.GetString()!,
                     e.GetProperty("task").GetString()!, (MemoryOperationKind)Long(e, "kind"), e.GetProperty("fingerprint").GetString()!,

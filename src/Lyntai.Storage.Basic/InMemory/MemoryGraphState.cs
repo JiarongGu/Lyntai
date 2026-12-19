@@ -700,7 +700,7 @@ internal sealed class MemoryGraphState(Func<DateTimeOffset> clock)
     }
 
     /// <summary>Restore receipts read from disk. One whose entry is gone is dropped; one naming a revision its entry never reached is
-    /// an effect that did not land (its line was journaled first) and is dropped and RETURNED, so the caller can compact it away before
+    /// an effect that did not land (a journal written receipt-first, D364) and is dropped and RETURNED, so the caller can compact it away before
     /// a later write brings the entry to that revision. Expiry is not judged here: a receipt expires by the clock of the engine that
     /// asks (<see cref="LiveReceipt"/>, <see cref="PlanPurge"/>).</summary>
     public IReadOnlyList<(string Engine, GraphReceipt Receipt)> Restore(IEnumerable<(string Engine, GraphReceipt Receipt)> receipts)
