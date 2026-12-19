@@ -37,10 +37,10 @@ internal static class GraphSupersedeSql
         conn.QuerySingleOrDefaultAsync<StateRow>(new CommandDefinition(State, new { id, engine }, transaction: tx, cancellationToken: ct));
 
     /// <summary>Store the successor and end every predecessor, or change nothing. <paramref name="upsert"/> is the dialect's own
-    /// upsert on the transaction this opens, returning the successor's id and revision.</summary>
+    /// upsert on the transaction this opens, returning the successor's id, its revision and whether it created it.</summary>
     public static async Task<GraphSupersedeResult> RunAsync(IDbConnectionFactory factory, GraphNodeWrite successor,
         IReadOnlyList<GraphPredecessor> predecessors, string reason, DateTimeOffset at, GraphOperationKey? key,
-        Func<IDbConnection, IDbTransaction, Task<(long Id, long Revision)>> upsert, CancellationToken ct)
+        Func<IDbConnection, IDbTransaction, Task<(long Id, long Revision, bool Created)>> upsert, CancellationToken ct)
     {
         var engine = successor.Engine;
         if (predecessors.Count == 0 || predecessors.Select(p => p.Id).Distinct().Count() != predecessors.Count)
@@ -57,7 +57,7 @@ internal static class GraphSupersedeSql
             }
         }
 
-        var (id, revision) = await upsert(conn, tx).ConfigureAwait(false);
+        var (id, revision, _) = await upsert(conn, tx).ConfigureAwait(false);
         var stored = await StateOfAsync(conn, tx, engine, id, ct).ConfigureAwait(false);
         var start = stored?.ValidFrom ?? at;
         // the successor's content may name an entry that has ended; it takes nothing over, so every predecessor is refused

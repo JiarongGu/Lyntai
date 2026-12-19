@@ -55,14 +55,15 @@ public sealed class PostgresMemoryGraphStore(
         ArgumentNullException.ThrowIfNull(write);
         await using var conn = await factory.OpenAsync(ct).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var (id, _) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
+        var (id, _, _) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return id;
     }
 
-    // The upsert on a transaction the caller owns, so a keyed call lands its receipt in the SAME one. A new row starts at revision 0
-    // and a refresh adds one, so the revision this returns says which of the two happened.
-    private async Task<(long Id, long Revision)> UpsertInAsync(IDbConnection conn, IDbTransaction tx, GraphNodeWrite write,
+    // The upsert on a transaction the caller owns, so a keyed call lands its receipt in the SAME one, and whether it CREATED the
+    // entry: a refresh that changes nothing keeps revision 0, so the revision cannot say. A refreshed row carries this transaction
+    // as its xmax, which is how the RETURNING tells the two apart.
+    private async Task<(long Id, long Revision, bool Created)> UpsertInAsync(IDbConnection conn, IDbTransaction tx, GraphNodeWrite write,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(write.Engine); // the same refusal on every backend: SQLite would store a NULL engine
@@ -90,7 +91,7 @@ public sealed class PostgresMemoryGraphStore(
 
         // The SET clauses are the SQLite twin's, commented there; ::jsonb is this dialect's own (Npgsql binds
         // a string as text, which a jsonb column refuses).
-        return await conn.QuerySingleAsync<(long Id, long Revision)>(new CommandDefinition("""
+        return await conn.QuerySingleAsync<(long Id, long Revision, bool Created)>(new CommandDefinition("""
             INSERT INTO lyntai_memory_node
                 (engine, task_key, scope, headline, content, content_hash, grade, metadata, signals, salience,
                  created_at, last_recalled_position, recall_count, stability, difficulty,
@@ -118,12 +119,22 @@ public sealed class PostgresMemoryGraphStore(
                               valid_to = CASE WHEN lyntai_memory_node.ended_reason IS NULL
                                               THEN COALESCE(@validTo::timestamptz, lyntai_memory_node.valid_to)
                                               ELSE lyntai_memory_node.valid_to END,
-                              -- any write that lands on the entry advances its revision (IEndableMemoryGraphStore)
-                              revision = lyntai_memory_node.revision + 1,
+                              revision = lyntai_memory_node.revision + CASE WHEN
+                                     (@headlineStated AND @headline IS DISTINCT FROM lyntai_memory_node.headline)
+                                  OR (@gradeStated AND @grade IS DISTINCT FROM lyntai_memory_node.grade)
+                                  OR (NOT @keepMetadata AND @metadata IS NOT NULL
+                                      AND @metadata IS DISTINCT FROM lyntai_memory_node.metadata)
+                                  OR (lyntai_memory_node.ended_reason IS NULL AND (
+                                         COALESCE(@validFrom::timestamptz, lyntai_memory_node.valid_from, @validFromIfUnset::timestamptz)
+                                             IS DISTINCT FROM lyntai_memory_node.valid_from
+                                      OR COALESCE(@validTo::timestamptz, lyntai_memory_node.valid_to)
+                                             IS DISTINCT FROM lyntai_memory_node.valid_to))
+                                  OR (@recheck IS NOT NULL AND @recheck IS DISTINCT FROM lyntai_memory_node.recheck)
+                                  THEN 1 ELSE 0 END,
                               -- an ABSENT re-check keeps the stored one, and the stamp is never touched by a refresh
                               recheck = COALESCE(@recheck, lyntai_memory_node.recheck),
                               encoding_ordinal = @ordinal, encoding_chars = @chars, encoding_at = @now
-            RETURNING id, revision
+            RETURNING id, revision, (xmax = 0) AS created
             """, new
         {
             engine = write.Engine, taskKey = write.TaskKey, scope = write.Scope,
@@ -197,9 +208,9 @@ public sealed class PostgresMemoryGraphStore(
         ArgumentNullException.ThrowIfNull(key);
         return GraphReceiptSql.RunAsync(factory, write.Engine, key, held => held.NodeId, async (conn, tx) =>
         {
-            var (id, revision) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
+            var (id, revision, created) = await UpsertInAsync(conn, tx, write, ct).ConfigureAwait(false);
             return (id, new GraphReceiptSql.Effect(id, revision,
-                revision == 0 ? MemoryOperationOutcome.Created : MemoryOperationOutcome.Refreshed));
+                created ? MemoryOperationOutcome.Created : MemoryOperationOutcome.Refreshed));
         }, ct);
     }
 
