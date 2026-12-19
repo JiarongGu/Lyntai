@@ -7390,3 +7390,13 @@ The natural speaker error survived correct attribution in the refinement. See D3
 `docs/memory-measurements.md` §5, `dream-review-agent-locomo-n300` and `dream-speaker-pullback-locomo`.
 
 - Correct wrong intuitions, test a speaker mix-up and stabilize the comparison before using a larger memory.
+
+## Part 550 — the memory record reads as current performance (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** never a `TASKS.md` item; asked for directly. The head of
+`docs/memory-measurements.md` now compares every Dreaming generator and thinking level in one result-free table,
+each row against its own run's originals and linked to its section. The nine sections whose every result was
+superseded or retracted moved verbatim to `docs/archive/memory-measurements-retired.md`, which `check-measurements`
+now reads with the record (D400); inbound citations and positional references were repointed by result id.
+
+- One performance table for every dream generator, and an archive for what is superseded.
