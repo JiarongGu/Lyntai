@@ -187,6 +187,60 @@ public class MemoryAuthoritativeSurvivalTests
         Assert.Equal(MemoryGrade.Authoritative, left.Grade);
     }
 
+    /// <summary><b>A write landing between the derivable prune's judgement of an entry and its delete keeps the entry</b>, on a store
+    /// that deletes conditionally (<c>docs/DECISIONS.md</c> D410): a touch and an identical re-remember move no revision, yet each
+    /// resets what the prune judged.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_write_between_the_derivable_prune_judgement_and_its_delete_keeps_the_entry(bool touch)
+    {
+        var store = new WriteAfterJudgementStore();
+        var engine = new GraphMemoryEngine("e", store, seams: new GraphMemorySeams { AgePolicies = [new PerWriteAgePolicy()] });
+        var used = await engine.RememberAsync(new MemoryWrite("t", "s", "the vault code is 4711"));
+        await engine.RememberAsync(new MemoryWrite("t", "s", "lunch was soup"));
+        await engine.RememberAsync(new MemoryWrite("t", "s", "the office is on floor 3"));
+        var target = long.Parse(used.Reference.Id, System.Globalization.CultureInfo.InvariantCulture);
+        store.AfterGet = async (inner, id) =>
+        {
+            if (id != target) return;
+            store.AfterGet = null;
+            if (touch) await inner.TouchAsync("e", [new GraphTouch(id, 7)]);
+            else await inner.UpsertAsync(store.Written[0]);
+        };
+
+        await engine.PruneAsync("t", "s", minRetrievability: 1);
+
+        Assert.Contains("the vault code is 4711", (await store.SeedAsync("e", "t", "s", null, 10)).Select(n => n.Content));
+        Assert.DoesNotContain("lunch was soup", (await store.SeedAsync("e", "t", "s", null, 10)).Select(n => n.Content));
+    }
+
+    /// <summary>A store that deletes conditionally and runs <see cref="AfterGet"/> once an id read has returned: a write landing after
+    /// the prune re-read the entry and before it deleted it.</summary>
+    private sealed class WriteAfterJudgementStore : DelegatingGraphStore, IConditionalDeleteMemoryGraphStore
+    {
+        public List<GraphNodeWrite> Written { get; } = [];
+
+        public Func<IMemoryGraphStore, long, Task>? AfterGet { get; set; }
+
+        public override Task<long> UpsertAsync(GraphNodeWrite write, CancellationToken ct = default)
+        {
+            Written.Add(write);
+            return base.UpsertAsync(write, ct);
+        }
+
+        public override async Task<GraphNode?> GetAsync(string engine, long id, CancellationToken ct = default)
+        {
+            var read = await base.GetAsync(engine, id, ct);
+            if (AfterGet is { } write) await write(Inner, id);
+            return read;
+        }
+
+        public Task<IReadOnlyList<long>> DeleteIfUnchangedAsync(string engine, IReadOnlyCollection<GraphNode> judged,
+            CancellationToken ct = default) =>
+            ((IConditionalDeleteMemoryGraphStore)Inner).DeleteIfUnchangedAsync(engine, judged, ct);
+    }
+
     /// <summary>An in-process store that records each write and runs <see cref="AfterScan"/> once, after the first full-scope read.</summary>
     private sealed class ChangingAfterScanStore : DelegatingGraphStore
     {
