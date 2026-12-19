@@ -7,6 +7,24 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — An identical re-remember staled a review on SQLite and Postgres and on neither in-process store
+
+**Symptom.** An end or confirmation guarded by the revision read before an identical re-remember answered `Changed` on SQLite and
+Postgres and applied on the in-memory and file stores, so one engine's guarded call meant two things by backend.
+
+**Root cause.** The SQL upserts set `revision = revision + 1` on every conflict, while `MemoryGraphState.Refresh` advanced it only
+when the record differed; `IEndableMemoryGraphStore` documented the divergence as allowed. Both SQL stores also read `revision == 0`
+as "created", which only held while every refresh bumped.
+
+**Fix.** Each SQL `DO UPDATE SET` adds one only when a stated headline or grade, a supplied metadata bag, a valid-time bound or a
+re-check differs from the stored one, the fields `SameRecord` compares; "created" comes from a read under SQLite's write lock and
+from `xmax = 0` on Postgres (**D409**).
+
+**Verify.** `MemoryGraphStoreContract.A_refresh_that_changes_nothing_moves_no_revision` failed first on SQLite and Postgres and passes
+on all four; the storage and memory suites pass unchanged.
+
+**Introduced by.** `3f9acdd7` (2026-10-30), which added the revision (D241) with the two rules side by side; not a regression.
+
 ## 2026-12-20 — A blend found update candidates in one member only, even one no superseding write could reach
 
 **Symptom.** A code reading found that `CompositeMemoryEngine.FindUpdatesAsync` asked the first member that offers candidates and

@@ -473,8 +473,9 @@ new decision overturns an old one, rewrite the old entry as a stub pointing here
 | [D401](#d401--a-finished-document-that-is-evidence-moves-to-docsarchive-tracked-and-marked-2026-12-20) | 2026-12-20 | a finished document that is evidence moves to `docs/archive/`, tracked and marked |
 | [D402](#d402--the-file-graph-store-commits-a-write-with-one-journal-line-after-the-memory-files-it-cannot-rebuild-2026-12-20) | 2026-12-20 | the file graph store commits a write with one journal line, after the memory files it cannot rebuild |
 | [D403](#d403--a-graph-store-reads-a-non-finite-advance-as-none-and-drops-a-non-finite-signal-2026-12-20) | 2026-12-20 | a graph store reads a non-finite advance as none and drops a non-finite signal |
+| [D409](#d409--an-entrys-revision-moves-only-on-a-real-change-on-every-graph-store-2026-12-20) | 2026-12-20 | an entry's revision moves only on a real change, on every graph store |
 
-**398 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
+**399 live decisions.** The rest are stubs — `D<n>` is a permanent identifier, so a number is never reused or renumbered (5): [D36](#d36--a-translation-between-two-verdict-taxonomies-gets-one-arm-per-member-gated-by-a-test-2026-08-05) → D136 · [D80](#d80--merged-into-d77-2026-08-16-folded-2026-08-17) → D77 · [D131](#d131--a-backends-produces-is-derived-from-its-configuration-so-a-modality-is-a-field-2026-09-14) → D133 · [D134](#d134--a-registration-names-the-backend-the-provider-suffix-is-gone-from-all-seventeen-2026-09-14) → D137 · [D145](#d145--the-microsoftextensionsai-module-is-a-bridge-not-a-provider-2026-09-15) → D146
 
 <!-- index:end -->
 
@@ -9499,3 +9500,20 @@ for the same reason). Coercing an infinite advance to a large finite one (no val
 **Re-opens** when an age policy is shown to need a non-finite advance. Edge weights, touch values, `InitialStability` and an
 import's `Stability` and `Difficulty` are not covered: which value a non-finite one becomes is open, and the backends do not
 agree on it (SQLite's `NOT NULL` columns refuse a `NaN`, which the others store).
+
+## D409 — an entry's revision moves only on a real change, on every graph store (2026-12-20)
+
+**Standing.** Decided by the steward as a contract change; built. It narrows **D241**'s revision on the SQL stores.
+
+**Decided.** A refresh advances `GraphNode.Revision` only when it changes the headline, grade, metadata (by content), valid time
+or re-check text, which is what the in-process stores already compared (`MemoryGraphState.SameRecord`); signals and decay state
+are not the entry. SQLite and Postgres judge it inside the upsert's `DO UPDATE SET`, and tell a new entry from a refreshed one
+without the revision (a read under SQLite's write lock; Postgres's `xmax`). `MemoryGraphStoreContract` holds it on all four.
+
+**Why.** A repeat that changes nothing should stamp nothing, the rule a keyed replay already follows: an end or a confirmation
+reviewed before an identical re-remember read `Changed` on two backends and `Ended` on the other two.
+
+**Rejected.** Bumping on every refresh everywhere: every re-remember would stale every review, and a conditional delete
+(**D410**) could never hold through one.
+
+**Re-opens** when a field added to the entry must count as a change, which its store's SET and `SameRecord` then both name.

@@ -124,6 +124,9 @@ every addition.
 
 ### Changed
 
+- **A re-remember that changes nothing keeps the entry's revision on SQLite and Postgres** (**D409**), as the in-memory and file
+  stores already did: an end or a confirmation guarded by the revision read before an identical re-remember now applies there too,
+  where it answered `Changed`. A refresh that changes the headline, grade, metadata, valid time or re-check still moves it.
 - **A walk's default selector no longer teaches the engine** (**D392**). Through 3.5.3 every expansion a `WalkAsync` made reset
   and grew what it opened, though the default selector opens the engine's own first arrivals. Those expansions now read; a walk
   given a `SeedSelector`, an explicit expansion and the expand tool learn as before. **A host relying on a plain walk to keep
