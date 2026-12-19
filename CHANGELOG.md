@@ -122,6 +122,11 @@ every addition.
   entry's own degree and strength, while a declared link, a relation and a supersession already refused one; it now throws
   `ArgumentException`. **A host that links an entry to itself must drop the call.**
 
+- **A graph import refuses an `endedReason` with no end.** Through 3.5.3 a line carrying `endedReason` but neither `supersededAt` nor
+  `validTo` was imported, and the entry read as current to a recall while every other reading took it as history; the file is now
+  refused with `InvalidDataException` naming the line, and nothing is written. Every end Lyntai records sets one of the two, so a
+  file Lyntai exported is unaffected. **A hand-written or BYO file must state the end with its reason.**
+
 ### Changed
 
 - **A walk's default selector no longer teaches the engine** (**D392**). Through 3.5.3 every expansion a `WalkAsync` made reset

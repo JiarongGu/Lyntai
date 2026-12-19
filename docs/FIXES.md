@@ -7,6 +7,21 @@ to `.agents/knowledge/pitfalls.md`; the release-facing line goes to `CHANGELOG.m
 
 ---
 
+## 2026-12-20 — An import took an end's reason without the end
+
+**Symptom.** A code reading found that a graph import accepted a line with `endedReason` and neither `supersededAt` nor `validTo`, so
+the entry read as current under `Current` and `AsOf` while `StatesEnd`, and so reinforcement and co-activation, took it as history.
+
+**Root cause.** The reader refused a `supersededBy` without its instant, but checked nothing about a reason.
+
+**Fix.** `GraphPortableLines.Read` refuses such a line, naming it, before anything is written. Every shipped end sets `ValidTo` or
+`SupersededAt` with its reason, so no file Lyntai exports is refused.
+
+**Verify.** A new row of `GraphMemoryPortabilityTests.A_line_this_reader_cannot_honour_refuses_the_whole_file_and_writes_nothing`
+failed first (nothing thrown) and passes after; the portability, import and export suites pass unchanged.
+
+**Introduced by.** `3f9acdd7` (2026-10-30), which added ending with a reason and carried it in the file (D241).
+
 ## 2026-12-20 — The scoring verifier endorsed candidates of a query-less recall
 
 **Symptom.** A code reading found that `ScoringVerificationPolicy` scored a recall with a blank query, which the graph engine hands

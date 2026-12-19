@@ -304,6 +304,8 @@ public class GraphMemoryPortabilityTests
         { """{"v":1,"record":"curated","engine":"g","kind":"memory","content":"c","enabled":true}""", "curated" },
         { """{"v":1,"record":"link","engine":"g","from":1,"to":1,"kind":5,"weight":1,"age":0,"ordinalAge":0,"volumeAge":0,"elapsedAge":0}""", "\"kind\"" },
         { Second.Replace("\"elapsedAge\":0}", "\"elapsedAge\":0,\"endedReason\":5}", StringComparison.Ordinal), "endedReason" },
+        // a reason with no end would read current under Current and as history to everything that asks StatesEnd
+        { Second.Replace("\"elapsedAge\":0}", "\"elapsedAge\":0,\"endedReason\":\"moved away\"}", StringComparison.Ordinal), "endedReason" },
         { Second.Replace("\"elapsedAge\":0}", "\"elapsedAge\":0,\"recheck\":{\"on\":\"friday\"}}", StringComparison.Ordinal), "recheck" },
     };
 
