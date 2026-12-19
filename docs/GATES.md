@@ -200,8 +200,8 @@ The rules that bite when editing any document here, each a gate's view of prose:
   silently.
 - **Every fenced `csharp` block compiles**: prefer `compile-given` to `compile-skip`, and never put a
   compiled sample under `## Unreleased` (`docs/GATES.md` §check-samples).
-- **Rewording the one sentence a counted claim is anchored in turns `verify` red**: move it VERBATIM, and
-  into a file the gate scans. `CLAUDE.md` says which of its own lines the tooling reads by path.
+- **Rewording the one sentence a counted claim is anchored in turns `verify` red** (§check-counts says how to
+  move one). `CLAUDE.md` says which of its own lines the tooling reads by path.
 
 ## Writing a new gate
 
@@ -245,7 +245,7 @@ seam that stubbed the pack would test the bookkeeping and none of the risk.
 `guard-script tests N/N` and fails on a mismatch or an absent sentence (§Which numbers a gate holds).
 
 The two traps already paid for — `node --test <dir>` on Node 24, and a fixture carrying a literal the leak
-scanner flags — are `.claude/rules/windows-machine.md` §Node and `.claude/rules/repo-mechanics.md` §Dev loop.
+scanner flags — are `.claude/rules/windows-machine.md` §Node and `devtools/AGENTS.md`.
 
 ### `check-warnings` — a warning in a published project is a defect
 
@@ -323,7 +323,9 @@ residual limit: **a rename that enters NEITHER registry is still invisible to ev
 Historical records (`CHANGELOG.md`, `docs/task-archive.md`) are exempt because they are accurate BY using
 the vocabulary of their day; `CHANGELOG.md`'s live `## Unreleased` prefix is scanned, because that section
 describes behaviour that has not shipped and can still change under the words describing it. The design
-records are untracked (`local/superpowers/`) and never scanned.
+records are untracked (`local/superpowers/`) and never scanned. A file in `docs/archive/` is exempt by its
+`SUPERSEDED` banner, never by its folder (`SUPERSEDED_BANNER`, **D400**, **D401**), so `check-links` still reads it
+and a file filed there without the banner is maintained state.
 
 **A partly-historical file is scanned exactly where it is LIVE**, and that answer is computed ONCE —
 `liveLineMask`, with `liveLinesOnly` over it — for this gate, `check-links` and `check-samples` alike.
@@ -486,8 +488,8 @@ regex plus a FUNCTION over the tree.
 **Patterns are deliberately NARROW**, and each is required to match at least once, so a pattern too narrow
 to find its own claim fails rather than passing silently. That cuts both ways and is the trap to know
 before editing any prose a claim is anchored in: **deleting or rewording the only sentence a claim matches
-makes the entry dead and turns the gate red.** Move such a sentence VERBATIM and run the gate between the
-copy and the delete.
+makes the entry dead and turns the gate red.** Move such a sentence VERBATIM, into a file the gate scans, and
+run the gate between the copy and the delete.
 
 **Number words have no hyphenated compounds** — `parseCount('twenty-one')` returns null, the occurrence is
 skipped rather than compared, and if it is the only occurrence the claim matches nothing. Write digits past
@@ -727,6 +729,12 @@ the arm measured is the library's shipped default, and the derived status — an
 rows are on the shipped arm, because reading a ladder rung, a ceiling or an oracle as a configuration
 recommendation is the specific mistake this record invites.
 
+**It reads the record's archive too** (**D400**): `docs/archive/memory-measurements-retired.md` holds the sections
+whose every result is superseded or retracted. Ids are unique across both files and `supersedes=` resolves across
+them; the one index lists both, an archived row's line reading `archive N`; an archived row that derives CURRENT, and
+a `result-free:` section in the archive, fail; and an unreadable archive fails closed, since it would drop its rows
+in silence. `--write` writes the record's index only.
+
 **Two honest limits.** The gate checks that a status is WELL-FORMED, never that it is TRUE: a result
 silently superseded by a run nobody wrote down is invisible, and the index asserts completeness. And a
 **bare `§5`** — no filename — is checked by nothing, here or in `check-links`, whose pattern needs a
@@ -771,7 +779,8 @@ the frozen surface, where a second copy here would add nothing.
 
 **The D46 claim was retired for the opposite reason: it could not fail on the drift it was written for.**
 It matched `DOMAINS are SEVEN` in `CLAUDE.md` with the word hard-coded as an alternative, so an eighth domain
-folder still read HELD. `check-counts` already gates that sentence against the tree, so the claim went and
+folder still read HELD. `check-counts` already gates that sentence against the tree (it lives in
+`docs/glossary.md` now), so the claim went and
 D47 now reads `check-counts`' root-level exemption registry rather than restating it — one registry for
 both gates. No predicate here reads `CLAUDE.md` any more. A registered root that is missing (D14's)
 FAILS, like every absent input this repository's gates read.
@@ -900,6 +909,14 @@ excuses.
 reason would disarm the check silently. Counts come from each result's outcome, never the trx `Counters`
 element, which reports `notExecuted="0"` for an xUnit skip.
 
+### `e2e` — the Playground against the deterministic provider-stub
+
+Runs `samples/Lyntai.Playground` end to end through `devtools/scripts/provider-stub.mjs`, so it needs no key and
+no model. The suites are the `pN.mjs` files in `devtools/scripts/e2e/`, run in numeric order (`e2e [all | pN | pN,pM]`), and the
+runner fails closed both ways: a missing suite directory and a selector matching nothing each fail. A suite that
+printed its own `e2e-<suite> PASS` line and then died in process teardown has passed. `check-counts` holds the
+suite count `CLAUDE.md` states.
+
 ### `check-sensitive` — the leak scan
 
 Runs in `verify` over the whole tree (`--tree`) and, on the staged blobs, in `devtools/hooks/pre-commit`;
@@ -981,8 +998,9 @@ Deprecation, as opposed to unlisting, is **web-UI only** — no API, so it is no
 
 ### `memory-*` — the sweeps
 
-Every `memory-*` command is a measurement rather than a gate, all out of `verify` for the same cost reason
-(tens of minutes each, and several need a live model server). What each one measures is in the command
+Every `memory-*` command is out of `verify`: most take tens of minutes and several need a live model server,
+and every one but `memory-profile` is a measurement rather than a gate; that one runs in about two minutes and
+its unit test is what `verify` holds (below). What each one measures is in the command
 table in `CLAUDE.md`; what each one FOUND is in `docs/memory-measurements.md` §5. Two are retired from the
 roster — `memory-spacing` and `memory-reinforcement` answered their questions (**D53**, **D54**); the results
 stand in that record and the instruments are in git history.
@@ -1017,8 +1035,8 @@ of runtime. It writes the same RV8 rows (metric `case-pass`; the arm is `<projec
 id), so `bench-compare` pairs two runs bucket by bucket. It exits 1 when the projection fails a case that is no
 declared gap (`ProfileTrackA.KnownGaps`), when a declared gap passes, or when a deliberately broken projection passes the
 bucket it should fail; `ProfileTrackATests` pins the same three in `verify`, so the bench is for the result and the
-test is the gate. What it found is `docs/memory-measurements.md` §5, `profile-track-a-gate`, and what RV28's prototype
-changed in it is `profile-prototype-rv28`.
+test is the gate. What it found is `docs/archive/memory-measurements-retired.md`, `profile-track-a-gate`, and what RV28's
+prototype changed in it is `profile-prototype-rv28` (`docs/memory-measurements.md` §5).
 
 **`memory-contention` and `memory-decision` are ORCHESTRATED** — a Node script owns the server processes and
 the C# sweep only measures, because both need several `llama-server` instances at once and a bench cannot be

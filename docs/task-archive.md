@@ -1712,7 +1712,7 @@ the exact failure `test-devtools` exists for.
 ✅ done 2026-08-31 — `docs/task-archive.md` Part 235's first item, "make `Relevance` comparable before it
 is ranked." Shipped as `IMemorySeedSource` (`docs/DECISIONS.md` **D103**): `ReciprocalRankFusionPolicy` now
 fuses each source's own ranked list instead of one pooled `Relevance` field. Tables and the full reading
-are `docs/memory-measurements.md` §5.
+are `docs/archive/memory-measurements-retired.md`, `locomo-fusion-sem-rel-only`.
 
 **Outcome, controls beside the result.** Three controls reproduced exactly across two runs — `vector` 80.5%,
 `+rel-only` 60.0%, `lyntai` 54.5% — so the harness did not move. `+sem+fuse` clears the old 63.5% bar at
@@ -2738,7 +2738,7 @@ saying that sweep used a PERFECT judge, for whom depth is free.
 ✅ done 2026-09-03 — **A 4B judge costs 10.5 points where the perfect one gains 9.5.**
 `+sem+rel-only+judge` reads **72.5%** against the same arm's unjudged **83.0%** and the oracle's 92.5% —
 the third branch of the prediction registered in the ladder before the run, and the one meaning the seam has
-a capability FLOOR rather than a capability curve. Table, audit and caveats: `docs/memory-measurements.md` §5.
+a capability FLOOR rather than a capability curve. Table, audit and caveats: `docs/archive/memory-measurements-retired.md`, `locomo-judge-4b-depth80-n200`.
 
 **The mechanism was measured, not inferred.** A `JudgeAudit` decorator (added this Part, mirroring the
 existing `EvidenceRankProbe`) scores the model's endorsements against LoCoMo's own labels: **29.1
@@ -2828,7 +2828,7 @@ by reading — `.claude/knowledge/pitfalls.md` carries the rule.
 
 ✅ done 2026-09-02 — **The gap is 3.2 points, not 16.2, and the "depth or seeding" framing is dead.** The
 item's premise fell twice. **By reading**: its "64.9% even with a PERFECT judge" is a PRE-FUSION arm that
-**D103** superseded the day the item was written, and `docs/memory-measurements.md` §5 had recorded the post-fusion cell
+**D103** superseded the day the item was written, and `docs/archive/memory-measurements-retired.md` (`locomo-fusion-sem-rel-only`) had recorded the post-fusion cell
 as level ever since — the doc was updated and the item beneath it was not. **By measurement**: both readings
 were n = 200 cells of ~37 questions, and at full sample `+sem+rel-only` reads 79.8% multi-hop against
 `vector`'s 83.0%. Ordinary category deficit, no depth question follows. Tables: `docs/memory-measurements.md` §5.
@@ -3118,7 +3118,7 @@ answer into the options — LoCoMo's evidence is a LIST and the harness read its
 flattered the arm that ignores the options and penalised every arm that reads them. Three instrument
 defects were found and fixed the same day: that one, a vacuous `oracle` control hardcoded to 100%, and a
 position table pooled over list lengths. All three are in `.claude/knowledge/pitfalls.md`; the retraction
-and what it cost each arm are in the measurement record.
+and what it cost each arm are in `docs/archive/memory-measurements-retired.md`, `decision-shape-hard-n200`.
 
 ## Part 193 — a decision IS expressible through a seam that already ships, and what is missing is the margin
 
@@ -3694,7 +3694,7 @@ the Windows symlink byte-count trap it also surfaced is in `pitfalls.md`.
 
 - **Subject drift is bounded but not eliminated, and nothing measures how often a MODEL drifts.**
 
-**Outcome (`docs/memory-measurements.md` §5, `annotation-drift-three-models`): drift is 41.7%-87.5% across
+**Outcome (`docs/archive/memory-measurements-retired.md`, `annotation-drift-three-models`): drift is 41.7%-87.5% across
 three local models, and it does NOT fall with size.** 5× the bytes made English worse and Chinese better,
 with no monotone relationship and the best English model the worst Chinese one. The failure modes are
 OPPOSITE — a small model answers a near-unique handle per fact, a larger one topic-level handles spanning
@@ -5927,7 +5927,7 @@ runs them in `verify`. Each broken projection fails the bucket it should and eve
 passed VN2's projection 40 of 42 and found a defect, fixed in two lines (a correction took any row id as its
 predecessor, so a handle read under one subject ended another's claim), and two gaps it declared by ratchet: an import
 that dedups on (kind, content) and a replayed event delivered to four writers at once. RV28 closed both. The numbers
-are `docs/memory-measurements.md` §5 `profile-track-a-gate`. **Track B stays unbuilt and is not a row**: it is the
+are `docs/archive/memory-measurements-retired.md` `profile-track-a-gate`. **Track B stays unbuilt and is not a row**: it is the
 extractor option **D220** keeps behind **D217**'s trigger, which the ruling does not meet. Cases left out need that
 extractor (negation, third-party and reported speech, a one-off request against a standing preference) or a seam the
 projection lacks (conflicting scopes, a provider fault). **The review's second round closed around it** (the Part
@@ -5978,7 +5978,7 @@ stored entries as well as history. **D224**'s accepted costs are proved on both 
 two writes fails closed and completes once on redelivery, and an entry edited in place or added by hand is reported
 and never read. The authority is the entry, and a partial amendment leaves every other claim equal down to its
 revision. The result is `docs/memory-measurements.md` §5 `profile-prototype-rv28`, which supersedes
-`profile-track-a-gate`. **D224 needs no amendment**: its re-open condition did not occur. The limits it could carry
+`profile-track-a-gate` (`docs/archive/memory-measurements-retired.md`). **D224 needs no amendment**: its re-open condition did not occur. The limits it could carry
 (the checksum does not cover a rename or the end and successor a correction writes; a racing writer can hold a handle
 to a copy a peer removed) are in that entry. A package still waits on **D221**'s gate. Nothing user-visible changed.
 Lane session, lane `memory`.
@@ -6322,7 +6322,7 @@ and an end and by no recall. A migration on SQLite and Postgres adds `ended_reas
 carries the reason. Proof: four store facts on each of four stores (including 6 racing ends landing once), ten engine
 and blend cases (refusals, a rewrite under a reviewer, a retry after the successor was stored, a failed end), schema and
 API baselines moved. **Measured:** accumulated ends crowd current entries out of the candidate window (0 of 5 at 100
-ended), recorded in `docs/memory-measurements.md` §5 and filed as `TASKS.md` MC10. Lanes `memory` + `storage`.
+ended), recorded as `ended-entries-crowd-page-n4` in `docs/archive/memory-measurements-retired.md` and filed as `TASKS.md` MC10. Lanes `memory` + `storage`.
 
 - MC1 — an entry is ended by reference, with a reason
 
@@ -7401,3 +7401,28 @@ doc sentences were corrected. Two stopped for a ruling: routing a `Supersedes` r
 authoritative entry takes co-recall edges. Each fix's cause and test: `docs/FIXES.md`, 2026-12-20.
 
 - Fix, tests first, what in `Lyntai.Memory*` can lose memory or give a wrong recall.
+## Part 550 — the memory record reads as current performance (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** never a `TASKS.md` item; asked for directly. The head of
+`docs/memory-measurements.md` now compares every Dreaming generator and thinking level in one result-free table,
+each row against the originals its run paired it with (the sequence replay and Grok rows have none) and linked to its
+section. The nine sections whose every result was superseded or retracted moved verbatim to
+`docs/archive/memory-measurements-retired.md`, which `check-measurements` now reads with the record (D400); inbound
+citations, including fourteen a review found still pointing at the record, and
+positional references were repointed to the archive, by result id where one exists. A fix pass after two reviews
+corrected the table and the record's own errors the readers found: the Dreaming rows run at non-default limits now
+read `ships=no`, and superseded or overtaken claims carry caveats rather than new numbers.
+
+- One performance table for every dream generator, and an archive for what is superseded.
+
+## Part 551 — the documents: true today, said once, easy to find (2026-12-20)
+
+✅ done 2026-12-20 — **Outcome:** never a `TASKS.md` item; asked for directly. A pass over two readers' findings,
+each checked against the tree first, and a fix pass after two reviews. Sentences the code no longer bore out are
+corrected across the guides, the knowledge tier and the records; a rule restated in several places keeps one owner
+and the copies point. The guide's agent-session part is `docs/agent-sessions.md`, the dreaming how-to is
+`samples/Lyntai.Dreaming/README.md`, and the router has a table for the archive. A finished document now moves to
+the tracked `docs/archive/` beside D400's, exempt from the prose gates by its banner and still link-checked
+(**D401**); `docs/archive/memory-currency-proposal.md` is the first. What moved where is `docs/documents.md`.
+
+- Correct what is no longer true, say each rule once, route every document, archive what is superseded.

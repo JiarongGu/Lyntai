@@ -12,9 +12,9 @@ repository does not already use.
   table in `CLAUDE.md` is generated from them, so a new command edits those, never the table.
 - **Each guard is tested through a pure function** (`checkDocs(repo, config, log)` and its siblings) with
   the CLI entry a thin wrapper — extract that seam rather than spawning a process.
-- **Discovery is by name**: e2e suites are `scripts/e2e/pN.mjs`, guard tests `scripts/__tests__/*.test.mjs`.
-  A helper stays out by not matching (`_e2e-common.mjs`, `_fixtures.mjs`); the leading underscore excludes
-  nothing on its own.
+- **Discovery is by name**: e2e suites are `scripts/e2e/pN.mjs` (matched by `^p\d+\.mjs$`), guard tests
+  `scripts/__tests__/*.test.mjs`. A helper stays out by not matching (`_e2e-common.mjs`, `_fixtures.mjs`); the
+  leading underscore excludes nothing on its own (`_baseline.test.mjs` runs).
 - **Fixtures live under the gitignored `devtools/_*`, never OS temp**, and never contain a literal the leak
   scanner would flag — synthesize it from parts.
 - **Each gate owns its own escape token** (`docs/GATES.md` §Escape tokens and allowances).

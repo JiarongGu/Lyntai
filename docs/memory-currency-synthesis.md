@@ -1,7 +1,7 @@
 # Memory a model-driven knowledge system keeps current — Lyntai's synthesis, round 1
 
 **Status: a synthesis (`docs/documents.md`), 2026-10-30; round 1, and its rows are built except MC8.** It settles
-`docs/memory-currency-proposal.md` against the other maker's sealed proposal, written from the same brief, and the accepted
+`docs/archive/memory-currency-proposal.md` against the other maker's sealed proposal, written from the same brief, and the accepted
 knowledge-freshness design, as a decision of this repository (**D241**), in the shape of Daoris's D191: each of the brief's
 five questions answered once, each difference chosen with its reason, and what each choice rejects. The rows are MC1 to MC9:
 MC1 to MC7 and MC9 are archived (`docs/task-archive.md` Parts 419 to 423, 426 and 418; MC3 measured at Part 440), and MC8 is the one open in `TASKS.md` Part 417. The study's rulings it builds

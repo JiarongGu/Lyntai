@@ -8,21 +8,19 @@
 
 **Released: v3.5.3 (2026-09-30).** Eleven packages. The public API is frozen under
 SemVer 2.0 since 1.0 for every package (**D70**).
-The reasoning is `docs/DECISIONS.md`, **D1–D399** — read its generated index table rather than any list of
+The reasoning is `docs/DECISIONS.md`, **D1–D401** — read its generated index table rather than any list of
 decisions kept here.
 
 **The baseline a green run should match:** `8503 passed / 8595 total, 92 skipped` (every skip is a
-live-backend gate but two, the Unix folder-mode facts that skip on Windows), e2e 3/3, guard-script tests 1044/1044, doc samples 91/91 — MEASURED with Docker up at
+live-backend gate but two, the Unix folder-mode facts that skip on Windows), e2e 3/3, guard-script tests 1054/1054, doc samples 91/91 — MEASURED with Docker up at
 `457219c2` (2026-12-19). No gate holds the xUnit trio (`docs/GATES.md` §Which numbers a gate holds), so:
 
 - **Re-measure it by hand after `verify`, off that run's own output**, never from a diff, and re-attest the
   COMMIT with the figures whenever they move.
 - **Accept movement only against a NAMED cause**: a test added or removed. A refactor moves nothing, and
   retiring a package costs its two `ApiSurface` theories. Any other movement is a finding.
-- **A skip count in the low HUNDREDS means Docker is down**: the Postgres leg went unexercised, and `test`
-  fails on it unless the run set `LYNTAI_ALLOW_POSTGRES_SKIP=1` (`docs/GATES.md` §test). Start Docker and
-  re-run; never attest a figure reconciled by arithmetic. One more skip against a named new live-gated test
-  is fine, and a LOWER count is the live suites running.
+- **A skip count in the low HUNDREDS means Docker is down**: start it and re-run, never attest the figure
+  (`docs/GATES.md` §Which numbers a gate holds, and §test for what fails on it).
 
 ## Dev loop
 

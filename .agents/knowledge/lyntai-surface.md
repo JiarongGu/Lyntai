@@ -63,8 +63,8 @@ none). Its third-party dependencies are pinned centrally in `src/Directory.Packa
 
 ### Who consumes it
 
-Confirmed: **Aurelia**, whose desktop projects (`apps/desktop/Aurelia.Manager*/*.csproj`) reference
+Confirmed: **a first-party desktop consumer**, whose desktop projects reference
 `Lyntai.Core`, `Lyntai.Storage.Sqlite`, `Lyntai.Tools.Mcp`, `Lyntai.Generation` and the retired
 `Lyntai.Providers.Default`, all at `3.0.2`. **Not confirmed**: any other consumer — a search of the <!-- drift-ok: names a retired package id on purpose -->
-workspace's checkouts for `Lyntai` in project and package files found only Aurelia, and a consumer outside
+workspace's checkouts for `Lyntai` in project and package files found only that one, and a consumer outside
 these checkouts would not appear.

@@ -341,7 +341,8 @@ than the admission permit it depends on.
 A storage backend that drags a database driver earns its own package (a consumer might refuse the driver); one
 needing nothing beyond Core joins `Lyntai.Storage.Basic` instead, in a folder of its own (**D173**). A new package:
 new package `src/Lyntai.Storage.<Backend>/`, ref Core only — scaffolded with `node devtools/dev.mjs
-new-package Lyntai.Storage.<Backend>`, which registers it in all NINE registries `check-packages` gates.
+new-package Lyntai.Storage.<Backend>`, which registers it in eight of the nine registries `check-packages` gates
+and prints the ninth (one `test` run seeds the API baseline).
 Never hand-roll the csproj; the misses are silent.
 
 Implement the domain interfaces the consumer needs — they're independent, and you don't have to do all of
@@ -364,9 +365,10 @@ It is also the only one with a per-backend migration asymmetry (`.agents/knowled
 and the only one whose contract pins an ORDER (`WriteBackAsync`, **D101**). If you are backing the memory
 engine, it is most of your work; if you are not, skip it deliberately, never by omission.
 
-**`IMemoryGraphStore` has SIXTEEN members; TWO carry a default body, and each default costs something
-different.** `LinkManyAsync` (**D99**) and `WriteBackAsync` (**D101**) default to the calls the engine used
-to make one at a time, so a BYO store loses no behaviour and is merely no faster. And `WriteBackAsync` carries
+**`IMemoryGraphStore` has EIGHTEEN members; ONE carries a default body.** `WriteBackAsync` (**D101**)
+defaults to the calls the engine used to make one at a time, so a BYO store loses no behaviour and is merely
+no faster. `LinkManyAsync` (**D99**) is REQUIRED: it is the one link path that carries `Connects` and
+`Accumulate` (**D385**), so a loop over `LinkAsync` would drop both. And `WriteBackAsync` carries
 an ORDER as contract — the review log last, so a broken log cannot cost the touch or the edges — so an
 override that reorders it is wrong however fast it is. `KnownSubjectsAsync` has NO default: a store that
 answered with an empty list would silently get **no subject seeding** at all (**D88**), so it must return the

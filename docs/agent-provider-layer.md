@@ -4,7 +4,7 @@
 §5.2 (AG2), the provider description and registry of §5.1 (AG3), the bounded retry of §5.3 (AG4), the account's
 reach into a door (AG5, §5.4's first bullet), the pool and its restriction reducer of §5.4 (AG6), the transcript,
 brief and hand-over of §5.5 (AG7), the ACP door with its stand-in (AG8, §5.1 and §6) and the optional usage reading
-of §5.4 (AG9), all in `docs/guide.md` §CLI-agent session, whose names stand as built; all nine rows are built.**
+of §5.4 (AG9), all in `docs/agent-sessions.md`, whose names stand as built; all nine rows are built.**
 The decision is **D219** (`docs/DECISIONS.md`) with **D222** and **D225** to **D228** from the rows; the rows are
 closed in `docs/task-archive.md` Parts 381, 382, 384, 385, 386, 388, 389, 391 and 392. **This line is the steward's:**
 a lane session building a row leaves it alone (every row used to edit it, and each landing after the first
@@ -121,8 +121,8 @@ IAgentUsageSource         OPTIONAL, discovered with `is`, as D203 does for a sto
   door does; `resume` is `Unknown` with the source `Negotiated`, since only the agent's `initialize` answer states
   it, and a turn that needs it is refused before the prompt when the agent states neither `session/resume` nor
   `loadSession`. The door adds one member to `IProcessRunner`, `ExchangeLinesAsync` (a live stdin, default body
-  refusing), because a conversation cannot ride a fixed stdin string. What it reads and maps is in `docs/guide.md`
-  §CLI-agent session; the captures behind it are labelled REAL or SOURCE-DERIVED in
+  refusing), because a conversation cannot ride a fixed stdin string. What it reads and maps is in
+  `docs/agent-sessions.md`; the captures behind it are labelled REAL or SOURCE-DERIVED in
   `tests/Lyntai.Tests/Providers/AcpAgentSessionTests.cs`, and only `codex-acp`'s `initialize` and its logged-out
   `session/new` are REAL. Every other shape, `claude-agent-acp`'s included, is read from the agents' shipped code.
 - **Registration is a DI collection** of `IAgentProvider`, resolved by id; an unknown id throws and names what
@@ -180,7 +180,7 @@ AgentFailure
   cool-off for an unstated reset is the HOST's option (`generic-library.md` rule 7: two honest applications
   would answer differently).
 - **A transient failure is retried by a decorator, `RetryingAgentSession`, that is off unless registered**
-  (built: `AddAgentRetry`, `docs/guide.md` §CLI-agent session):
+  (built: `AddAgentRetry`, `docs/agent-sessions.md`):
   bounded, with waits taken from an injected `TimeProvider` and cut short by cancellation. **One layer owns the
   retry budget.** It resends the original prompt only when the delivery was `never-sent`; when it was `taken`
   it resumes the conversation with a continue word if the door can resume, marked
@@ -197,7 +197,7 @@ AgentFailure
   **As built (AG5):** `AgentAccount` is a `Provider` (the registered id), a `Name` and a `Home`, all strings and none
   a secret. The door sets the home in its variable on the child for that turn, over the session's own entry for it;
   `AgentProvider` refuses an account of another provider, and each session refuses a blank name or a home with a
-  control character, all before a spawn (`docs/guide.md` §CLI-agent session). The library never opens the home
+  control character, all before a spawn (`docs/agent-sessions.md`). The library never opens the home
   and does not check that it exists, since a runner may place the child on another machine.
   **As built (AG17):** an account may instead be a key: `Home` is optional and `Environment` carries entries the host
   supplies for the turn, each a name in `AgentAccountMapping.Variables` (the provider's own declared list, the home

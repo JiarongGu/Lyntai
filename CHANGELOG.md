@@ -396,6 +396,9 @@ every addition.
   that registers one (a fake clock in a test, say) sees `BridgeProvider` arm its inactivity window on it, as
   `AgentAccountPool` and the retry decorator already wait on it; with none registered the window runs on the
   cancellation source's own timer, as before. The deadline of a non-streaming call is unchanged.
+- **The agent-session reference has its own document, and the Dreaming how-to lives with its sample.**
+  `docs/agent-sessions.md` holds what `docs/guide.md` said about `IAgentSession` (the guide keeps a paragraph and a
+  link under the same heading), and `samples/Lyntai.Dreaming/README.md` holds the recipe `docs/memory.md` carried.
 
 ### Added
 
@@ -2557,7 +2560,7 @@ every addition.
   rewarded — something a single pooled field could not express. `MemoryCandidate.Ranks` (`MemorySeedRanks`)
   carries the evidence; a candidate carrying no ranks at all — a hand-built engine, a BYO gather — falls back
   to today's pooled-relevance term, byte-identical to before this shipped.
-  <br>**Measured on LoCoMo evidence-hit@20** (`docs/memory-measurements.md` §5): the semantic channel was previously
+  <br>**Measured on LoCoMo evidence-hit@20** (`docs/archive/memory-measurements-retired.md`): the semantic channel was previously
   unreachable — a real cosine could never outrank a fabricated pooled value — and with per-source fusion its
   `+sem+rel-only` arm now reads **83.0%**, above plain cosine's own **80.5%**, the first mechanical arm to
   clear it. **No default moved** — `SemanticSeedOptions` still ships unregistered.
