@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite'
 import type { Tick } from './decay.ts'
-import { openDatabase } from './schema.ts'
-import { indexTerms, substringTerms } from './search-terms.ts'
+import { placesReserved } from './ranking.ts'
+import { indexPairs, openDatabase } from './schema.ts'
+import { pairsIn, wordsIn } from './search-terms.ts'
 import type { Grade, Validity } from './types.ts'
 
 const ties = 'FROM lyntai_memory_edge e WHERE e.from_id = n.id AND e.connects = 1'
@@ -41,6 +42,8 @@ export interface Seed extends Node {
   relevance: number
   /** False for an entry that came without matching: an authoritative one, or one only a subject brought. */
   matched: boolean
+  /** How much of the query's words it holds, a rare one counting for more. Only for comparing what one query found. */
+  wordWeight?: number
 }
 
 export interface Neighbour extends Node {
@@ -114,6 +117,12 @@ export class Store {
 
   /** Stores an entry, or refreshes the one held: what the write states replaces, what it leaves out stays. */
   keep(write: NodeWrite, held: number | undefined): number {
+    const id = this.#keep(write, held)
+    if (held === undefined || write.headline !== undefined) indexPairs(this.#db, id)
+    return id
+  }
+
+  #keep(write: NodeWrite, held: number | undefined): number {
     this.#run(`INSERT INTO lyntai_memory_position (engine, position) VALUES (@engine, @advance)
       ON CONFLICT (engine) DO UPDATE SET position = position + @advance`, { advance: write.tick.advance })
     const values = {
@@ -178,36 +187,50 @@ export class Store {
     return this.#all(`${select()} WHERE ${inTask}`, { taskKey, scope }).map(nodeOf)
   }
 
-  /** What the query matches, best first, with every authoritative entry ahead; what was used last when there is no query. */
+  /** What the query matches, best first, with authoritative entries ahead; what was used last when there is no query. */
   seed(taskKey: string, scope: string | undefined, query: string | undefined, limit: number): Seed[] {
     const where = { taskKey, scope, limit }
-    if (!query?.trim()) {
-      return seedsOf(this.#all(`${select()} WHERE ${inTask} ORDER BY (n.grade = 2) DESC, ${latest} LIMIT @limit`, where))
-    }
-    const terms = indexTerms(query)
-    if (terms.length > 0) {
-      const hits = this.#all(`${select('lyntai_memory_node_fts JOIN lyntai_memory_node n ON n.id = lyntai_memory_node_fts.rowid')}
-        WHERE lyntai_memory_node_fts MATCH @match AND ${inTask}
-        ORDER BY (n.grade = 2) DESC, bm25(lyntai_memory_node_fts), n.salience DESC, n.id DESC LIMIT @limit`,
-      { ...where, match: terms.map((t) => `"${t.replaceAll('"', '""')}"`).join(' OR ') })
-      if (hits.length > 0) {
-        const found = new Set(hits.map((h) => h.id))
-        const unmatched = this.#all(`${select()} WHERE ${inTask} AND n.grade = 2 ORDER BY ${latest} LIMIT @limit`, where)
-          .filter((row) => !found.has(row.id))
-          .map((row) => ({ ...row, matched: 0 }))
-        const exact = hits.filter((h) => h.grade === 2)
-        return seedsOf([...exact, ...unmatched, ...hits.slice(exact.length)].slice(0, limit))
-      }
-    }
-    const shorter = substringTerms(query)
-    if (shorter.length === 0) shorter.push(query.trim())
-    const holds = shorter.map((_, i) => `(lyntai_fold(n.content) LIKE @like${i} ESCAPE '\\' OR lyntai_fold(n.headline) LIKE @like${i} ESCAPE '\\')`)
-    return seedsOf(this.#all(`${select(undefined, `, (${holds.join(' OR ')}) AS matched`)}
-      WHERE ${inTask} AND (n.grade = 2 OR ${holds.join(' OR ')})
-      ORDER BY (n.grade = 2) DESC, ${holds.join(' + ')} DESC, ${latest} LIMIT @limit`, {
-      ...where,
-      ...Object.fromEntries(shorter.map((term, i) => [`like${i}`, `%${term.toUpperCase().replace(/[\\%_]/g, '\\$&')}%`])),
-    }))
+    const said = query?.trim()
+    const hits = said ? this.#matching(said, where) : this.#best(undefined, latest, where)
+    const found = new Set(hits.map((h) => h.id))
+    const authoritative = [
+      ...hits.filter((h) => h.grade === 2),
+      ...this.#all(`${select()} WHERE ${inTask} AND n.grade = 2 ORDER BY ${latest} LIMIT @limit`, where)
+        .filter((row) => !found.has(row.id))
+        .map((row) => ({ ...row, matched: 0 })),
+    ]
+    const others = hits.filter((h) => h.grade !== 2)
+    const reserved = placesReserved(authoritative.length, others.length, limit)
+    return seedsOf([...authoritative.slice(0, reserved), ...others.slice(0, limit - reserved)])
+  }
+
+  #matching(said: string, where: Row): Row[] {
+    const words = wordsIn(said), pairs = pairsIn(said).slice(0, 256)
+    const indexes = [
+      ...(words.length > 0 ? ['lyntai_memory_node_fts'] : []),
+      ...(pairs.length > 0 ? ['lyntai_memory_node_pairs'] : []),
+    ]
+    const any = (terms: string[]) => terms.map((t) => `"${t.replaceAll('"', '""')}"`).join(' OR ')
+    const matches = indexes.map((index) => `SELECT rowid AS id, rank AS score FROM ${index} WHERE ${index} MATCH @${index}`)
+    const hits = matches.length === 0 ? [] : this.#best(
+      `SELECT id, SUM(score) AS score FROM (${matches.join(' UNION ALL ')}) GROUP BY id`, 'n.salience DESC, n.id DESC',
+      { ...where, lyntai_memory_node_fts: any(words), lyntai_memory_node_pairs: any(pairs) },
+    )
+    // the index has nothing shorter than three letters, and folds case in fewer scripts
+    const terms = matches.length === 0 ? [said] : words
+    if (hits.length > 0 || terms.length === 0) return hits
+    return this.#best(`SELECT * FROM (SELECT id, -lyntai_held(headline || char(10) || content, @terms) AS score
+      FROM lyntai_memory_node WHERE engine = @engine AND task_key = @taskKey) WHERE score < 0`, latest,
+    { ...where, terms: terms.map((t) => t.toUpperCase()).join('\n') })
+  }
+
+  /** The best of each grade among the entries a statement finds, each with a score, the lowest first; or among them all. */
+  #best(found: string | undefined, order: string, values: Row): Row[] {
+    const from = found ? 'f.score FROM found f CROSS JOIN lyntai_memory_node n ON n.id = f.id' : '0 AS score FROM lyntai_memory_node n'
+    // first which, and only then what is told of them, since that takes a look at every tie
+    const of = (grade: string) => `SELECT * FROM (SELECT n.id, ${from} WHERE ${inTask} AND n.grade ${grade} 2 ORDER BY score, ${order} LIMIT @limit)`
+    return this.#all(`WITH ${found ? `found AS MATERIALIZED (${found}), ` : ''}page AS (${of('=')} UNION ALL ${of('<>')})
+      ${select('page JOIN lyntai_memory_node n ON n.id = page.id', ', page.score')} ORDER BY page.score, ${order}`, values)
   }
 
   /** What the entries are tied to in their task, one tie of each kind to each neighbour, the strongest first. */
@@ -274,7 +297,9 @@ export class Store {
   /** Deletes a scope, or a whole task, and takes the words out of the index as well. */
   forget(taskKey: string, scope: string | undefined): number {
     const removed = this.#run(`DELETE FROM lyntai_memory_node AS n WHERE ${inTask}`, { taskKey, scope })
-    if (removed > 0) this.#run(`INSERT INTO lyntai_memory_node_fts(lyntai_memory_node_fts) VALUES ('optimize')`, {})
+    for (const index of removed > 0 ? ['lyntai_memory_node_fts', 'lyntai_memory_node_pairs'] : []) {
+      this.#run(`INSERT INTO ${index}(${index}) VALUES ('optimize')`, {})
+    }
     return removed
   }
 
@@ -391,7 +416,7 @@ function seedsOf(rows: Row[]): Seed[] {
   let place = 0
   return rows.map((row) => {
     const matched = row.matched !== 0
-    return { ...nodeOf(row), matched, relevance: matched ? 1 - place++ / matches : 0 }
+    return { ...nodeOf(row), matched, relevance: matched ? 1 - place++ / matches : 0, wordWeight: matched ? -row.score : 0 }
   })
 }
 

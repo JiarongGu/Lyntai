@@ -196,7 +196,7 @@ test('forgetting takes the entries, their history and their words out of the fil
   const path = join(folder(t), 'memory.db')
   const memory = openMemory(path)
   const old = await memory.remember({ taskKey: 'me', scope: 'health', content: 'Zyxwoquine twice a day.' })
-  await memory.remember({ taskKey: 'me', scope: 'health', content: 'Zyxwoquine once a day.', supersedes: [old.id] })
+  await memory.remember({ taskKey: 'me', scope: 'health', content: 'Zyxwoquine once a day. 鼻炎药每日一次', supersedes: [old.id] })
   await memory.remember({ ...people, content: 'Otto called about zyxwoquine.' })
   assert.equal(await memory.forget('me', 'health'), 2)
   assert.deepEqual(await memory.count('me'), { entries: 1, authoritative: 0, faded: 0, links: 0, subjects: 0 })
@@ -204,7 +204,8 @@ test('forgetting takes the entries, their history and their words out of the fil
   assert.equal(await memory.forget('me'), 1)
   memory.close()
   assert.deepEqual(readdirSync(dirname(path)), ['memory.db'])
-  assert.ok(!/zyx|woq/i.test(readFileSync(path, 'latin1')), 'not in the rows, nor in the index')
+  const file = readFileSync(path)
+  for (const word of ['yxw', 'YXW', '炎药', '每日']) assert.equal(file.includes(word), false, 'not in the rows, nor in an index')
 })
 
 test('pruning deletes what has surely faded, and never what is authoritative or history', async (t) => {
@@ -252,6 +253,38 @@ test('two entries cannot replace one another, which would leave neither', async 
   const b = await memory.remember({ ...people, content: 'Plan B holds.', validFrom: new Date('2026-01-10'), supersedes: [a.id] })
   await memory.remember({ ...people, content: 'Plan B holds.', validFrom: new Date('2025-12-01') })
   await assert.rejects(memory.remember({ ...people, content: 'Plan A holds.', supersedes: [b.id] }), /entry 2 replaces entry 1/)
+})
+
+test('however many authoritative entries there are, an ordinary one that matches is found', async (t) => {
+  const memory = memoryOf(t)
+  for (let i = 0; i < 45; i++) await memory.remember({ taskKey: 'me', scope: 'rules', content: `Rule ${i}: always check step ${i}.`, grade: 'authoritative' })
+  const { id } = await memory.remember({ ...people, content: 'The plumber is called Otto.' })
+  for (const lens of [undefined, 'lookup'] as const) {
+    const { items } = await memory.recall({ taskKey: 'me', query: 'plumber', lens })
+    assert.deepEqual([items[0]?.id, items.length, items.at(-1)?.grade], [id, 10, 'authoritative'])
+  }
+  const last = (await memory.recall({ taskKey: 'me', limit: 4 })).items
+  assert.equal(last[0]?.id, id, 'what was written last is there as well')
+})
+
+test('a question in Chinese or Japanese finds the one entry that holds its rare word of two characters', async (t) => {
+  const memory = memoryOf(t)
+  for (let i = 0; i < 60; i++) {
+    await memory.remember({ ...people, content: `小李说不知道是什么原因导致超时，第${i}条` })
+    await memory.remember({ ...people, content: `田中さんがどこに置いたか忘れた（${i}）` })
+  }
+  const passport = await memory.remember({ ...people, content: '护照放在书房抽屉' })
+  const umbrella = await memory.remember({ ...people, content: '傘は玄関の棚にある' })
+  for (const lens of [undefined, 'lookup'] as const) {
+    assert.equal((await memory.recall({ taskKey: 'me', query: '不知道护照在哪', lens })).items[0]?.id, passport.id)
+    assert.equal((await memory.recall({ taskKey: 'me', query: '傘はどこに置いたか', lens })).items[0]?.id, umbrella.id)
+  }
+})
+
+test('a query of any length is answered', async (t) => {
+  const memory = memoryOf(t)
+  await memory.remember({ ...people, content: 'The plan is ready.' })
+  for (const query of ['QUJD'.repeat(20_000), '字'.repeat(60_000)]) assert.deepEqual((await memory.recall({ taskKey: 'me', query })).items, [])
 })
 
 test('entries that ended do not crowd out one that holds', async (t) => {

@@ -1,4 +1,4 @@
-import { substringTerms } from './search-terms.ts'
+import { termsIn } from './search-terms.ts'
 import type { Passage } from './types.ts'
 
 const inWord = '[\\p{L}\\p{Nd}_]'
@@ -20,7 +20,7 @@ interface Term {
 export function matcherOf(query: string, texts: Text[]) {
   const names = identifiersIn(query)
   const folded = new Set(names.map((n) => n.toUpperCase()))
-  const words = substringTerms(query).filter((t) => !folded.has(t.toUpperCase()))
+  const words = termsIn(query).filter((t) => !folded.has(t.toUpperCase()))
   if (names.length + words.length === 0) return undefined
 
   const whole = new Map(texts.map((t) => [t, `${t.headline}\n${t.content}`]))

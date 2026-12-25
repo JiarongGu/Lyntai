@@ -1,6 +1,7 @@
 import { agePast, continued, faded, retrievability, salienceOf, tickOf, type Burst } from './decay.ts'
 import { matcherOf } from './matching.ts'
-import { placesOf, rank, type Candidate } from './ranking.ts'
+import { placesOf, placesReserved, rank, type Candidate } from './ranking.ts'
+import { pairsIn } from './search-terms.ts'
 import { Store, type Neighbour, type Node, type Seed } from './store.ts'
 import { names, subjectPrompt, subjectsIn } from './subjects.ts'
 import type {
@@ -18,6 +19,11 @@ const fadedFloor = 0.05
 /** Candidates read for each entry asked for, and the most read when entries that no longer hold crowd out those that do. */
 const candidatesPerItem = 4
 const maxCandidates = 1000
+/**
+ * Asked in spaceless text, an entry that holds less of the question than this share of what the best one holds is not ranked by
+ * it. The words of asking cannot be told from the others there, and so many entries hold one that they would bury the best.
+ */
+const leastShare = 0.25
 /** How many of a recall's entries are tied to one another for having been found together. */
 const recalledTogether = 5
 /** How near in meaning two entries are to be tied, how many neighbours a write looks at, and a recall. */
@@ -140,9 +146,10 @@ export class Memory {
     const now = this.#now()
     const found = this.#gather(query, way, limit, now, vector).filter((c) => admits(validity, c.node.validity, now))
     const ranked = rank(found, way.ages)
-    // authoritative entries take places inside the limit, after the others, so that none is ever crowded out
-    const reserved = ranked.filter((c) => c.node.grade === 'authoritative').slice(0, limit)
-    const page = [...ranked.filter((c) => !reserved.includes(c)).slice(0, limit - reserved.length), ...reserved]
+    // authoritative entries have places kept for them, after the others, and leave room for what else was found
+    const [authoritative, others] = [true, false].map((exact) => ranked.filter((c) => (c.node.grade === 'authoritative') === exact)) as [Found[], Found[]]
+    const reserved = placesReserved(authoritative.length, others.filter((c) => c.hop === 0).length, limit)
+    const page = [...others.slice(0, limit - reserved), ...authoritative.slice(0, reserved)]
     const matcher = said && matcherOf(said, found.map((c) => c.node))
     const items = within(query.charBudget, page.map(({ node, relevance, reach }) => ({
       ...itemOf(node, { full: detail === 'full', relevance, reach }),
@@ -326,7 +333,10 @@ export class Memory {
       if (vector) channels.push(this.#alike(vector, taskKey, scope, Math.min(nearestToQuery, window)))
       const wider = Math.min(window * 4, maxCandidates)
       const crowded = channels.some((c) => c.length >= window && inside(c).length < Math.min(c.length, wanted))
-      if (!crowded || wider <= window) return this.#follow(channels, inside, taskKey, way, wanted)
+      if (!crowded || wider <= window) {
+        const share = query.query && pairsIn(query.query).length > 0 ? leastShare : 0
+        return this.#follow(channels, inside, share, taskKey, way, wanted)
+      }
       window = wider
     }
   }
@@ -345,11 +355,12 @@ export class Memory {
   }
 
   /** The seeds, with their places in each channel among those the reading admits, and what the way brings from them. */
-  #follow(channels: Seed[][], inside: (seeds: Seed[]) => Seed[], taskKey: string, way: Way, wanted: number): Found[] {
+  #follow(channels: Seed[][], inside: (seeds: Seed[]) => Seed[], share: number, taskKey: string, way: Way, wanted: number): Found[] {
     const found = new Map<number, Found>()
     for (const seeds of channels) {
       for (const s of seeds) if (!found.has(s.id)) found.set(s.id, foundOf(s, 0, s.relevance))
-      const matched = inside(seeds).filter((s) => s.matched)
+      const least = share * Math.max(...inside(seeds).map((s) => s.wordWeight ?? 0))
+      const matched = inside(seeds).filter((s) => s.matched && (s.wordWeight ?? least) >= least)
       const places = placesOf(matched.map((s) => -s.relevance))
       // a channel that finds all of them alike has no opinion of their order
       if (matched.length === 1 || new Set(places).size > 1) matched.forEach((s, i) => found.get(s.id)!.places.push(places[i]!))

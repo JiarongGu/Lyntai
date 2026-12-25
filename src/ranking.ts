@@ -28,6 +28,10 @@ export function rank<T extends Candidate>(candidates: T[], ages: boolean): T[] {
     .map((scored) => scored.candidate)
 }
 
+/** How many of `most` places go to authoritative entries: all they need, but never the half that others found can fill. */
+export const placesReserved = (authoritative: number, others: number, most: number): number =>
+  Math.min(authoritative, most - Math.min(others, Math.floor(most / 2)))
+
 /** The place of each value, the lowest first. Equal values share a place, and the ones it would have filled stay empty. */
 export function placesOf(values: number[]): number[] {
   const order = [...values].sort((a, b) => a - b)

@@ -1,7 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
+import { pairsIn } from './search-terms.ts'
 
 // The tables, columns and indexes are those of Lyntai for .NET, less what is not used here, so a file it wrote opens as it is.
-// Only the vectors are kept in a way of their own: with their entry, so that nothing of an entry outlives it.
+// Two are our own: the vectors, kept with their entry so that nothing of an entry outlives it, and the index of pairs.
 const schema = `
 CREATE TABLE IF NOT EXISTS lyntai_memory_position (engine TEXT PRIMARY KEY, position REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS lyntai_memory_node (
@@ -71,6 +72,13 @@ CREATE TRIGGER IF NOT EXISTS lyntai_memory_node_au AFTER UPDATE OF headline, con
   INSERT INTO lyntai_memory_node_fts(rowid, headline, content) VALUES (new.id, new.headline, new.content);
 END;
 
+CREATE VIRTUAL TABLE IF NOT EXISTS lyntai_memory_node_pairs USING fts5(
+  pairs, content='', contentless_delete=1, tokenize="unicode61 remove_diacritics 0 categories 'L* M* N*'");
+CREATE TRIGGER IF NOT EXISTS lyntai_memory_node_pairs_ad AFTER DELETE ON lyntai_memory_node BEGIN
+  DELETE FROM lyntai_memory_node_pairs WHERE rowid = old.id;
+END;
+CREATE INDEX IF NOT EXISTS ix_lyntai_memory_node_authoritative ON lyntai_memory_node(engine, task_key) WHERE grade = 2;
+
 CREATE TABLE IF NOT EXISTS lyntai_memory_node_meta (
   node_id INTEGER NOT NULL REFERENCES lyntai_memory_node(id) ON DELETE CASCADE,
   key TEXT NOT NULL,
@@ -95,11 +103,26 @@ export function openDatabase(path: string): DatabaseSync {
     }
     // secure_delete, so that what is forgotten is overwritten and not only let go
     database.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; ${schema}`)
-    // LIKE ignores case for ASCII letters alone
-    database.function('lyntai_fold', { deterministic: true }, (text) => (typeof text === 'string' ? text.toUpperCase() : text))
+    // how many of the terms, one to a line and in capitals, stand in a text
+    database.function('lyntai_held', { deterministic: true }, (text, terms) => {
+      const capitals = String(text).toUpperCase()
+      return String(terms).split('\n').filter((term) => capitals.includes(term)).length
+    })
+    const unindexed = database.prepare('SELECT id FROM lyntai_memory_node WHERE id NOT IN (SELECT id FROM lyntai_memory_node_pairs_docsize)').all()
+    if (unindexed.length > 0) {
+      database.exec('BEGIN')
+      for (const { id } of unindexed) indexPairs(database, id as number)
+      database.exec('COMMIT')
+    }
     return database
   } catch (error) {
     database.close()
     throw error
   }
+}
+
+/** Notes which pairs of spaceless characters an entry holds. SQL has no good way to say it, so no trigger can. */
+export function indexPairs(database: DatabaseSync, id: number): void {
+  const { headline, content } = database.prepare('SELECT headline, content FROM lyntai_memory_node WHERE id = ?').get(id)!
+  database.prepare('INSERT OR REPLACE INTO lyntai_memory_node_pairs (rowid, pairs) VALUES (?, ?)').run(id, pairsIn(`${headline}\n${content}`).join(' '))
 }
