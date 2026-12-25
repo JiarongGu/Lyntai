@@ -265,6 +265,8 @@ test('however many authoritative entries there are, an ordinary one that matches
     const { items } = await memory.recall({ taskKey: 'me', query: 'plumber', lens })
     assert.deepEqual([items[0]?.id, items.length, items.at(-1)?.grade], [id, 10, 'authoritative'])
   }
+  const only = async (query: string) => (await memory.recall({ taskKey: 'me', query, limit: 1 })).items[0]?.grade
+  assert.deepEqual([await only('plumber'), await only('always')], ['associative', 'authoritative'], 'the only place goes to one that matches')
   const last = (await memory.recall({ taskKey: 'me', limit: 4 })).items
   assert.equal(last[0]?.id, id, 'what was written last is there as well')
 })

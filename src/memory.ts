@@ -67,7 +67,7 @@ export interface MemoryOptions {
   embedder?: Embedder
   /** Says what each entry is about, and ties those about the same thing. Asked once for every write. */
   ask?: Ask
-  /** The metadata key that names a conversation, so that `wander` can follow one from end to end. */
+  /** The metadata key that names a conversation, so that `wander` can follow one. What was ended in it is only passed in `history`. */
   threadKey?: string
   /** Told when a model function failed, and the memory went on without it. A warning of the process when left out. */
   onModelError?: (error: unknown, during: 'embed' | 'ask') => void
@@ -156,7 +156,7 @@ export class Memory {
     const ranked = rank(found, way.ages)
     // authoritative entries have places kept for them, after the others, and leave room for what else was found
     const [authoritative, others] = [true, false].map((exact) => ranked.filter((c) => (c.node.grade === 'authoritative') === exact)) as [Found[], Found[]]
-    const reserved = placesReserved(authoritative.length, others.filter((c) => c.hop === 0).length, limit)
+    const reserved = placesReserved(authoritative.length, others.filter((c) => c.hop === 0).length, limit, authoritative.some((c) => c.places.length > 0))
     const page = [...others.slice(0, limit - reserved), ...authoritative.slice(0, reserved)]
     const matcher = matcherOf(said, found.map((c) => c.node))
     const items = within(query.charBudget, page.map(({ node, relevance, reach }) => ({
@@ -229,13 +229,16 @@ export class Memory {
       .map(({ node, score, byWords, byMeaning }) => ({ item: itemOf(node, { full: true, relevance: score }), byWords, byMeaning }))
   }
 
-  /** Deletes a scope, or the whole task without one: entries, history, ties and vectors. Says how many entries went. */
+  /**
+   * Deletes a scope, or the whole task without one: entries, history, ties and vectors. Says how many entries went. While the file
+   * is open their words may still stand in it, or in the `-wal` file beside it.
+   */
   async forget(taskKey: string, scope?: string): Promise<number> {
     return this.#store.transaction(() => this.#store.forget(taskKey, scope))
   }
 
   /**
-   * Deletes what has surely faded below a retrievability, 0.05 when left out, and what was written before a date. Never what is
+   * Deletes what has surely faded below a retrievability, 0.05 when left out, and what was last written before a date. Never what is
    * authoritative, nor history. It keeps an entry as long as strong ties could still hold it, so `count` may call more faded.
    */
   async prune(taskKey: string, { scope, below = fadedFloor, before }: { scope?: string; below?: number; before?: Date } = {}): Promise<number> {
