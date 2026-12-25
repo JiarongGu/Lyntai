@@ -11,5 +11,5 @@ model clients, no server.
 - `npm test` checks the types and runs the tests from source; Node strips the types, so only erasable syntax. `npm run build`
   writes `dist/`.
 - Tests say what the memory does. Files they need go under `.tmp/`, which git ignores, never the system's temporary folder.
-- The repository will be public: no machine paths, names of private projects or accounts, in files or in commit messages.
+- The repository is public: no machine paths, names of private projects or accounts, in files or in commit messages.
 - The README is the only documentation.
