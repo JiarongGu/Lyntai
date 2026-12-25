@@ -1,20 +1,37 @@
-import { continued, faded, retrievability, tickOf, type Burst } from './decay.ts'
+import { agePast, continued, faded, retrievability, salienceOf, tickOf, type Burst } from './decay.ts'
+import { matcherOf } from './matching.ts'
 import { placesOf, rank, type Candidate } from './ranking.ts'
 import { Store, type Neighbour, type Node, type Seed } from './store.ts'
-import type { ExpandOptions, Lens, MemoryItem, MemoryQuery, MemoryRecall, MemoryWrite, Reach, Reading, Validity } from './types.ts'
+import { names, subjectPrompt, subjectsIn } from './subjects.ts'
+import type {
+  Ask, Embedder, ExpandOptions, Lens, MemoryCounts, MemoryItem, MemoryQuery, MemoryRecall, MemoryWrite, Reach, Reading,
+  UpdateCandidate, Validity, WalkOptions, WalkStep, WriteResult,
+} from './types.ts'
+import { walk } from './walk.ts'
 
 const defaultLimit = 10
+const defaultPassage = 400
 const headlineLength = 120
 const maxHops = 2
+/** Below this an entry counts as faded. */
+const fadedFloor = 0.05
 /** Candidates read for each entry asked for, and the most read when entries that no longer hold crowd out those that do. */
 const candidatesPerItem = 4
 const maxCandidates = 1000
 /** How many of a recall's entries are tied to one another for having been found together. */
 const recalledTogether = 5
+/** How near in meaning two entries are to be tied, how many neighbours a write looks at, and a recall. */
+const resembling = 0.6
+const nearestToWrite = 6
+const nearestToQuery = 20
+/** Of one subject: how many entries a write is tied to, and how many a query that names it brings. */
+const tiedBySubject = 3
+const broughtBySubject = 5
+const embeddedAtOnce = 32
 
-/** The kinds of tie written here. The first two are the order of writing, which only `wander` follows. */
-const ownKinds = ['precedes', 'follows', 'recalled-with']
-const writingOrder = ownKinds.slice(0, 2)
+/** The kinds of tie written here. The first four are the order of writing, which only `wander` follows. */
+const ownKinds = ['precedes', 'follows', 'precedes-in-thread', 'follows-in-thread', 'recalled-with', 'resembles', 'shares-subject']
+const writingOrder = ownKinds.slice(0, 4)
 
 interface Way {
   /** How many ties away a recall itself goes, and an expansion may go. */
@@ -23,37 +40,48 @@ interface Way {
   without: string[]
   /** Whether one step takes the strongest ties of all kinds together, or of each kind. */
   together: boolean
+  /** Whether a subject the query names brings what is about it. */
+  subjects: boolean
   ages: boolean
   learns: { recall: boolean; expand: boolean }
 }
 const plain: Way = {
-  recallHops: maxHops, expandHops: maxHops, without: writingOrder, together: true, ages: true, learns: { recall: true, expand: true },
+  recallHops: maxHops, expandHops: maxHops, without: writingOrder, together: true, subjects: true, ages: true,
+  learns: { recall: true, expand: true },
 }
 const lenses: Record<Lens, Way> = {
-  lookup: { ...plain, recallHops: 0, expandHops: 0, ages: false, learns: { recall: false, expand: false } },
-  wander: { ...plain, recallHops: 0, without: ['resembles'], together: false, learns: { recall: false, expand: true } },
+  lookup: { ...plain, recallHops: 0, expandHops: 0, subjects: false, ages: false, learns: { recall: false, expand: false } },
+  wander: { ...plain, recallHops: 0, without: ['resembles'], together: false, subjects: false, learns: { recall: false, expand: true } },
 }
 
 export interface MemoryOptions {
   /** Which memory of the file to use: several can share one file, and none sees another's entries. `memory` when left out. */
   engine?: string
+  /** Finds entries by meaning, and ties those that resemble one another. */
+  embedder?: Embedder
+  /** Says what each entry is about, and ties those about the same thing. Asked once for every write. */
+  ask?: Ask
+  /** The metadata key that names a conversation, so that `wander` can follow one from end to end. */
+  threadKey?: string
+  /** Told when a model function failed, and the memory went on without it. A warning of the process when left out. */
+  onModelError?: (error: unknown, during: 'embed' | 'ask') => void
   /** What time it is, for tests. */
   now?: () => Date
 }
 
 /** Opens the memory kept in a SQLite file, which may be your application's own, and makes what is missing. */
 export function openMemory(path: string, options: MemoryOptions = {}): Memory {
-  return new Memory(new Store(path, options.engine ?? 'memory'), options.now ?? (() => new Date()))
+  return new Memory(new Store(path, options.engine ?? 'memory'), options)
 }
 
 export class Memory {
   readonly #store: Store
-  readonly #now: () => Date
+  readonly #options: MemoryOptions
   #burst: Burst | undefined
 
-  constructor(store: Store, now: () => Date) {
+  constructor(store: Store, options: MemoryOptions) {
     this.#store = store
-    this.#now = now
+    this.#options = options
   }
 
   close(): void {
@@ -61,59 +89,164 @@ export class Memory {
   }
 
   /** Stores an entry, or refreshes the one already in these words. What is refused is refused whole: nothing is written. */
-  async remember(write: MemoryWrite): Promise<{ id: number }> {
+  async remember(write: MemoryWrite): Promise<WriteResult> {
     const { taskKey, scope, content, validFrom, validTo } = write
     if (!content.trim()) throw new TypeError('content is blank')
+    if (write.occurrence?.trim() === '') throw new TypeError('occurrence is blank')
     if (validFrom && validTo && validTo < validFrom) throw new RangeError('validTo is before validFrom')
+    const [vector, subjects] = await Promise.all([this.#embed(content, 'document'), this.#subjectsOf(write)])
+
     const now = this.#now()
     const replaced = [...new Set(write.supersedes)]
     const burst = continued(this.#burst, now)
-    const written = this.#store.transaction(() => {
+    const id = this.#store.transaction(() => {
+      const near = vector ? this.#near(vector, write) : []
       const id = this.#store.upsert({
         ...write,
         derivedHeadline: write.grade === 'authoritative' ? content : headlineOf(content),
         validFromIfUnset: replaced.length > 0 ? now : undefined,
+        salience: salienceOf(near.map((n) => n.score)),
         now,
         tick: tickOf(burst),
       })
       if (replaced.length > 0) this.#supersede(id, replaced, taskKey, now)
-      for (const link of write.links ?? []) {
-        if (ownKinds.includes(link.kind)) throw new RangeError(`ties of kind '${link.kind}' are written by the memory itself; name a kind of your own`)
-        this.#own(link.to, taskKey)
-        if (link.to === id) throw new RangeError(`entry ${id} cannot be linked to itself`)
-        this.#store.tie({ from: id, to: link.to, kind: link.kind, connects: true, adds: false })
-        if (link.symmetric) this.#store.tie({ from: link.to, to: id, kind: link.kind, connects: true, adds: false })
-      }
-      const before = this.#store.before(id, taskKey, scope)
-      if (before !== undefined) {
-        this.#store.tie({ from: id, to: before, kind: 'follows', connects: false, adds: false })
-        this.#store.tie({ from: before, to: id, kind: 'precedes', connects: false, adds: false })
-      }
-      return { id }
+      if (vector) this.#store.keepVector(id, this.#options.embedder!.model, vector)
+      if (subjects?.length) this.#store.keepSubjects(id, subjects)
+
+      for (const { to, kind, symmetric } of write.links ?? []) this.#link(this.#own(id, taskKey), to, { kind, symmetric })
+      for (const { id: to, score } of near) if (score >= resembling) this.#tieBothWays(id, to, 'resembles')
+      const sharing = subjects?.flatMap((s) => this.#store.about(s, taskKey, scope, tiedBySubject + 1).filter((to) => to !== id).slice(0, tiedBySubject))
+      for (const to of new Set(sharing)) this.#tieBothWays(id, to, 'shares-subject')
+      this.#order(id, this.#store.before(id, taskKey, { scope }), 'follows', 'precedes')
+      const key = this.#options.threadKey, value = key && write.metadata?.[key]
+      if (value) this.#order(id, this.#store.before(id, taskKey, { key, value }), 'follows-in-thread', 'precedes-in-thread')
+      return id
     })
     this.#burst = burst
-    return written
+    return { id, embedded: vector !== undefined, annotated: subjects !== undefined }
   }
 
-  /** Finds what the query's words match and what is tied to it, best first, as headlines unless asked for in full. */
+  /** Finds what the query matches and what is tied to it, best first, as headlines unless asked for more. */
   async recall(query: MemoryQuery): Promise<MemoryRecall> {
     const way = wayOf(query.lens)
-    const limit = query.limit ?? defaultLimit
+    const { validity = 'current', limit = defaultLimit, detail } = query
     if (limit <= 0) return { items: [] }
-    const { validity = 'current' } = query
+    const said = query.query?.trim() ? query.query : undefined
+    const vector = said ? await this.#embed(said, 'query') : undefined
     const now = this.#now()
-    const found = this.#gather(query, way, limit, now).filter((c) => admits(validity, c.node.validity, now))
+    const found = this.#gather(query, way, limit, now, vector).filter((c) => admits(validity, c.node.validity, now))
     const ranked = rank(found, way.ages)
     // authoritative entries take places inside the limit, after the others, so that none is ever crowded out
     const reserved = ranked.filter((c) => c.node.grade === 'authoritative').slice(0, limit)
     const page = [...ranked.filter((c) => !reserved.includes(c)).slice(0, limit - reserved.length), ...reserved]
-    const items = page.map((c) => itemOf(c.node, { full: query.detail === 'full', relevance: c.relevance, reach: c.reach }))
-    if (way.learns.recall) this.#learn(page.map((c) => c.node))
+    const matcher = said && matcherOf(said, found.map((c) => c.node))
+    const items = within(query.charBudget, page.map(({ node, relevance, reach }) => ({
+      ...itemOf(node, { full: detail === 'full', relevance, reach }),
+      score: matcher ? matcher.score(node) : undefined,
+      passage: matcher && detail === 'matching' ? matcher.passage(node.content, query.passageLength ?? defaultPassage) : undefined,
+    })))
+    const stated = this.#store.among(items.map((i) => i.id), ownKinds)
+    for (const item of items) {
+      const links = stated.filter((l) => l.from === item.id).map(({ to, kind }) => ({ to, kind }))
+      if (links.length > 0) item.links = links
+    }
+    if (way.learns.recall) this.#learn(page.map((c) => c.node).filter((n) => items.some((i) => i.id === n.id)))
     return { items }
   }
 
   /** Opens one entry in full, whether or not it still holds, followed by what it is tied to. Nothing when there is no such entry. */
   async expand(id: number, options: ExpandOptions = {}): Promise<MemoryRecall> {
+    return this.#expand(id, options, wayOf(options.lens).learns.expand)
+  }
+
+  /** Recalls, then opens what each step found and goes on from what that brings, until nothing new comes or you stop. */
+  walk(query: MemoryQuery, options: WalkOptions = {}): AsyncGenerator<WalkStep, void> {
+    // what the walk opens of itself is not remembered better for it; what you choose is
+    const learns = options.choose !== undefined && wayOf(query.lens).learns.expand
+    const { taskKey, validity, lens, detail } = query
+    const { hops } = options
+    return walk(() => this.recall(query), (id) =>
+      this.#expand(id, { taskKey, validity, lens, hops, detail: detail === 'full' ? 'full' : 'headline' }, learns), options)
+  }
+
+  /** States what one entry has to do with another. Stated again, the tie weighs more. */
+  async link(from: number, to: number, how: { kind: string; weight?: number; symmetric?: boolean }): Promise<void> {
+    const node = this.#store.node(from)
+    if (!node) throw new RangeError(`there is no entry ${from}`)
+    this.#store.transaction(() => this.#link(node, to, { ...how, adds: true }))
+  }
+
+  /** Ends an entry nothing replaces, now or at another time. It stays as history. False when it had been ended before. */
+  async end(id: number, { taskKey, reason, at = this.#now() }: { taskKey: string; reason: string; at?: Date }): Promise<boolean> {
+    if (!reason.trim()) throw new TypeError('reason is blank')
+    const { validity } = this.#own(id, taskKey)
+    if (validity?.from && at < validity.from) throw new RangeError(`entry ${id} had not begun by then`)
+    return this.#store.end(id, reason.trim(), at)
+  }
+
+  /** The entries that hold now and may be what this write is a new version of, the likeliest first. Changes nothing. */
+  async findUpdates(write: Pick<MemoryWrite, 'taskKey' | 'scope' | 'content' | 'occurrence'>, limit = defaultLimit): Promise<UpdateCandidate[]> {
+    const { taskKey, scope, content } = write
+    const vector = await this.#embed(content, 'document')
+    const now = this.#now()
+    const window = Math.max(limit * 5, 20)
+    const self = this.#store.idOf(write)
+    const found = new Map<number, { node: Node; score: number; byWords: boolean; byMeaning: boolean }>()
+    for (const seed of this.#store.seed(taskKey, scope, content, window)) {
+      if (seed.matched) found.set(seed.id, { node: seed, score: seed.relevance, byWords: true, byMeaning: false })
+    }
+    for (const { id, score } of vector ? this.#nearest(vector, taskKey, scope, window + 1) : []) {
+      if (score < resembling) continue
+      const words = found.get(id)
+      found.set(id, { node: words?.node ?? this.#store.node(id)!, score: Math.max(score, words?.score ?? 0), byWords: !!words, byMeaning: true })
+    }
+    return [...found.values()]
+      .filter(({ node }) => node.id !== self && admits('current', node.validity, now))
+      .sort((a, b) => Number(b.byMeaning) - Number(a.byMeaning) || b.score - a.score || b.node.id - a.node.id)
+      .slice(0, limit)
+      .map(({ node, score, byWords, byMeaning }) => ({ item: itemOf(node, { full: true, relevance: score }), byWords, byMeaning }))
+  }
+
+  /** Deletes a scope, or the whole task without one: entries, history, ties and vectors. Says how many entries went. */
+  async forget(taskKey: string, scope?: string): Promise<number> {
+    return this.#store.transaction(() => this.#store.forget(taskKey, scope))
+  }
+
+  /**
+   * Deletes what has surely faded below a retrievability, 0.05 when left out, and what was written before a date. Never what is
+   * authoritative, nor history. It keeps an entry as long as strong ties could still hold it, so `count` may call more faded.
+   */
+  async prune(taskKey: string, { scope, below = fadedFloor, before }: { scope?: string; below?: number; before?: Date } = {}): Promise<number> {
+    if (!(below >= 0 && below <= 1)) throw new RangeError('below lies between 0 and 1')
+    return this.#store.prune(taskKey, scope, agePast(below), before)
+  }
+
+  async count(taskKey: string, scope?: string): Promise<MemoryCounts> {
+    const nodes = this.#store.nodes(taskKey, scope)
+    return {
+      entries: nodes.length,
+      authoritative: nodes.filter((n) => n.grade === 'authoritative').length,
+      faded: nodes.filter((n) => !n.validity?.end && remembered(n) < fadedFloor).length,
+      ...this.#store.counts(taskKey, scope),
+    }
+  }
+
+  /** Embeds what has no vector of the present model: after the model changed, or failed, or came later than the entries. */
+  async reindex(taskKey?: string): Promise<{ embedded: number; failed: number }> {
+    const { embedder } = this.#options
+    if (!embedder) throw new Error('there is no embedder to reindex with')
+    const done = { embedded: 0, failed: 0 }
+    for (let after = 0; ;) {
+      const batch = this.#store.unembedded(embedder.model, taskKey, after, embeddedAtOnce)
+      if (batch.length === 0) return done
+      const vectors = await this.#vectors(batch.map((e) => e.content), 'document')
+      if (vectors) this.#store.transaction(() => batch.forEach((e, i) => this.#store.keepVector(e.id, embedder.model, vectors[i]!)))
+      done[vectors ? 'embedded' : 'failed'] += batch.length
+      after = batch.at(-1)!.id
+    }
+  }
+
+  #expand(id: number, options: ExpandOptions, learns: boolean): MemoryRecall {
     const way = wayOf(options.lens)
     const { validity = 'current', kinds } = options
     const node = this.#store.node(id)
@@ -129,15 +262,15 @@ export class Memory {
       }
       frontier = reached.map((n) => n.id)
     }
-    if (way.learns.expand) this.#learn([node])
-    return { items }
+    if (learns) this.#learn([node])
+    return { items: within(options.charBudget, items) }
   }
 
   #supersede(by: number, replaced: number[], taskKey: string, now: Date): void {
     const { validity } = this.#store.node(by)!
     const start = validity?.from ?? now
     if (validity?.endedReason !== undefined || (validity?.end && validity.end <= start)) {
-      throw new Error(`these words are entry ${by}, which has ended, so it can replace nothing; say it in other words`)
+      throw new Error(`these words are entry ${by}, which has ended, so it can replace nothing; say it in other words, or as another occurrence`)
     }
     for (const id of replaced) {
       if (id === by) throw new RangeError(`entry ${id} cannot replace itself`)
@@ -156,35 +289,72 @@ export class Memory {
     return node
   }
 
+  #link(from: Node, to: number, { kind, weight, symmetric, adds }: { kind: string; weight?: number; symmetric?: boolean; adds?: boolean }): void {
+    if (ownKinds.includes(kind)) throw new RangeError(`ties of kind '${kind}' are written by the memory itself; name a kind of your own`)
+    if (this.#own(to, from.taskKey).id === from.id) throw new RangeError(`entry ${to} cannot be linked to itself`)
+    this.#store.tie({ from: from.id, to, kind, weight, adds })
+    if (symmetric) this.#store.tie({ from: to, to: from.id, kind, weight, adds })
+  }
+
+  #tieBothWays(a: number, b: number, kind: string, adds = false): void {
+    this.#store.tie({ from: a, to: b, kind, adds })
+    this.#store.tie({ from: b, to: a, kind, adds })
+  }
+
+  /** Ties an entry to the one before it. The order of writing says nothing of either, so it does not keep them remembered. */
+  #order(id: number, before: number | undefined, follows: string, precedes: string): void {
+    if (before === undefined) return
+    this.#store.tie({ from: id, to: before, kind: follows, connects: false })
+    this.#store.tie({ from: before, to: id, kind: precedes, connects: false })
+  }
+
   /** Reads more candidates for as long as entries outside the reading fill the places of those inside it. */
-  #gather(query: MemoryQuery, way: Way, limit: number, now: Date): Found[] {
+  #gather(query: MemoryQuery, way: Way, limit: number, now: Date, vector: Float32Array | undefined): Found[] {
+    const { taskKey, scope, validity = 'current' } = query
     const wanted = limit * candidatesPerItem
-    for (let window = wanted; ; ) {
-      const seeds = this.#store.seed(query.taskKey, query.scope, query.query, window)
-      const inside = seeds.filter((s) => admits(query.validity ?? 'current', s.validity, now))
+    const inside = (seeds: Seed[]) => seeds.filter((s) => admits(validity, s.validity, now))
+    for (let window = wanted; ;) {
+      const channels = [this.#store.seed(taskKey, scope, query.query, window)]
+      if (way.subjects && query.query) channels.push(this.#named(query.query, taskKey, scope).slice(0, window))
+      if (vector) channels.push(this.#alike(vector, taskKey, scope, Math.min(nearestToQuery, window)))
       const wider = Math.min(window * 4, maxCandidates)
-      const crowded = seeds.length >= window && inside.length < seeds.length && inside.length < wanted
-      if (!crowded || wider <= window) return this.#follow(seeds, inside, query.taskKey, way, wanted)
+      const crowded = channels.some((c) => c.length >= window && inside(c).length < Math.min(c.length, wanted))
+      if (!crowded || wider <= window) return this.#follow(channels, inside, taskKey, way, wanted)
       window = wider
     }
   }
 
-  /** The seeds, with their places among those the reading admits, and what the way brings from them. */
-  #follow(seeds: Seed[], inside: Seed[], taskKey: string, way: Way, wanted: number): Found[] {
-    const matched = inside.filter((s) => s.matched)
-    const places = placesOf(matched.map((s) => -s.relevance))
-    const found = new Map<number, Found>(seeds.map((s) => {
-      const place = places[matched.indexOf(s)]
-      return [s.id, foundOf(s, 0, s.relevance, place === undefined ? [] : [place])]
-    }))
+  /** What is about a subject the query names. */
+  #named(query: string, taskKey: string, scope: string | undefined): Seed[] {
+    const about = this.#store.subjects(taskKey, scope, 256).filter((s) => names(query, s))
+      .flatMap((s) => this.#store.about(s, taskKey, scope, broughtBySubject))
+    return [...new Set(about)].map((id) => ({ ...this.#store.node(id)!, relevance: 0, matched: false }))
+  }
+
+  /** What is near the query in meaning. */
+  #alike(vector: Float32Array, taskKey: string, scope: string | undefined, limit: number): Seed[] {
+    return this.#nearest(vector, taskKey, scope, limit)
+      .map(({ id, score }) => ({ ...this.#store.node(id)!, relevance: Math.min(Math.max(score, 0), 1), matched: true }))
+  }
+
+  /** The seeds, with their places in each channel among those the reading admits, and what the way brings from them. */
+  #follow(channels: Seed[][], inside: (seeds: Seed[]) => Seed[], taskKey: string, way: Way, wanted: number): Found[] {
+    const found = new Map<number, Found>()
+    for (const seeds of channels) {
+      for (const s of seeds) if (!found.has(s.id)) found.set(s.id, foundOf(s, 0, s.relevance))
+      const matched = inside(seeds).filter((s) => s.matched)
+      const places = placesOf(matched.map((s) => -s.relevance))
+      // a channel that finds all of them alike has no opinion of their order
+      if (matched.length === 1 || new Set(places).size > 1) matched.forEach((s, i) => found.get(s.id)!.places.push(places[i]!))
+    }
     let frontier = [...found.keys()]
     for (let hop = 1; hop <= way.recallHops && frontier.length > 0; hop++) {
-      const reached = this.#step(frontier, taskKey, way, wanted).filter((n) => !found.has(n.id))
+      const reached = this.#step(frontier, taskKey, way, wanted)
       frontier = []
       for (const next of reached) {
         if (found.has(next.id)) continue
         const origin = found.get(next.from)!.reach?.origin ?? next.from
-        found.set(next.id, { ...foundOf(next, hop, 0, []), reach: reachOf(next, hop, origin) })
+        found.set(next.id, { ...foundOf(next, hop, 0), reach: reachOf(next, hop, origin) })
         frontier.push(next.id)
       }
     }
@@ -205,12 +375,57 @@ export class Memory {
     this.#store.transaction(() => {
       for (const node of living) if (node.grade === 'associative') this.#store.touch(node.id)
       for (const [i, a] of together.entries()) {
-        for (const b of together.slice(i + 1)) {
-          this.#store.tie({ from: a.id, to: b.id, kind: 'recalled-with', connects: true, adds: true })
-          this.#store.tie({ from: b.id, to: a.id, kind: 'recalled-with', connects: true, adds: true })
-        }
+        for (const b of together.slice(i + 1)) this.#tieBothWays(a.id, b.id, 'recalled-with', true)
       }
     })
+  }
+
+  #now(): Date {
+    return this.#options.now?.() ?? new Date()
+  }
+
+  #nearest(vector: Float32Array, taskKey: string, scope: string | undefined, limit: number): { id: number; score: number }[] {
+    return this.#store.nearest(vector, this.#options.embedder!.model, taskKey, scope, limit)
+  }
+
+  /** The nearest entries of a write's own scope, but for the one it refreshes. */
+  #near(vector: Float32Array, write: MemoryWrite): { id: number; score: number }[] {
+    const self = this.#store.idOf(write)
+    return this.#nearest(vector, write.taskKey, write.scope, nearestToWrite).filter((n) => n.id !== self)
+  }
+
+  async #embed(text: string, role: 'document' | 'query'): Promise<Float32Array | undefined> {
+    return (await this.#vectors([text], role))?.[0]
+  }
+
+  /** Nothing when there is no embedder, or it failed: a memory without its model still remembers and finds by words. */
+  async #vectors(texts: string[], role: 'document' | 'query'): Promise<Float32Array[] | undefined> {
+    const { embedder } = this.#options
+    return embedder && this.#orWithout('embed', async () => {
+      const vectors = (await embedder.embed(texts, role)).map((v) => Float32Array.from(v))
+      if (vectors.length !== texts.length || !vectors.every((v) => v.length > 0 && v.every(Number.isFinite))) {
+        throw new Error(`the embedder did not give ${texts.length} vectors of finite numbers`)
+      }
+      return vectors
+    })
+  }
+
+  async #subjectsOf({ taskKey, scope, content }: MemoryWrite): Promise<string[] | undefined> {
+    const { ask } = this.#options
+    return ask && this.#orWithout('ask', async () => {
+      const recent = this.#store.seed(taskKey, scope, undefined, 8).map((s) => s.content)
+      return subjectsIn(await ask(subjectPrompt(content, this.#store.subjects(taskKey, scope, 24), recent)))
+    })
+  }
+
+  async #orWithout<T>(during: 'embed' | 'ask', call: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await call()
+    } catch (error) {
+      const { onModelError = (e) => process.emitWarning(`lyntai went on without its model: ${during} failed: ${e}`) } = this.#options
+      onModelError(error, during)
+      return undefined
+    }
   }
 }
 
@@ -219,8 +434,8 @@ interface Found extends Candidate {
   reach?: Reach
 }
 
-const foundOf = (node: Node, hop: number, relevance: number, places: number[]): Found =>
-  ({ id: node.id, node, hop, relevance, places, retrievability: remembered(node) })
+const foundOf = (node: Node, hop: number, relevance: number): Found =>
+  ({ id: node.id, node, hop, relevance, places: [], retrievability: remembered(node) })
 
 const remembered = (node: Node): number => (node.grade === 'authoritative' ? 1 : retrievability(node))
 
@@ -236,10 +451,23 @@ const itemOf = (node: Node, { full, relevance, reach }: { full: boolean; relevan
   retrievability: remembered(node),
   degree: node.degree,
   metadata: node.metadata,
+  occurrence: node.occurrence,
   validity: node.validity,
   revision: node.revision,
   reach,
 })
+
+/** Leaves out what does not fit, though never the first or an authoritative one. A later, shorter one may still fit. */
+function within(budget: number | undefined, items: MemoryItem[]): MemoryItem[] {
+  if (budget === undefined) return items
+  let spent = 0
+  return items.filter((item, i) => {
+    const cost = item.content?.length ?? item.headline.length + (item.passage?.text.length ?? 0)
+    const fits = i === 0 || item.grade === 'authoritative' || spent + cost <= budget
+    if (fits) spent += cost
+    return fits
+  })
+}
 
 function wayOf(lens: Lens | undefined): Way {
   const way = lens === undefined ? plain : lenses[lens]

@@ -18,6 +18,9 @@ export const indexTerms = (query: string): string[] => collect(query, 3, true)
 export const substringTerms = (query: string): string[] =>
   [...new Set([...indexTerms(query), ...collect(query, 2, false)])].slice(0, maxTerms)
 
+/** Whether a text begins in a script written without spaces. */
+export const startsSpaceless = (text: string): boolean => runs(text).next().value!.spaceless
+
 function collect(query: string, piece: number, words: boolean): string[] {
   const terms = new Map<string, string>()
   const add = (term: string) => { if (!terms.has(term.toUpperCase())) terms.set(term.toUpperCase(), term) }

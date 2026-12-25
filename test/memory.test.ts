@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { openMemory, type MemoryRecall } from '../src/index.ts'
+import { openMemory, type MemoryItem, type MemoryRecall } from '../src/index.ts'
 
 const day = 24 * 60 * 60 * 1000
 const headlines = (recall: MemoryRecall) => recall.items.map((i) => i.headline)
@@ -122,6 +122,97 @@ test('an unused entry fades as others are written, using it brings it back, and 
   const page = (await memory.recall({ taskKey: 'me', query: 'log', limit: 3 })).items
   assert.deepEqual(page.at(-1)?.content, 'Never deploy on a Friday.', 'it keeps a place on every page')
   assert.equal(page.length, 3)
+})
+
+test('an entry nothing replaces can be ended, and stays as history with the reason', async (t) => {
+  const memory = memoryOf(t)
+  const { id } = await memory.remember({ ...people, content: 'Anna runs the choir.' })
+  await assert.rejects(memory.end(id, { taskKey: 'other', reason: 'she left' }), /no entry/)
+  assert.equal(await memory.end(id, { taskKey: 'me', reason: 'she left' }), true)
+  assert.equal(await memory.end(id, { taskKey: 'me', reason: 'another reason' }), false)
+  assert.deepEqual((await memory.recall({ taskKey: 'me', query: 'choir' })).items, [])
+  assert.equal((await memory.recall({ taskKey: 'me', query: 'choir', validity: 'history' })).items[0]?.validity?.endedReason, 'she left')
+  await memory.remember({ ...people, content: 'Anna runs the choir.' })
+  assert.deepEqual((await memory.recall({ taskKey: 'me', query: 'choir' })).items, [], 'saying it again does not make it true again')
+  const again = await memory.remember({ ...people, content: 'Anna runs the choir.', occurrence: 'back in autumn' })
+  assert.deepEqual((await memory.recall({ taskKey: 'me', query: 'choir' })).items.map((i) => [i.id, i.occurrence]), [[again.id, 'back in autumn']])
+})
+
+test('a walk follows one conversation from end to end, over days and whatever was said between', async (t) => {
+  let at = 0
+  const memory = openMemory(':memory:', { threadKey: 'thread', now: () => new Date((at += 60_000)) })
+  t.after(() => memory.close())
+  const said = async (scope: string, thread: string, content: string) =>
+    (await memory.remember({ taskKey: 'me', scope, content, metadata: { thread } })).id
+  const trip = [await said('monday', 'trip', 'Shall we take the ferry?')]
+  await said('work', 'build', 'The build is red.')
+  trip.push(await said('tuesday', 'trip', 'It leaves at nine.'))
+  await said('work', 'build', 'Fixed by lunch.')
+  trip.push(await said('wednesday', 'trip', 'Then breakfast on board.'), await said('friday', 'trip', 'I will bring the tent.'))
+
+  const found: MemoryItem[][] = []
+  let held: MemoryItem[] = []
+  for await (const step of memory.walk({ taskKey: 'me', query: 'ferry', lens: 'wander' }, { maxItems: 4 })) {
+    if (step.newItems.length > 0) found.push(step.newItems)
+    held = step.items
+  }
+  assert.deepEqual(found.map((items) => items.map((i) => i.id)), trip.map((id) => [id]))
+  assert.deepEqual(found[3]![0]!.reach, { steps: 3, origin: trip[0], from: trip[2], kind: 'precedes-in-thread', weight: 1 })
+  assert.ok(held.every((i) => i.content !== undefined), 'each was opened on the way')
+})
+
+test('what a writer says two entries have to do with each other is told when both are found', async (t) => {
+  const memory = memoryOf(t)
+  const five = await memory.remember({ ...people, content: 'The gate closes at five.' })
+  const six = await memory.remember({ ...people, content: 'The gate closes at six.', links: [{ to: five.id, kind: 'disputes' }] })
+  const items = async () => (await memory.recall({ taskKey: 'me', query: 'gate' })).items
+  assert.deepEqual((await items()).map((i) => [i.id, i.links]), [[six.id, [{ to: five.id, kind: 'disputes' }]], [five.id, undefined]])
+  await memory.link(five.id, six.id, { kind: 'amends' })
+  assert.deepEqual((await items()).find((i) => i.id === five.id)?.links, [{ to: six.id, kind: 'amends' }])
+  await assert.rejects(memory.link(five.id, six.id, { kind: 'resembles' }), /name a kind of your own/)
+})
+
+test('a recall says how much of the query an entry holds, and shows the passage that does', async (t) => {
+  const memory = memoryOf(t)
+  const filler = 'Nothing of note happened that day, or the next.\n'.repeat(20)
+  const { id } = await memory.remember({ ...people, content: `${filler}The ticket ISSUE-42 was closed by Otto.\n${filler}` })
+  await memory.remember({ ...people, content: 'ISSUE-421 is still open, and the ticket has no owner.' })
+  const [first, second] = (await memory.recall({ taskKey: 'me', query: 'ticket ISSUE-42', detail: 'matching', passageLength: 60 })).items.sort((a, b) => b.score! - a.score!)
+  assert.deepEqual([first?.id, first?.score], [id, 1])
+  assert.ok(second!.score! > 0 && second!.score! < 1, 'the name counts only whole')
+  assert.match(first!.passage!.text, /ticket ISSUE-42 was closed/)
+  assert.ok(first!.passage!.text.length <= 60)
+  assert.equal(first!.passage!.start, first!.passage!.contentLength - filler.length - 40)
+  assert.equal(first!.content, undefined)
+  assert.equal((await memory.recall({ taskKey: 'me', query: 'ticket', detail: 'full', charBudget: 100 })).items.length, 1)
+})
+
+test('forgetting takes the entries, their history and their words out of the file', async (t) => {
+  const path = join(folder(t), 'memory.db')
+  const memory = openMemory(path)
+  const old = await memory.remember({ taskKey: 'me', scope: 'health', content: 'Zyxwoquine twice a day.' })
+  await memory.remember({ taskKey: 'me', scope: 'health', content: 'Zyxwoquine once a day.', supersedes: [old.id] })
+  await memory.remember({ ...people, content: 'Otto called about zyxwoquine.' })
+  assert.equal(await memory.forget('me', 'health'), 2)
+  assert.deepEqual(await memory.count('me'), { entries: 1, authoritative: 0, faded: 0, links: 0, subjects: 0 })
+  assert.deepEqual(headlines(await memory.recall({ taskKey: 'me', query: 'zyxwoquine', validity: 'history' })), ['Otto called about zyxwoquine.'])
+  assert.equal(await memory.forget('me'), 1)
+  memory.close()
+  assert.deepEqual(readdirSync(dirname(path)), ['memory.db'])
+  assert.ok(!/zyx|woq/i.test(readFileSync(path, 'latin1')), 'not in the rows, nor in the index')
+})
+
+test('pruning deletes what has surely faded, and never what is authoritative or history', async (t) => {
+  const memory = memoryOf(t)
+  const { id } = await memory.remember({ ...people, content: 'The plumber is called Otto.' })
+  await memory.remember({ ...people, content: 'Never deploy on a Friday.', grade: 'authoritative' })
+  await memory.remember({ ...people, content: 'Anna runs the choir.', validTo: new Date('2030-01-01') })
+  for (let i = 0; i < 400; i++) await memory.remember({ taskKey: 'other', scope: 'log', content: `Entry number ${i} of the log.` })
+  assert.equal(await memory.prune('me'), 0, 'faded, but not beyond doubt')
+  assert.equal(await memory.prune('me', { below: 0.5 }), 1)
+  assert.deepEqual((await memory.expand(id)).items, [])
+  assert.equal((await memory.count('me')).entries, 2)
+  assert.equal(await memory.prune('other', { below: 0, before: new Date('2027-01-01') }), 400)
 })
 
 test('entries that ended do not crowd out one that holds', async (t) => {

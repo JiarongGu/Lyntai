@@ -1,61 +1,12 @@
 import { createHash } from 'node:crypto'
-import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
+import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite'
 import type { Tick } from './decay.ts'
+import { openDatabase } from './schema.ts'
 import { indexTerms, substringTerms } from './search-terms.ts'
 import type { Grade, Validity } from './types.ts'
 
-// The tables, columns and indexes are those of Lyntai for .NET, less what is not used here, so a file it wrote opens as it is.
-const schema = `
-CREATE TABLE IF NOT EXISTS lyntai_memory_position (engine TEXT PRIMARY KEY, position REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS lyntai_memory_node (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  engine TEXT NOT NULL,
-  task_key TEXT NOT NULL,
-  scope TEXT NOT NULL,
-  headline TEXT NOT NULL,
-  content TEXT NOT NULL,
-  content_hash TEXT NOT NULL,
-  grade INTEGER NOT NULL,
-  metadata TEXT NULL,
-  created_at TEXT NOT NULL,
-  last_recalled_position REAL NOT NULL,
-  stability REAL NOT NULL,
-  salience REAL NOT NULL DEFAULT 1,
-  valid_from TEXT NULL,
-  valid_to TEXT NULL,
-  superseded_by INTEGER NULL,
-  superseded_at TEXT NULL,
-  ended_reason TEXT NULL,
-  revision INTEGER NOT NULL DEFAULT 0
-);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_lyntai_memory_node_dedup ON lyntai_memory_node(engine, task_key, scope, content_hash);
-CREATE TABLE IF NOT EXISTS lyntai_memory_edge (
-  from_id INTEGER NOT NULL REFERENCES lyntai_memory_node(id) ON DELETE CASCADE,
-  to_id INTEGER NOT NULL REFERENCES lyntai_memory_node(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL DEFAULT '',
-  weight REAL NOT NULL,
-  strengthened_position REAL NOT NULL,
-  connects INTEGER NOT NULL DEFAULT 1,
-  PRIMARY KEY (from_id, to_id, kind)
-);
-CREATE INDEX IF NOT EXISTS ix_lyntai_memory_edge_to ON lyntai_memory_edge(to_id);
-CREATE VIRTUAL TABLE IF NOT EXISTS lyntai_memory_node_fts USING fts5(
-  headline, content, content='lyntai_memory_node', content_rowid='id', tokenize='trigram');
-CREATE TRIGGER IF NOT EXISTS lyntai_memory_node_ai AFTER INSERT ON lyntai_memory_node BEGIN
-  INSERT INTO lyntai_memory_node_fts(rowid, headline, content) VALUES (new.id, new.headline, new.content);
-END;
-CREATE TRIGGER IF NOT EXISTS lyntai_memory_node_ad AFTER DELETE ON lyntai_memory_node BEGIN
-  INSERT INTO lyntai_memory_node_fts(lyntai_memory_node_fts, rowid, headline, content)
-  VALUES ('delete', old.id, old.headline, old.content);
-END;
-CREATE TRIGGER IF NOT EXISTS lyntai_memory_node_au AFTER UPDATE OF headline, content ON lyntai_memory_node BEGIN
-  INSERT INTO lyntai_memory_node_fts(lyntai_memory_node_fts, rowid, headline, content)
-  VALUES ('delete', old.id, old.headline, old.content);
-  INSERT INTO lyntai_memory_node_fts(rowid, headline, content) VALUES (new.id, new.headline, new.content);
-END;`
-
 const ties = 'FROM lyntai_memory_edge e WHERE e.from_id = n.id AND e.connects = 1'
-const columns = `n.id, n.task_key, n.scope, n.headline, n.content, n.grade, n.metadata, n.stability, n.salience,
+const columns = `n.id, n.task_key, n.scope, n.headline, n.content, n.occurrence, n.grade, n.metadata, n.stability, n.salience,
   n.valid_from, n.valid_to, n.superseded_by, n.superseded_at, n.ended_reason, n.revision,
   p.position - n.last_recalled_position AS age,
   (SELECT COUNT(*) ${ties}) AS degree,
@@ -63,6 +14,7 @@ const columns = `n.id, n.task_key, n.scope, n.headline, n.content, n.grade, n.me
   (SELECT COALESCE(p.position - MAX(e.strengthened_position), 0) ${ties}) AS strength_age`
 const inTask = 'n.engine = @engine AND n.task_key = @taskKey AND (@scope IS NULL OR n.scope = @scope)'
 const latest = 'n.salience DESC, n.last_recalled_position DESC, n.id DESC'
+const position = '(SELECT position FROM lyntai_memory_position WHERE engine = @engine)'
 
 const grades: Record<Grade, number> = { associative: 1, authoritative: 2 }
 
@@ -72,6 +24,7 @@ export interface Node {
   scope: string
   headline: string
   content: string
+  occurrence?: string
   grade: Grade
   metadata?: Record<string, string>
   stability: number
@@ -86,7 +39,7 @@ export interface Node {
 
 export interface Seed extends Node {
   relevance: number
-  /** False for an authoritative entry that came without matching. */
+  /** False for an entry that came without matching: an authoritative one, or one only a subject brought. */
   matched: boolean
 }
 
@@ -97,10 +50,15 @@ export interface Neighbour extends Node {
   tieAge: number
 }
 
-export interface NodeWrite {
+/** What makes two writes one entry. */
+export interface Identity {
   taskKey: string
   scope: string
   content: string
+  occurrence?: string
+}
+
+export interface NodeWrite extends Identity {
   headline?: string
   derivedHeadline: string
   grade?: Grade
@@ -109,6 +67,7 @@ export interface NodeWrite {
   /** Where it starts if neither the write nor the stored entry says. */
   validFromIfUnset?: Date
   validTo?: Date
+  salience?: number
   now: Date
   tick: Tick
 }
@@ -117,10 +76,11 @@ export interface Tie {
   from: number
   to: number
   kind: string
-  /** Whether it counts among the ties that keep an entry remembered. */
-  connects: boolean
-  /** Whether writing it again adds to its weight. */
-  adds: boolean
+  weight?: number
+  /** Whether it counts among the ties that keep an entry remembered. True when left out. */
+  connects?: boolean
+  /** Whether writing it again adds to its weight. False when left out. */
+  adds?: boolean
 }
 
 type Row = Record<string, any>
@@ -131,20 +91,8 @@ export class Store {
   readonly #statements = new Map<string, StatementSync>()
 
   constructor(path: string, engine: string) {
+    this.#db = openDatabase(path)
     this.#engine = engine
-    this.#db = new DatabaseSync(path, { timeout: 5000 })
-    try {
-      const held = this.#db.prepare(`SELECT name FROM pragma_table_info('lyntai_memory_node')`).all().map((c) => c.name)
-      if (held.length > 0 && !held.includes('revision')) {
-        throw new Error(`${path} was written by Lyntai for .NET 3.5.3 or earlier, which does not open as it is; nothing was changed`)
-      }
-      this.#db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; ${schema}`)
-      // LIKE ignores case for ASCII letters alone
-      this.#db.function('lyntai_fold', { deterministic: true }, (text) => (typeof text === 'string' ? text.toUpperCase() : text))
-    } catch (error) {
-      this.#db.close()
-      throw error
-    }
   }
 
   close(): void {
@@ -171,16 +119,16 @@ export class Store {
     // an entry that was ended keeps the time it held: saying it again does not make it true again
     const validFrom = 'CASE WHEN ended_reason IS NULL THEN COALESCE(@validFrom, valid_from, @validFromIfUnset) ELSE valid_from END'
     const validTo = 'CASE WHEN ended_reason IS NULL THEN COALESCE(@validTo, valid_to) ELSE valid_to END'
-    return this.#get(`INSERT INTO lyntai_memory_node (engine, task_key, scope, headline, content, content_hash, grade, metadata,
-        created_at, last_recalled_position, stability, valid_from, valid_to)
-      VALUES (@engine, @taskKey, @scope, COALESCE(@headline, @derivedHeadline), @content, @hash, COALESCE(@grade, 1), @metadata,
-        @now, (SELECT position FROM lyntai_memory_position WHERE engine = @engine), @stability,
-        COALESCE(@validFrom, @validFromIfUnset), @validTo)
+    return this.#get(`INSERT INTO lyntai_memory_node (engine, task_key, scope, headline, content, content_hash, occurrence, grade,
+        metadata, created_at, last_recalled_position, stability, salience, valid_from, valid_to)
+      VALUES (@engine, @taskKey, @scope, COALESCE(@headline, @derivedHeadline), @content, @hash, @occurrence, COALESCE(@grade, 1),
+        @metadata, @now, ${position}, @stability, COALESCE(@salience, 1), COALESCE(@validFrom, @validFromIfUnset), @validTo)
       ON CONFLICT (engine, task_key, scope, content_hash) DO UPDATE SET
         last_recalled_position = excluded.last_recalled_position,
         headline = COALESCE(@headline, headline),
         grade = COALESCE(@grade, grade),
         metadata = COALESCE(@metadata, metadata),
+        salience = COALESCE(@salience, salience),
         valid_from = ${validFrom},
         valid_to = ${validTo},
         revision = revision + (COALESCE(@headline, headline) IS NOT headline OR COALESCE(@grade, grade) IS NOT grade
@@ -191,11 +139,13 @@ export class Store {
       headline: write.headline,
       derivedHeadline: write.derivedHeadline,
       content: write.content,
-      hash: createHash('sha256').update(write.content).digest('hex'),
+      hash: hashOf(write),
+      occurrence: write.occurrence,
       grade: write.grade && grades[write.grade],
       metadata: metadataText(write.metadata),
       now: timeText(write.now),
       stability: write.tick.stability,
+      salience: write.salience,
       validFrom: timeText(write.validFrom),
       validFromIfUnset: timeText(write.validFromIfUnset),
       validTo: timeText(write.validTo),
@@ -205,6 +155,16 @@ export class Store {
   node(id: number): Node | undefined {
     const row = this.#get(`${select()} WHERE n.id = @id AND n.engine = @engine`, { id })
     return row && nodeOf(row)
+  }
+
+  /** The entry already in these words. */
+  idOf(identity: Identity): number | undefined {
+    const { taskKey, scope } = identity
+    return this.#get(`SELECT n.id FROM lyntai_memory_node n WHERE ${inTask} AND n.content_hash = @hash`, { taskKey, scope, hash: hashOf(identity) })?.id
+  }
+
+  nodes(taskKey: string, scope: string | undefined): Node[] {
+    return this.#all(`${select()} WHERE ${inTask}`, { taskKey, scope }).map(nodeOf)
   }
 
   /** What the query matches, best first, with every authoritative entry ahead; what was used last when there is no query. */
@@ -261,28 +221,106 @@ export class Store {
     }).map((row) => ({ ...nodeOf(row), from: row.from_id, kind: row.kind, weight: row.weight, tieAge: row.tie_age }))
   }
 
-  /** The entry written before this one in the same scope. */
-  before(id: number, taskKey: string, scope: string): number | undefined {
-    return this.#get(`SELECT MAX(n.id) AS id FROM lyntai_memory_node n WHERE ${inTask} AND n.id < @id`, { id, taskKey, scope })?.id ?? undefined
+  /** The ties among these entries, but for the kinds left out. */
+  among(ids: number[], without: string[]): { from: number; to: number; kind: string }[] {
+    return this.#all(`SELECT from_id AS "from", to_id AS "to", kind FROM lyntai_memory_edge
+      WHERE from_id IN (SELECT value FROM json_each(@ids)) AND to_id IN (SELECT value FROM json_each(@ids))
+        AND kind NOT IN (SELECT value FROM json_each(@without)) ORDER BY from_id, to_id, kind`,
+    { ids: JSON.stringify(ids), without: JSON.stringify(without) }) as { from: number; to: number; kind: string }[]
   }
 
-  tie({ from, to, kind, connects, adds }: Tie): void {
+  /** The entry written before this one: in the same scope, or anywhere in the task with the same value under a metadata key. */
+  before(id: number, taskKey: string, by: { scope: string } | { key: string; value: string }): number | undefined {
+    const same = 'scope' in by ? '' : 'JOIN lyntai_memory_node_meta m ON m.node_id = n.id AND m.key = @key AND m.value = @value'
+    return this.#get(`SELECT MAX(n.id) AS id FROM lyntai_memory_node n ${same} WHERE ${inTask} AND n.id < @id`, { id, taskKey, ...by })?.id ?? undefined
+  }
+
+  tie({ from, to, kind, weight = 1, connects = true, adds = false }: Tie): void {
     this.#run(`INSERT INTO lyntai_memory_edge (from_id, to_id, kind, weight, strengthened_position, connects)
-      VALUES (@from, @to, @kind, 1, (SELECT position FROM lyntai_memory_position WHERE engine = @engine), @connects)
-      ON CONFLICT (from_id, to_id, kind) DO UPDATE SET weight = weight + @adds,
+      VALUES (@from, @to, @kind, @weight, ${position}, @connects)
+      ON CONFLICT (from_id, to_id, kind) DO UPDATE SET weight = weight + @weight * @adds,
         strengthened_position = excluded.strengthened_position, connects = excluded.connects`,
-    { from, to, kind, connects: Number(connects), adds: Number(adds) })
+    { from, to, kind, weight, connects: Number(connects), adds: Number(adds) })
   }
 
   /** Makes an entry fresh again. */
   touch(id: number): void {
-    this.#run(`UPDATE lyntai_memory_node SET last_recalled_position = (SELECT position FROM lyntai_memory_position WHERE engine = @engine)
-      WHERE id = @id AND engine = @engine`, { id })
+    this.#run(`UPDATE lyntai_memory_node SET last_recalled_position = ${position} WHERE id = @id AND engine = @engine`, { id })
   }
 
   supersede(id: number, by: number, at: Date): void {
     this.#run(`UPDATE lyntai_memory_node SET superseded_by = @by, superseded_at = @at, revision = revision + 1
       WHERE id = @id AND engine = @engine`, { id, by, at: timeText(at) })
+  }
+
+  /** False when it had been ended before, which then stands. */
+  end(id: number, reason: string, at: Date): boolean {
+    return this.#run(`UPDATE lyntai_memory_node SET ended_reason = @reason, revision = revision + 1,
+        valid_to = CASE WHEN valid_to IS NULL OR valid_to > @at THEN @at ELSE valid_to END
+      WHERE id = @id AND engine = @engine AND ended_reason IS NULL`, { id, reason, at: timeText(at) }) > 0
+  }
+
+  /** Deletes a scope, or a whole task, and takes the words out of the index as well. */
+  forget(taskKey: string, scope: string | undefined): number {
+    const removed = this.#run(`DELETE FROM lyntai_memory_node AS n WHERE ${inTask}`, { taskKey, scope })
+    if (removed > 0) this.#run(`INSERT INTO lyntai_memory_node_fts(lyntai_memory_node_fts) VALUES ('optimize')`, {})
+    return removed
+  }
+
+  /** Deletes what is older than so many of its own stabilities, or was written before a date. */
+  prune(taskKey: string, scope: string | undefined, pastAge: number, before: Date | undefined): number {
+    return this.#run(`DELETE FROM lyntai_memory_node AS n WHERE ${inTask} AND n.grade <> 2
+        AND n.superseded_at IS NULL AND n.valid_to IS NULL AND n.ended_reason IS NULL
+        AND ((${position} - n.last_recalled_position) / n.stability > @pastAge OR n.created_at < @before)`,
+    { taskKey, scope, pastAge, before: timeText(before) })
+  }
+
+  counts(taskKey: string, scope: string | undefined): { links: number; subjects: number } {
+    return this.#get(`SELECT (SELECT COUNT(*) FROM lyntai_memory_edge e JOIN lyntai_memory_node n ON n.id = e.from_id WHERE ${inTask}) AS links,
+      (SELECT COUNT(DISTINCT n.subject) FROM lyntai_memory_subject n WHERE ${inTask}) AS subjects`, { taskKey, scope }) as { links: number; subjects: number }
+  }
+
+  keepVector(id: number, model: string, vector: Float32Array): void {
+    // from the entry, which may have been forgotten while the model was at work
+    this.#run(`INSERT OR REPLACE INTO lyntai_memory_vector (node_id, model, vector)
+      SELECT id, @model, @vector FROM lyntai_memory_node WHERE id = @id AND engine = @engine`,
+    { id, model, vector: new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength) })
+  }
+
+  /** The entries nearest in meaning, the nearest first, each with its cosine. */
+  nearest(vector: Float32Array, model: string, taskKey: string, scope: string | undefined, limit: number): { id: number; score: number }[] {
+    const cosine = cosineTo(vector)
+    const rows = this.#prepare(`SELECT v.node_id AS id, v.vector FROM lyntai_memory_vector v JOIN lyntai_memory_node n ON n.id = v.node_id
+      WHERE ${inTask} AND v.model = @model`).iterate(this.#bound({ taskKey, scope, model }))
+    return Array.from(rows, (row) => ({ id: row.id as number, score: cosine(row.vector as Uint8Array) }))
+      .sort((a, b) => b.score - a.score || b.id - a.id)
+      .slice(0, limit)
+  }
+
+  /** The next entries without a vector of this model. */
+  unembedded(model: string, taskKey: string | undefined, after: number, limit: number): { id: number; content: string }[] {
+    return this.#all(`SELECT n.id, n.content FROM lyntai_memory_node n LEFT JOIN lyntai_memory_vector v ON v.node_id = n.id AND v.model = @model
+      WHERE n.engine = @engine AND (@taskKey IS NULL OR n.task_key = @taskKey) AND v.node_id IS NULL AND n.id > @after
+      ORDER BY n.id LIMIT @limit`, { model, taskKey, after, limit }) as { id: number; content: string }[]
+  }
+
+  keepSubjects(id: number, subjects: string[]): void {
+    this.#run('DELETE FROM lyntai_memory_subject WHERE engine = @engine AND node_id = @id', { id })
+    this.#run(`INSERT INTO lyntai_memory_subject (engine, node_id, task_key, scope, subject)
+      SELECT n.engine, n.id, n.task_key, n.scope, s.value FROM lyntai_memory_node n, json_each(@subjects) s WHERE n.id = @id`,
+    { id, subjects: JSON.stringify(subjects) })
+  }
+
+  /** The subjects in use, the most used first. */
+  subjects(taskKey: string, scope: string | undefined, limit: number): string[] {
+    return this.#all(`SELECT n.subject FROM lyntai_memory_subject n WHERE ${inTask}
+      GROUP BY n.subject ORDER BY COUNT(*) DESC, n.subject LIMIT @limit`, { taskKey, scope, limit }).map((row) => row.subject)
+  }
+
+  /** The entries about a subject, the newest first. */
+  about(subject: string, taskKey: string, scope: string | undefined, limit: number): number[] {
+    return this.#all(`SELECT n.node_id FROM lyntai_memory_subject n WHERE ${inTask} AND n.subject = @subject
+      ORDER BY n.node_id DESC LIMIT @limit`, { subject, taskKey, scope, limit }).map((row) => row.node_id)
   }
 
   #all(sql: string, values: Row): Row[] {
@@ -293,8 +331,8 @@ export class Store {
     return this.#prepare(sql).get(this.#bound(values))
   }
 
-  #run(sql: string, values: Row): void {
-    this.#prepare(sql).run(this.#bound(values))
+  #run(sql: string, values: Row): number {
+    return Number(this.#prepare(sql).run(this.#bound(values)).changes)
   }
 
   #prepare(sql: string): StatementSync {
@@ -315,6 +353,28 @@ export class Store {
 const select = (from = 'lyntai_memory_node n', more = ''): string =>
   `SELECT ${columns}${more} FROM ${from} JOIN lyntai_memory_position p ON p.engine = n.engine`
 
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
+
+const hashOf = ({ content, occurrence }: Identity): string =>
+  occurrence === undefined ? sha256(content) : `${sha256(content)}:${sha256(occurrence)}`
+
+function cosineTo(query: Float32Array): (stored: Uint8Array) => number {
+  const length = Math.sqrt(query.reduce((sum, x) => sum + x * x, 0))
+  return (stored) => {
+    if (stored.byteLength !== query.byteLength) return 0
+    const vector = new Float32Array(stored.buffer, stored.byteOffset, query.length)
+    let dot = 0
+    let squared = 0
+    // one plain loop: this runs over every vector of a task, on the caller's thread
+    for (let i = 0; i < query.length; i++) {
+      const x = vector[i]!
+      dot += query[i]! * x
+      squared += x * x
+    }
+    return dot / (length * Math.sqrt(squared)) || 0
+  }
+}
+
 function seedsOf(rows: Row[]): Seed[] {
   const matches = rows.filter((row) => row.matched !== 0).length
   let place = 0
@@ -331,6 +391,7 @@ function nodeOf(row: Row): Node {
     scope: row.scope,
     headline: row.headline,
     content: row.content,
+    occurrence: row.occurrence ?? undefined,
     grade: row.grade === 2 ? 'authoritative' : 'associative',
     metadata: row.metadata ? JSON.parse(row.metadata) : undefined,
     stability: row.stability,

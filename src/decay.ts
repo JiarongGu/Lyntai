@@ -4,6 +4,7 @@
 const initialStability = 20
 const maxStability = 2000
 const maxSalience = 4
+const maxBoost = 4
 const tieHalfLife = 100
 const burstWindow = 5000
 
@@ -23,9 +24,22 @@ export function retrievability(state: DecayState): number {
   const stability = state.stability > 0
     ? state.stability * Math.min(Math.max(state.salience, 1), maxSalience)
     : initialStability
-  const boost = Math.min(1 + 0.5 * Math.log(1 + faded(state.strength, state.strengthAge)), 4)
+  const boost = Math.min(1 + 0.5 * Math.log(1 + faded(state.strength, state.strengthAge)), maxBoost)
   const held = Math.max(stability, Math.min(stability * boost, maxStability))
   return (1 + (3 * state.age) / held) ** -0.5
+}
+
+/**
+ * The age, counted in stabilities, past which an entry is below `floor` however well tied and unusual it is. What it rules
+ * out is less than what is below the floor, since what it rules out is deleted.
+ */
+export const agePast = (floor: number): number =>
+  floor > 0 ? ((floor ** -2 - 1) / 3) * maxBoost * maxSalience * (1 + 1e-9) : Infinity
+
+/** How unusual an entry is, by how near the nearest of the others is. Nothing until there are three to compare it with. */
+export function salienceOf(nearness: number[]): number | undefined {
+  const novelty = Math.min(1 - (nearness[0] ?? 1), 1)
+  return nearness.length >= 3 && novelty > 0 ? 1 + 1.5 * novelty : undefined
 }
 
 /** What a tie still weighs. */

@@ -1,4 +1,5 @@
 export { openMemory, type Memory, type MemoryOptions } from './memory.ts'
 export type {
-  ExpandOptions, Grade, Lens, MemoryItem, MemoryLink, MemoryQuery, MemoryRecall, MemoryWrite, Reach, Reading, Validity,
+  Ask, Detail, Embedder, ExpandOptions, Grade, Lens, MemoryCounts, MemoryItem, MemoryLink, MemoryQuery, MemoryRecall, MemoryWrite,
+  Passage, Reach, Reading, UpdateCandidate, Validity, WalkOptions, WalkStep, WriteResult,
 } from './types.ts'

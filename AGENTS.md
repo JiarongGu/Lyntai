@@ -5,8 +5,8 @@ model clients, no server.
 
 - The .NET library's behaviour is the design. Port it, do not redesign it; its form (containers, builders, an interface for each
   policy) stays behind. What can be a function is a function.
-- Table and column names in `src/store.ts` are the .NET library's, so its files open here. Add columns; never rename one or give
-  it another meaning.
+- Table and column names in `src/schema.ts` are the .NET library's, so its files open here; only the vector table is our own. Add
+  columns; never rename one or give it another meaning.
 - No runtime dependencies. A model is a function the application passes in.
 - `npm test` checks the types and runs the tests from source; Node strips the types, so only erasable syntax. `npm run build`
   writes `dist/`.
