@@ -60,7 +60,10 @@ export type Detail = 'headline' | 'matching' | 'full'
 
 export interface MemoryQuery {
   taskKey: string
-  /** Every scope of the task when left out. */
+  /**
+   * Where to look: every scope of the task when left out. What is found may be tied to an entry of another scope, which then
+   * comes as well; only `lens: 'lookup'` stays inside.
+   */
   scope?: string
   /** What was used or written last when left out. */
   query?: string

@@ -47,8 +47,11 @@ const memory = openMemory('memory.db', {
 
 Without `embedder` nothing is found by meaning, only by words ("car" does not find "automobile"), and entries that resemble one
 another are not tied. Without `ask` nobody says what an entry is about, so two entries about one person under two names stay
-apart. All else works the same, and does when a model fails: the write is kept, `onModelError` is told, and `reindex` later
-embeds what was missed, or everything after `model` changed.
+apart. All else works the same, and does when a model fails: `onModelError` is told, and `reindex` later embeds what was missed,
+or everything after `model` changed.
+
+A write is in the file before a model is asked, so a model cannot lose it. `remember` resolves when the models have answered:
+give them a time limit of your own, or do not wait for it.
 
 ## What there is
 
@@ -61,28 +64,32 @@ embeds what was missed, or everything after `model` changed.
 | `walk` | goes on from a recall, tie after tie, for as long as you read |
 | `link` | ties two entries afterwards |
 | `end` | ends an entry nothing replaces, with the reason |
-| `forget` | deletes a scope or a task, and its words from the file |
-| `prune` | deletes what has surely faded |
+| `forget` | deletes a scope or a task; once the file is closed, its words are nowhere in it |
+| `prune` | deletes what has surely faded, or was last written before a date |
 | `count`, `reindex`, `close` | |
 
 ## How it behaves
 
-- **A task is a wall.** Nothing is read, tied or corrected across two `taskKey`s. A `scope` divides a task and can be left out
-  of a recall.
+- **A task is a wall.** Nothing is read, tied or corrected across two `taskKey`s. A `scope` only divides a task: in a recall it
+  says where to look, and a tie may still bring an entry of another scope. With `lens: 'lookup'` nothing does.
 - **Memory fades by what comes after it, not by the calendar.** What is used is fresh again, and what is found together is tied
   together. Fading only lowers an entry's rank: nothing is deleted by it.
-- **`grade: 'authoritative'`** is for what would be wrong to forget. It never fades, comes back whole, and has a place on every
-  page.
+- **`grade: 'authoritative'`** is for what would be wrong to forget. It never fades and comes back whole. Such entries have
+  places kept on a page, up to half of it when that much else was found.
 - **`lens: 'lookup'`** finds and changes nothing; **`lens: 'wander'`** finds, then follows every tie, the order of writing
-  included. With `threadKey`, the metadata key that names a conversation, it follows one from end to end.
-- **The same words in one scope are one entry.** Writing them again refreshes it: what the write states replaces, what it leaves
-  out stays. An `occurrence`, such as a message's id, makes them an entry of their own.
+  included. With `threadKey`, the metadata key that names a conversation, it follows one as far as its messages still hold, and
+  from end to end with `validity: 'history'`.
+- **The same words in one scope are one entry, as long as they speak of the time it held.** Writing them again refreshes it: what
+  the write states replaces, what it leaves out stays. Once it has ended they are a new entry, so a fact can come back and what
+  held before stays as it was. An `occurrence`, such as a message's id, always makes them an entry of their own.
 - **Valid time is what the writer says.** `validFrom` and `validTo` say when a fact held, and `validity` reads what holds now, on
   a date, or everything. Nothing is guessed from the text.
 - **It runs on the thread that calls it.** With an embedder a recall compares every vector of the task, about a tenth of a second
   for ten thousand entries.
 
 ## The file
+
+Several processes can share it. A write waits up to five seconds for another's and then fails; a recall is returned all the same.
 
 Everything is in the one SQLite file. To back it up or move it, `close()` and copy it; while it is open the newest writes are in
 the `-wal` file beside it and a copy would lack them, so use `backup` of `node:sqlite` instead.
