@@ -100,15 +100,19 @@ export class Memory {
     const replaced = [...new Set(write.supersedes)]
     const burst = continued(this.#burst, now)
     const id = this.#store.transaction(() => {
-      const near = vector ? this.#near(vector, write) : []
-      const id = this.#store.upsert({
+      const from = startOf(write, now)
+      const same = this.#store.inWords(write)
+      const held = same.find((n) => overlaps(n.validity, from, validTo))?.id
+      const near = vector ? this.#nearest(vector, taskKey, scope, nearestToWrite).filter((n) => n.id !== held) : []
+      const id = this.#store.keep({
         ...write,
         derivedHeadline: write.grade === 'authoritative' ? content : headlineOf(content),
-        validFromIfUnset: replaced.length > 0 ? now : undefined,
+        // what replaces another, or comes back after it had ended, does not reach back before it
+        validFromIfUnset: replaced.length > 0 || (same.length > 0 && held === undefined) ? from : undefined,
         salience: salienceOf(near.map((n) => n.score)),
         now,
         tick: tickOf(burst),
-      })
+      }, held)
       if (replaced.length > 0) this.#supersede(id, replaced, taskKey, now)
       if (vector) this.#store.keepVector(id, this.#options.embedder!.model, vector)
       if (subjects?.length) this.#store.keepSubjects(id, subjects)
@@ -190,7 +194,7 @@ export class Memory {
     const vector = await this.#embed(content, 'document')
     const now = this.#now()
     const window = Math.max(limit * 5, 20)
-    const self = this.#store.idOf(write)
+    const self = this.#store.inWords(write).find((n) => overlaps(n.validity, now, undefined))?.id
     const found = new Map<number, { node: Node; score: number; byWords: boolean; byMeaning: boolean }>()
     for (const seed of this.#store.seed(taskKey, scope, content, window)) {
       if (seed.matched) found.set(seed.id, { node: seed, score: seed.relevance, byWords: true, byMeaning: false })
@@ -270,10 +274,13 @@ export class Memory {
     const { validity } = this.#store.node(by)!
     const start = validity?.from ?? now
     if (validity?.endedReason !== undefined || (validity?.end && validity.end <= start)) {
-      throw new Error(`these words are entry ${by}, which has ended, so it can replace nothing; say it in other words, or as another occurrence`)
+      throw new Error(`entry ${by} has an end of its own by then, so it can replace nothing`)
     }
+    const after = new Set<number>()
+    for (let next = validity?.supersededBy; next !== undefined && !after.has(next); next = this.#store.node(next)?.validity?.supersededBy) after.add(next)
     for (const id of replaced) {
       if (id === by) throw new RangeError(`entry ${id} cannot replace itself`)
+      if (after.has(id)) throw new Error(`entry ${id} replaces entry ${by}, and cannot be replaced by it; end it, or give the other a later start`)
       const { validity: held } = this.#own(id, taskKey)
       if (held?.supersededBy !== undefined && held.supersededBy !== by && this.#store.node(held.supersededBy)) {
         throw new Error(`entry ${id} was already replaced by entry ${held.supersededBy}; replace that one instead`)
@@ -388,12 +395,6 @@ export class Memory {
     return this.#store.nearest(vector, this.#options.embedder!.model, taskKey, scope, limit)
   }
 
-  /** The nearest entries of a write's own scope, but for the one it refreshes. */
-  #near(vector: Float32Array, write: MemoryWrite): { id: number; score: number }[] {
-    const self = this.#store.idOf(write)
-    return this.#nearest(vector, write.taskKey, write.scope, nearestToWrite).filter((n) => n.id !== self)
-  }
-
   async #embed(text: string, role: 'document' | 'query'): Promise<Float32Array | undefined> {
     return (await this.#vectors([text], role))?.[0]
   }
@@ -474,6 +475,14 @@ function wayOf(lens: Lens | undefined): Way {
   if (!way) throw new RangeError(`there is no lens '${lens}'`)
   return way
 }
+
+/** Since when a write says it holds: now, unless it says so or speaks of a time that is over. */
+const startOf = ({ validFrom, validTo }: MemoryWrite, now: Date): Date | undefined =>
+  validFrom ?? (validTo && validTo <= now ? undefined : now)
+
+/** Whether an entry held at some time from `from` to `to`. The same words about another time are another entry. */
+const overlaps = (held: Validity | undefined, from: Date | undefined, to: Date | undefined): boolean =>
+  !(held?.end && from && held.end <= from) && !(held?.from && to && to <= held.from)
 
 function admits(reading: Reading, validity: Validity | undefined, now: Date): boolean {
   if (reading === 'history' || !validity) return true

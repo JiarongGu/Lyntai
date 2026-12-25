@@ -6,7 +6,10 @@ export interface MemoryWrite {
   taskKey: string
   /** A division inside the task, such as a topic or a conversation. */
   scope: string
-  /** The words. The same words in the same scope are one entry, and writing them again refreshes it. */
+  /**
+   * The words. The same words in the same scope are one entry, and writing them again refreshes it. Once it has ended, or when
+   * the write speaks of another time than it held, they are a new entry, which holds from now unless it says otherwise.
+   */
   content: string
   /** Which happening these words are, such as the id of a message. Words with one stand beside the same words without it. */
   occurrence?: string

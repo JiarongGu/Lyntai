@@ -88,7 +88,7 @@ test('a refused correction leaves nothing behind', async (t) => {
   const two = await memory.remember({ ...people, content: 'The office closes at six.', supersedes: [one.id] })
   const count = async () => (await memory.recall({ taskKey: 'me', query: 'office', validity: 'history' })).items.length
   await assert.rejects(memory.remember({ ...people, content: 'The office closes at seven.', supersedes: [one.id] }), /already replaced by entry 2/)
-  await assert.rejects(memory.remember({ ...people, content: 'The office closes at five.', supersedes: [two.id] }), /has ended/)
+  await assert.rejects(memory.remember({ ...people, content: 'The office closed at six.', validTo: new Date('2020-01-01'), supersedes: [two.id] }), /has an end/)
   await assert.rejects(memory.remember({ taskKey: 'other', scope: 'people', content: 'The office is gone.', supersedes: [two.id] }), /no entry 2/)
   assert.equal(await count(), 2)
   assert.deepEqual((await memory.recall({ taskKey: 'other' })).items, [])
@@ -132,10 +132,15 @@ test('an entry nothing replaces can be ended, and stays as history with the reas
   assert.equal(await memory.end(id, { taskKey: 'me', reason: 'another reason' }), false)
   assert.deepEqual((await memory.recall({ taskKey: 'me', query: 'choir' })).items, [])
   assert.equal((await memory.recall({ taskKey: 'me', query: 'choir', validity: 'history' })).items[0]?.validity?.endedReason, 'she left')
-  await memory.remember({ ...people, content: 'Anna runs the choir.' })
-  assert.deepEqual((await memory.recall({ taskKey: 'me', query: 'choir' })).items, [], 'saying it again does not make it true again')
-  const again = await memory.remember({ ...people, content: 'Anna runs the choir.', occurrence: 'back in autumn' })
-  assert.deepEqual((await memory.recall({ taskKey: 'me', query: 'choir' })).items.map((i) => [i.id, i.occurrence]), [[again.id, 'back in autumn']])
+})
+
+test('the same words with an occurrence of their own stand beside the others', async (t) => {
+  const memory = memoryOf(t)
+  const first = await memory.remember({ ...people, content: 'Good morning!', occurrence: 'message 1' })
+  const second = await memory.remember({ ...people, content: 'Good morning!', occurrence: 'message 2' })
+  assert.equal((await memory.remember({ ...people, content: 'Good morning!', occurrence: 'message 1' })).id, first.id)
+  const { items } = await memory.recall({ taskKey: 'me', query: 'morning' })
+  assert.deepEqual(items.map((i) => [i.id, i.occurrence]).sort(), [[first.id, 'message 1'], [second.id, 'message 2']])
 })
 
 test('a walk follows one conversation from end to end, over days and whatever was said between', async (t) => {
@@ -213,6 +218,40 @@ test('pruning deletes what has surely faded, and never what is authoritative or 
   assert.deepEqual((await memory.expand(id)).items, [])
   assert.equal((await memory.count('me')).entries, 2)
   assert.equal(await memory.prune('other', { below: 0, before: new Date('2027-01-01') }), 400)
+})
+
+test('a fact that comes back in the same words is answered again, and the time it held before stays as it was', async (t) => {
+  const memory = memoryOf(t)
+  const said = { ...people, content: 'Mei lives in Paris.' }
+  const paris = await memory.remember({ ...said, validFrom: new Date('2020-01-01') })
+  const berlin = await memory.remember({ ...people, content: 'Mei lives in Berlin.', validFrom: new Date('2024-01-01'), supersedes: [paris.id] })
+  const back = await memory.remember({ ...said, validFrom: new Date('2025-06-01'), supersedes: [berlin.id] })
+  const on = async (validity?: Date | 'history') => (await memory.recall({ taskKey: 'me', query: 'Mei lives', validity })).items.map((i) => i.id).sort()
+  assert.notEqual(back.id, paris.id)
+  assert.deepEqual(await on(), [back.id])
+  assert.deepEqual(await on(new Date('2022-01-01')), [paris.id])
+  assert.deepEqual(await on(new Date('2024-06-01')), [berlin.id])
+  assert.deepEqual(await on('history'), [paris.id, berlin.id, back.id])
+  assert.equal((await memory.remember(said)).id, back.id, 'while it holds, the same words refresh it')
+  // a time before all of them is a time of its own as well
+  const young = await memory.remember({ ...said, validFrom: new Date('2001-01-01'), validTo: new Date('2003-01-01') })
+  assert.deepEqual([await on(new Date('2002-01-01')), await on(new Date('2022-01-01')), await on()], [[young.id], [paris.id], [back.id]])
+})
+
+test('said again without a date, a fact that had ended holds from now on', async (t) => {
+  const memory = memoryOf(t)
+  const { id } = await memory.remember({ ...people, content: 'The office is closed.', validFrom: new Date('2025-12-24'), validTo: new Date('2025-12-27') })
+  const again = await memory.remember({ ...people, content: 'The office is closed.' })
+  const on = async (validity?: Date) => (await memory.recall({ taskKey: 'me', query: 'office', validity })).items.map((i) => i.id)
+  assert.deepEqual([await on(), await on(new Date('2025-12-25')), await on(new Date('2025-12-30'))], [[again.id], [id], []])
+})
+
+test('two entries cannot replace one another, which would leave neither', async (t) => {
+  const memory = memoryOf(t)
+  const a = await memory.remember({ ...people, content: 'Plan A holds.' })
+  const b = await memory.remember({ ...people, content: 'Plan B holds.', validFrom: new Date('2026-01-10'), supersedes: [a.id] })
+  await memory.remember({ ...people, content: 'Plan B holds.', validFrom: new Date('2025-12-01') })
+  await assert.rejects(memory.remember({ ...people, content: 'Plan A holds.', supersedes: [b.id] }), /entry 2 replaces entry 1/)
 })
 
 test('entries that ended do not crowd out one that holds', async (t) => {

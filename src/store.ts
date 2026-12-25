@@ -50,7 +50,7 @@ export interface Neighbour extends Node {
   tieAge: number
 }
 
-/** What makes two writes one entry. */
+/** What makes two writes one entry, as long as they speak of the same time. */
 export interface Identity {
   taskKey: string
   scope: string
@@ -112,28 +112,12 @@ export class Store {
     }
   }
 
-  /** Stores an entry, or refreshes the one in the same words: what the write states replaces, what it leaves out stays. */
-  upsert(write: NodeWrite): number {
+  /** Stores an entry, or refreshes the one held: what the write states replaces, what it leaves out stays. */
+  keep(write: NodeWrite, held: number | undefined): number {
     this.#run(`INSERT INTO lyntai_memory_position (engine, position) VALUES (@engine, @advance)
       ON CONFLICT (engine) DO UPDATE SET position = position + @advance`, { advance: write.tick.advance })
-    // an entry that was ended keeps the time it held: saying it again does not make it true again
-    const validFrom = 'CASE WHEN ended_reason IS NULL THEN COALESCE(@validFrom, valid_from, @validFromIfUnset) ELSE valid_from END'
-    const validTo = 'CASE WHEN ended_reason IS NULL THEN COALESCE(@validTo, valid_to) ELSE valid_to END'
-    return this.#get(`INSERT INTO lyntai_memory_node (engine, task_key, scope, headline, content, content_hash, occurrence, grade,
-        metadata, created_at, last_recalled_position, stability, salience, valid_from, valid_to)
-      VALUES (@engine, @taskKey, @scope, COALESCE(@headline, @derivedHeadline), @content, @hash, @occurrence, COALESCE(@grade, 1),
-        @metadata, @now, ${position}, @stability, COALESCE(@salience, 1), COALESCE(@validFrom, @validFromIfUnset), @validTo)
-      ON CONFLICT (engine, task_key, scope, content_hash) DO UPDATE SET
-        last_recalled_position = excluded.last_recalled_position,
-        headline = COALESCE(@headline, headline),
-        grade = COALESCE(@grade, grade),
-        metadata = COALESCE(@metadata, metadata),
-        salience = COALESCE(@salience, salience),
-        valid_from = ${validFrom},
-        valid_to = ${validTo},
-        revision = revision + (COALESCE(@headline, headline) IS NOT headline OR COALESCE(@grade, grade) IS NOT grade
-          OR COALESCE(@metadata, metadata) IS NOT metadata OR ${validFrom} IS NOT valid_from OR ${validTo} IS NOT valid_to)
-      RETURNING id`, {
+    const values = {
+      id: held,
       taskKey: write.taskKey,
       scope: write.scope,
       headline: write.headline,
@@ -149,7 +133,32 @@ export class Store {
       validFrom: timeText(write.validFrom),
       validFromIfUnset: timeText(write.validFromIfUnset),
       validTo: timeText(write.validTo),
-    })!.id
+    }
+    if (held === undefined) {
+      // the entry last begun has the key of the words, and one before it makes way
+      this.#run(`UPDATE lyntai_memory_node SET content_hash = content_hash || '#' || id
+        WHERE engine = @engine AND task_key = @taskKey AND scope = @scope AND content_hash = @hash`, values)
+      return this.#get(`INSERT INTO lyntai_memory_node (engine, task_key, scope, headline, content, content_hash, occurrence, grade,
+          metadata, created_at, last_recalled_position, stability, salience, valid_from, valid_to)
+        VALUES (@engine, @taskKey, @scope, COALESCE(@headline, @derivedHeadline), @content, @hash, @occurrence, COALESCE(@grade, 1),
+          @metadata, @now, ${position}, @stability, COALESCE(@salience, 1), COALESCE(@validFrom, @validFromIfUnset), @validTo)
+        RETURNING id`, values)!.id
+    }
+    // an entry that was ended keeps the time it held
+    const validFrom = 'CASE WHEN ended_reason IS NULL THEN COALESCE(@validFrom, valid_from, @validFromIfUnset) ELSE valid_from END'
+    const validTo = 'CASE WHEN ended_reason IS NULL THEN COALESCE(@validTo, valid_to) ELSE valid_to END'
+    this.#run(`UPDATE lyntai_memory_node SET
+        last_recalled_position = ${position},
+        headline = COALESCE(@headline, headline),
+        grade = COALESCE(@grade, grade),
+        metadata = COALESCE(@metadata, metadata),
+        salience = COALESCE(@salience, salience),
+        valid_from = ${validFrom},
+        valid_to = ${validTo},
+        revision = revision + (COALESCE(@headline, headline) IS NOT headline OR COALESCE(@grade, grade) IS NOT grade
+          OR COALESCE(@metadata, metadata) IS NOT metadata OR ${validFrom} IS NOT valid_from OR ${validTo} IS NOT valid_to)
+      WHERE id = @id`, values)
+    return held
   }
 
   node(id: number): Node | undefined {
@@ -157,10 +166,12 @@ export class Store {
     return row && nodeOf(row)
   }
 
-  /** The entry already in these words. */
-  idOf(identity: Identity): number | undefined {
+  /** The entries in these words, the one last begun first. */
+  inWords(identity: Identity): Node[] {
     const { taskKey, scope } = identity
-    return this.#get(`SELECT n.id FROM lyntai_memory_node n WHERE ${inTask} AND n.content_hash = @hash`, { taskKey, scope, hash: hashOf(identity) })?.id
+    // '$' comes right after the '#' that marks one that made way, so this is a range of the index
+    return this.#all(`${select()} WHERE n.engine = @engine AND n.task_key = @taskKey AND n.scope = @scope
+      AND n.content_hash >= @hash AND n.content_hash < @hash || '$' ORDER BY n.id DESC`, { taskKey, scope, hash: hashOf(identity) }).map(nodeOf)
   }
 
   nodes(taskKey: string, scope: string | undefined): Node[] {
