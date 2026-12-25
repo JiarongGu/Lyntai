@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
+import { Worker } from 'node:worker_threads'
 import { openMemory, type MemoryItem, type MemoryRecall } from '../src/index.ts'
 
 const day = 24 * 60 * 60 * 1000
@@ -285,6 +287,49 @@ test('a query of any length is answered', async (t) => {
   const memory = memoryOf(t)
   await memory.remember({ ...people, content: 'The plan is ready.' })
   for (const query of ['QUJD'.repeat(20_000), '字'.repeat(60_000)]) assert.deepEqual((await memory.recall({ taskKey: 'me', query })).items, [])
+})
+
+test('what was found is returned while another process is writing', async (t) => {
+  const path = join(folder(t), 'memory.db')
+  const memory = openMemory(path)
+  const { id } = await memory.remember({ ...people, content: 'The gate closes at five.' })
+  await memory.remember({ ...people, content: 'The gate is green.' })
+  const other = new DatabaseSync(path)
+  other.exec('BEGIN IMMEDIATE')
+  const start = performance.now()
+  assert.equal((await memory.recall({ taskKey: 'me', query: 'gate' })).items.length, 2)
+  assert.equal((await memory.expand(id)).items[0]?.id, id)
+  assert.ok(performance.now() - start < 2000, 'and does not wait for it to finish')
+  other.exec('ROLLBACK')
+  other.close()
+  memory.close()
+})
+
+test('a new file can be opened by several at once', async (t) => {
+  const path = folder(t)
+  const source = `const { workerData: { path, go }, parentPort } = require('node:worker_threads')
+    import(${JSON.stringify(new URL('../src/index.ts', import.meta.url).href)}).then(({ openMemory }) => {
+      parentPort.postMessage('ready')
+      Atomics.wait(go, 0, 0)
+      for (let i = 0; i < 8; i++) openMemory(path + '/' + i + '.db').close()
+    })`
+  const go = new Int32Array(new SharedArrayBuffer(4))
+  const workers = Array.from({ length: 4 }, () => new Worker(source, { eval: true, workerData: { path, go } }))
+  const ended = Promise.all(workers.map((w) => once(w, 'exit')))
+  await Promise.all(workers.map((w) => once(w, 'message')))
+  Atomics.store(go, 0, 1)
+  Atomics.notify(go, 0)
+  assert.deepEqual(await ended, [[0], [0], [0], [0]])
+})
+
+test('pruning by date goes by when an entry was last written', async (t) => {
+  const memory = memoryOf(t)
+  const { id } = await memory.remember({ ...people, content: 'Otto fixes boilers.' })
+  await memory.remember({ ...people, content: 'Anna fixes roofs.' })
+  memory.pass(400 * day)
+  await memory.remember({ ...people, content: 'Otto fixes boilers.' })
+  assert.equal(await memory.prune('me', { below: 0, before: new Date('2027-01-01') }), 1)
+  assert.equal((await memory.expand(id)).items.length, 1)
 })
 
 test('entries that ended do not crowd out one that holds', async (t) => {

@@ -94,14 +94,18 @@ export class Memory {
     this.#store.close()
   }
 
-  /** Stores an entry, or refreshes the one already in these words. What is refused is refused whole: nothing is written. */
+  /**
+   * Stores an entry, or refreshes the one already in these words. What is refused is refused whole: nothing is written.
+   *
+   * The entry is in the file before a model is asked. This resolves when the models have answered, and what they say was added.
+   */
   async remember(write: MemoryWrite): Promise<WriteResult> {
     const { taskKey, scope, content, validFrom, validTo } = write
     if (!content.trim()) throw new TypeError('content is blank')
     if (write.occurrence?.trim() === '') throw new TypeError('occurrence is blank')
     if (validFrom && validTo && validTo < validFrom) throw new RangeError('validTo is before validFrom')
-    const [vector, subjects] = await Promise.all([this.#embed(content, 'document'), this.#subjectsOf(write)])
-
+    const { ask } = this.#options
+    const prompt = ask && this.#promptFor(write)
     const now = this.#now()
     const replaced = [...new Set(write.supersedes)]
     const burst = continued(this.#burst, now)
@@ -109,40 +113,44 @@ export class Memory {
       const from = startOf(write, now)
       const same = this.#store.inWords(write)
       const held = same.find((n) => overlaps(n.validity, from, validTo))?.id
-      const near = vector ? this.#nearest(vector, taskKey, scope, nearestToWrite).filter((n) => n.id !== held) : []
       const id = this.#store.keep({
         ...write,
         derivedHeadline: write.grade === 'authoritative' ? content : headlineOf(content),
         // what replaces another, or comes back after it had ended, does not reach back before it
         validFromIfUnset: replaced.length > 0 || (same.length > 0 && held === undefined) ? from : undefined,
-        salience: salienceOf(near.map((n) => n.score)),
         now,
         tick: tickOf(burst),
       }, held)
       if (replaced.length > 0) this.#supersede(id, replaced, taskKey, now)
-      if (vector) this.#store.keepVector(id, this.#options.embedder!.model, vector)
-      if (subjects?.length) this.#store.keepSubjects(id, subjects)
-
       for (const { to, kind, symmetric } of write.links ?? []) this.#link(this.#own(id, taskKey), to, { kind, symmetric })
-      for (const { id: to, score } of near) if (score >= resembling) this.#tieBothWays(id, to, 'resembles')
-      const sharing = subjects?.flatMap((s) => this.#store.about(s, taskKey, scope, tiedBySubject + 1).filter((to) => to !== id).slice(0, tiedBySubject))
-      for (const to of new Set(sharing)) this.#tieBothWays(id, to, 'shares-subject')
       this.#order(id, this.#store.before(id, taskKey, { scope }), 'follows', 'precedes')
       const key = this.#options.threadKey, value = key && write.metadata?.[key]
       if (value) this.#order(id, this.#store.before(id, taskKey, { key, value }), 'follows-in-thread', 'precedes-in-thread')
       return id
     })
     this.#burst = burst
-    return { id, embedded: vector !== undefined, annotated: subjects !== undefined }
+
+    const [vector, subjects] = await Promise.all([
+      this.#embed(content, 'document'),
+      ask && this.#orWithout('ask', async () => subjectsIn(await ask(prompt!))),
+    ])
+    const added = (vector || subjects) && this.#store.attempt(() => this.#add(id, vector, subjects))
+    return { id, embedded: added === true && vector !== undefined, annotated: added === true && subjects !== undefined }
   }
 
   /** Finds what the query matches and what is tied to it, best first, as headlines unless asked for more. */
   async recall(query: MemoryQuery): Promise<MemoryRecall> {
     const way = wayOf(query.lens)
-    const { validity = 'current', limit = defaultLimit, detail } = query
-    if (limit <= 0) return { items: [] }
-    const said = query.query?.trim() ? query.query : undefined
-    const vector = said ? await this.#embed(said, 'query') : undefined
+    if ((query.limit ?? defaultLimit) <= 0) return { items: [] }
+    const vector = query.query?.trim() ? await this.#embed(query.query, 'query') : undefined
+    const { items, used } = this.#store.reading(() => this.#read(query, way, vector))
+    // what was found is worth having, though another process should keep the file from learning that it was used
+    if (way.learns.recall) this.#store.attempt(() => this.#learn(used), 100)
+    return { items }
+  }
+
+  #read(query: MemoryQuery, way: Way, vector: Float32Array | undefined): { items: MemoryItem[]; used: Node[] } {
+    const { validity = 'current', limit = defaultLimit, detail, query: said = '' } = query
     const now = this.#now()
     const found = this.#gather(query, way, limit, now, vector).filter((c) => admits(validity, c.node.validity, now))
     const ranked = rank(found, way.ages)
@@ -150,7 +158,7 @@ export class Memory {
     const [authoritative, others] = [true, false].map((exact) => ranked.filter((c) => (c.node.grade === 'authoritative') === exact)) as [Found[], Found[]]
     const reserved = placesReserved(authoritative.length, others.filter((c) => c.hop === 0).length, limit)
     const page = [...others.slice(0, limit - reserved), ...authoritative.slice(0, reserved)]
-    const matcher = said && matcherOf(said, found.map((c) => c.node))
+    const matcher = matcherOf(said, found.map((c) => c.node))
     const items = within(query.charBudget, page.map(({ node, relevance, reach }) => ({
       ...itemOf(node, { full: detail === 'full', relevance, reach }),
       score: matcher ? matcher.score(node) : undefined,
@@ -161,8 +169,7 @@ export class Memory {
       const links = stated.filter((l) => l.from === item.id).map(({ to, kind }) => ({ to, kind }))
       if (links.length > 0) item.links = links
     }
-    if (way.learns.recall) this.#learn(page.map((c) => c.node).filter((n) => items.some((i) => i.id === n.id)))
-    return { items }
+    return { items, used: page.map((c) => c.node).filter((n) => items.some((i) => i.id === n.id)) }
   }
 
   /** Opens one entry in full, whether or not it still holds, followed by what it is tied to. Nothing when there is no such entry. */
@@ -197,8 +204,12 @@ export class Memory {
 
   /** The entries that hold now and may be what this write is a new version of, the likeliest first. Changes nothing. */
   async findUpdates(write: Pick<MemoryWrite, 'taskKey' | 'scope' | 'content' | 'occurrence'>, limit = defaultLimit): Promise<UpdateCandidate[]> {
+    const vector = await this.#embed(write.content, 'document')
+    return this.#store.reading(() => this.#updatesOf(write, limit, vector))
+  }
+
+  #updatesOf(write: Pick<MemoryWrite, 'taskKey' | 'scope' | 'content' | 'occurrence'>, limit: number, vector: Float32Array | undefined): UpdateCandidate[] {
     const { taskKey, scope, content } = write
-    const vector = await this.#embed(content, 'document')
     const now = this.#now()
     const window = Math.max(limit * 5, 20)
     const self = this.#store.inWords(write).find((n) => overlaps(n.validity, now, undefined))?.id
@@ -273,7 +284,7 @@ export class Memory {
       }
       frontier = reached.map((n) => n.id)
     }
-    if (learns) this.#learn([node])
+    if (learns) this.#store.attempt(() => this.#learn([node]), 100)
     return { items: within(options.charBudget, items) }
   }
 
@@ -390,12 +401,26 @@ export class Memory {
   #learn(nodes: Node[]): void {
     const living = nodes.filter((n) => !n.validity?.end)
     const together = living.slice(0, recalledTogether)
-    this.#store.transaction(() => {
-      for (const node of living) if (node.grade === 'associative') this.#store.touch(node.id)
-      for (const [i, a] of together.entries()) {
-        for (const b of together.slice(i + 1)) this.#tieBothWays(a.id, b.id, 'recalled-with', true)
-      }
-    })
+    for (const node of living) if (node.grade === 'associative') this.#store.touch(node.id)
+    for (const [i, a] of together.entries()) {
+      for (const b of together.slice(i + 1)) this.#tieBothWays(a.id, b.id, 'recalled-with', true)
+    }
+  }
+
+  /** Adds to an entry what the models said of it, and ties it to what they say it is like. False when it was forgotten meanwhile. */
+  #add(id: number, vector: Float32Array | undefined, subjects: string[] = []): boolean {
+    const node = this.#store.node(id)
+    if (!node) return false
+    const { taskKey, scope } = node
+    if (vector) {
+      const near = this.#nearest(vector, taskKey, scope, nearestToWrite).filter((n) => n.id !== id)
+      this.#store.keepVector(id, this.#options.embedder!.model, vector, salienceOf(near.map((n) => n.score)))
+      for (const { id: to, score } of near) if (score >= resembling) this.#tieBothWays(id, to, 'resembles')
+    }
+    if (subjects.length > 0) this.#store.keepSubjects(id, subjects)
+    const sharing = subjects.flatMap((s) => this.#store.about(s, taskKey, scope, tiedBySubject + 1).filter((to) => to !== id).slice(0, tiedBySubject))
+    for (const to of new Set(sharing)) this.#tieBothWays(id, to, 'shares-subject')
+    return true
   }
 
   #now(): Date {
@@ -422,12 +447,10 @@ export class Memory {
     })
   }
 
-  async #subjectsOf({ taskKey, scope, content }: MemoryWrite): Promise<string[] | undefined> {
-    const { ask } = this.#options
-    return ask && this.#orWithout('ask', async () => {
-      const recent = this.#store.seed(taskKey, scope, undefined, 8).map((s) => s.content)
-      return subjectsIn(await ask(subjectPrompt(content, this.#store.subjects(taskKey, scope, 24), recent)))
-    })
+  /** Asks what a write is about, given what was written before it. */
+  #promptFor({ taskKey, scope, content }: MemoryWrite): { system: string; user: string } {
+    const recent = this.#store.seed(taskKey, scope, undefined, 8).map((s) => s.content)
+    return subjectPrompt(content, this.#store.subjects(taskKey, scope, 24), recent)
   }
 
   async #orWithout<T>(during: 'embed' | 'ask', call: () => Promise<T>): Promise<T | undefined> {
@@ -435,7 +458,7 @@ export class Memory {
       return await call()
     } catch (error) {
       const { onModelError = (e) => process.emitWarning(`lyntai went on without its model: ${during} failed: ${e}`) } = this.#options
-      onModelError(error, during)
+      try { onModelError(error, during) } catch (failed) { process.emitWarning(`lyntai: onModelError itself failed: ${failed}`) }
       return undefined
     }
   }

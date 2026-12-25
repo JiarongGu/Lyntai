@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS lyntai_memory_node (
   grade INTEGER NOT NULL,
   metadata TEXT NULL,
   created_at TEXT NOT NULL,
+  written_at TEXT NULL,
   last_recalled_position REAL NOT NULL,
   stability REAL NOT NULL,
   salience REAL NOT NULL DEFAULT 1,
@@ -97,12 +98,21 @@ END;`
 export function openDatabase(path: string): DatabaseSync {
   const database = new DatabaseSync(path, { timeout: 5000 })
   try {
-    const held = database.prepare(`SELECT name FROM pragma_table_info('lyntai_memory_node')`).all().map((c) => c.name)
+    const columns = () => database.prepare(`SELECT name FROM pragma_table_info('lyntai_memory_node')`).all().map((c) => c.name)
+    const held = columns()
     if (held.length > 0 && !held.includes('occurrence')) {
       throw new Error(`${path} was written by Lyntai for .NET 3.5.3 or earlier, which does not open as it is; nothing was changed`)
     }
     // secure_delete, so that what is forgotten is overwritten and not only let go
-    database.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; ${schema}`)
+    database.exec('PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON')
+    if (!held.includes('written_at')) {
+      // whole and by one process, while others that open the file as well wait
+      database.exec('BEGIN IMMEDIATE')
+      const now = columns()
+      if (now.length > 0 && !now.includes('written_at')) database.exec('ALTER TABLE lyntai_memory_node ADD COLUMN written_at TEXT NULL')
+      database.exec(`${schema} COMMIT`)
+    }
+    database.exec('PRAGMA journal_mode = WAL')
     // how many of the terms, one to a line and in capitals, stand in a text
     database.function('lyntai_held', { deterministic: true }, (text, terms) => {
       const capitals = String(text).toUpperCase()
@@ -110,7 +120,7 @@ export function openDatabase(path: string): DatabaseSync {
     })
     const unindexed = database.prepare('SELECT id FROM lyntai_memory_node WHERE id NOT IN (SELECT id FROM lyntai_memory_node_pairs_docsize)').all()
     if (unindexed.length > 0) {
-      database.exec('BEGIN')
+      database.exec('BEGIN IMMEDIATE')
       for (const { id } of unindexed) indexPairs(database, id as number)
       database.exec('COMMIT')
     }

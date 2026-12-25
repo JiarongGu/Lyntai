@@ -70,7 +70,6 @@ export interface NodeWrite extends Identity {
   /** Where it starts if neither the write nor the stored entry says. */
   validFromIfUnset?: Date
   validTo?: Date
-  salience?: number
   now: Date
   tick: Tick
 }
@@ -102,9 +101,28 @@ export class Store {
     this.#db.close()
   }
 
+  /** Runs `work` over one state of the file, whatever another process does meanwhile. Waits for nobody. */
+  reading<T>(work: () => T): T {
+    return this.transaction(work, 'BEGIN')
+  }
+
+  /** Runs what can be done without, whole or not at all: not when the file is closed, or stays locked for longer than `wait`. */
+  attempt<T>(work: () => T, wait = 5000): T | undefined {
+    if (!this.#db.isOpen) return undefined
+    this.#db.exec(`PRAGMA busy_timeout = ${wait}`)
+    try {
+      return this.transaction(work)
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'ERR_SQLITE_ERROR') throw error
+      return undefined
+    } finally {
+      this.#db.exec('PRAGMA busy_timeout = 5000')
+    }
+  }
+
   /** Runs `work` whole or not at all. */
-  transaction<T>(work: () => T): T {
-    this.#db.exec('BEGIN IMMEDIATE')
+  transaction<T>(work: () => T, begin = 'BEGIN IMMEDIATE'): T {
+    this.#db.exec(begin)
     try {
       const result = work()
       this.#db.exec('COMMIT')
@@ -138,7 +156,6 @@ export class Store {
       metadata: metadataText(write.metadata),
       now: timeText(write.now),
       stability: write.tick.stability,
-      salience: write.salience,
       validFrom: timeText(write.validFrom),
       validFromIfUnset: timeText(write.validFromIfUnset),
       validTo: timeText(write.validTo),
@@ -148,9 +165,9 @@ export class Store {
       this.#run(`UPDATE lyntai_memory_node SET content_hash = content_hash || '#' || id
         WHERE engine = @engine AND task_key = @taskKey AND scope = @scope AND content_hash = @hash`, values)
       return this.#get(`INSERT INTO lyntai_memory_node (engine, task_key, scope, headline, content, content_hash, occurrence, grade,
-          metadata, created_at, last_recalled_position, stability, salience, valid_from, valid_to)
+          metadata, created_at, written_at, last_recalled_position, stability, valid_from, valid_to)
         VALUES (@engine, @taskKey, @scope, COALESCE(@headline, @derivedHeadline), @content, @hash, @occurrence, COALESCE(@grade, 1),
-          @metadata, @now, ${position}, @stability, COALESCE(@salience, 1), COALESCE(@validFrom, @validFromIfUnset), @validTo)
+          @metadata, @now, @now, ${position}, @stability, COALESCE(@validFrom, @validFromIfUnset), @validTo)
         RETURNING id`, values)!.id
     }
     // an entry that was ended keeps the time it held
@@ -161,7 +178,7 @@ export class Store {
         headline = COALESCE(@headline, headline),
         grade = COALESCE(@grade, grade),
         metadata = COALESCE(@metadata, metadata),
-        salience = COALESCE(@salience, salience),
+        written_at = @now,
         valid_from = ${validFrom},
         valid_to = ${validTo},
         revision = revision + (COALESCE(@headline, headline) IS NOT headline OR COALESCE(@grade, grade) IS NOT grade
@@ -303,11 +320,11 @@ export class Store {
     return removed
   }
 
-  /** Deletes what is older than so many of its own stabilities, or was written before a date. */
+  /** Deletes what is older than so many of its own stabilities, or was last written before a date. */
   prune(taskKey: string, scope: string | undefined, pastAge: number, before: Date | undefined): number {
     return this.#run(`DELETE FROM lyntai_memory_node AS n WHERE ${inTask} AND n.grade <> 2
         AND n.superseded_at IS NULL AND n.valid_to IS NULL AND n.ended_reason IS NULL
-        AND ((${position} - n.last_recalled_position) / n.stability > @pastAge OR n.created_at < @before)`,
+        AND ((${position} - n.last_recalled_position) / n.stability > @pastAge OR COALESCE(n.written_at, n.created_at) < @before)`,
     { taskKey, scope, pastAge, before: timeText(before) })
   }
 
@@ -316,11 +333,12 @@ export class Store {
       (SELECT COUNT(DISTINCT n.subject) FROM lyntai_memory_subject n WHERE ${inTask}) AS subjects`, { taskKey, scope }) as { links: number; subjects: number }
   }
 
-  keepVector(id: number, model: string, vector: Float32Array): void {
+  keepVector(id: number, model: string, vector: Float32Array, salience?: number): void {
     // from the entry, which may have been forgotten while the model was at work
     this.#run(`INSERT OR REPLACE INTO lyntai_memory_vector (node_id, model, vector)
       SELECT id, @model, @vector FROM lyntai_memory_node WHERE id = @id AND engine = @engine`,
     { id, model, vector: new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength) })
+    if (salience !== undefined) this.#run('UPDATE lyntai_memory_node SET salience = @salience WHERE id = @id', { id, salience })
   }
 
   /** The entries nearest in meaning, the nearest first, each with its cosine. */

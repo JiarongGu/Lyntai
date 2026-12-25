@@ -64,6 +64,33 @@ test('a model that fails costs its part alone, and reindex makes up for the vect
   assert.equal((await memory.recall({ taskKey: 'me', query: 'cat' })).items[0]?.id, id)
 })
 
+test('an entry is kept before a model is asked, so nothing the model does can lose it', async (t) => {
+  let answer = (_: number[][]) => {}
+  const slow: Embedder = { model: 'slow', embed: ([text]) => (text!.startsWith('First') ? new Promise((resolve) => { answer = resolve }) : Promise.resolve([[1, 0]])) }
+  const memory = memoryOf(t, { embedder: slow })
+  const first = memory.remember({ ...home, content: 'First we eat.' })
+  const second = await memory.remember({ ...home, content: 'Then we go.' })
+  const before = (await memory.expand(second.id, { kinds: ['follows'] })).items
+  assert.deepEqual(before.map((i) => i.headline), ['Then we go.', 'First we eat.'], 'in the order they were said, the first still waiting')
+  answer([[1, 0]])
+  assert.deepEqual(await first, { id: before[1]!.id, embedded: true, annotated: false })
+
+  const closing = openMemory(':memory:', { embedder: slow })
+  const cut = closing.remember({ ...home, content: 'First we pack.' })
+  const { id } = (await closing.recall({ taskKey: 'me', lens: 'lookup' })).items[0]!
+  closing.close()
+  answer([[1, 0]])
+  assert.deepEqual(await cut, { id, embedded: false, annotated: false })
+})
+
+test('a listener that fails itself does not fail the write', async (t) => {
+  const down = async () => { throw new Error('down') }
+  const memory = memoryOf(t, { embedder: { model: 'none', embed: down }, ask: down, onModelError: () => { throw new Error('no disk to log to') } })
+  const { embedded } = await memory.remember({ ...home, content: 'The kitten sleeps upstairs.' })
+  assert.equal(embedded, false)
+  assert.equal((await memory.count('me')).entries, 1)
+})
+
 test('vectors of another model are not compared until they are made again', async (t) => {
   const changing = { ...embedder }
   const memory = memoryOf(t, { embedder: changing })
