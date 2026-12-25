@@ -1,0 +1,29 @@
+{
+  "name": "lyntai",
+  "version": "0.1.0",
+  "description": "Long-term memory for an application, in SQLite: found by its words and by association, corrected without losing what it said before.",
+  "license": "MIT",
+  "keywords": ["memory", "agent", "sqlite", "recall", "electron"],
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "tsc && node --test \"test/*.test.ts\"",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
